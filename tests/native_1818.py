@@ -50,11 +50,14 @@ class Handler(BaseHTTPRequestHandler):
         case = next((m["content"] for m in reversed(body["messages"])
                      if m.get("role") == "user"), "")
         with request_lock:
+            # 1.9.0.7: the walk starts on its best-ranked key, not always the list's first: the case's FIRST request
+            # is the one that fails, whichever key it carries, and the rotation must move off that key.
+            first = not any(r["case"] == case for r in requests)
             requests.append({"case": case, "key": key, "body": body})
         if case == "cancel":
             cancel_seen.set()
             time.sleep(1)
-        if case == "quota" and key.endswith("FIXTURE-A"):
+        if case == "quota" and first:
             data = json.dumps({"error": {"message": "fixture rate limit", "type": "rate_limit_error",
                                          "code": "rate_limit_exceeded"}}).encode()
             self.send_response(429)
@@ -66,7 +69,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         tool = '{"tool_name":"response","tool_args":{"text":"complete answer"}}'
         answer = tool if case == "tool" else "Hello " + case
-        cut = case in ("partial", "tool") and key.endswith("FIXTURE-A")
+        cut = case in ("partial", "tool") and first
         content = answer[:19] if cut else answer
         chunk = {"id": "chatcmpl-fixture", "object": "chat.completion.chunk", "created": 1,
                  "model": "gpt-4o-mini", "choices": [{"index": 0, "delta": {"content": content},
@@ -94,6 +97,11 @@ thread.start()
 base = f"http://127.0.0.1:{server.server_port}/v1"
 
 
+def answer_text(case):
+    """The whole answer the fake provider gives for ``case``."""
+    return '{"tool_name":"response","tool_args":{"text":"complete answer"}}' if case == "tool" else "Hello " + case
+
+
 def reset():
     for name in ("_KAME_KEY_HEALTH", "_KAME_ACCOUNT_HOLDS", "_KAME_STATED_RL",
                  "_KAME_NO_ANSWER_SINCE", "_KAME_STORM"):
@@ -104,6 +112,9 @@ def reset():
     if K._KJ:
         K._KJ._reset_for_tests()
         K._KJ.SHARE_HEALTH_ON = False
+    # 1.9.0.7: the decision core's ledger keeps the 429 case's key rest; each case starts from a cleared pool (the
+    # page's Clear pool), as the cases before 1.9.0.7 started with the dicts above emptied.
+    K.reset_pool()
     requests.clear()
 
 
@@ -132,10 +143,20 @@ async def wire_checks():
                 return True  # Native early-stop; no fabricated completion.
         result = await call(case, on_text)
         check(case + ": two wire attempts, one rotation", len(requests) == 2, requests)
-        check(case + ": different key selected", [r["key"] for r in requests] ==
-              ["Bearer FIXTURE-A", "Bearer FIXTURE-B"])
-        check(case + ": original messages preserved", len(requests) == 2 and
-              requests[0]["body"]["messages"] == requests[1]["body"]["messages"])
+        check(case + ": different key selected", len(requests) == 2 and
+              sorted(r["key"] for r in requests) == ["Bearer FIXTURE-A", "Bearer FIXTURE-B"],
+              [r["key"] for r in requests])
+        # The second request carries the original messages unchanged. After a cut stream it may continue the text
+        # already shown (stitching since 1.8.2.7): only an assistant message with that text is added after them.
+        if len(requests) == 2:
+            first_msgs, again = requests[0]["body"]["messages"], requests[1]["body"]["messages"]
+            extra = again[len(first_msgs):]
+            kept = again[:len(first_msgs)] == first_msgs and all(
+                m.get("role") == "assistant" and answer_text(case).startswith(str(m.get("content") or "").strip())
+                for m in extra)
+        else:
+            kept = False
+        check(case + ": original messages preserved", kept, requests[1:] if len(requests) > 1 else requests)
         check(case + ": model and quality retained", all(r["body"]["model"] == "gpt-4o-mini"
               and r["body"].get("temperature") == 0 for r in requests))
         if case == "tool":
