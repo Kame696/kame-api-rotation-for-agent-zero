@@ -31,6 +31,9 @@ if not _A0 or not os.path.isdir(_A0):
 
 _KAME = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, _A0)
+# 1.9.0.7: the engine's sibling modules (kame_decide.py, the decision core) are found the way Agent Zero finds them in
+# an install (``usr.plugins.api_rotation_by_kame``) or, here, from the plugin folder. Agent Zero's own modules come first.
+sys.path.insert(1, _KAME)
 os.chdir(_A0)
 
 _failures = []

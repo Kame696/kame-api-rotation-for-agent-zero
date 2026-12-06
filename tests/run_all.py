@@ -26,6 +26,7 @@ Exit 0 when every suite passed, 1 otherwise.
 import argparse
 import ast
 import os
+import re
 import subprocess
 import sys
 import time
@@ -94,9 +95,12 @@ def main() -> int:
             if isinstance(out, bytes):
                 out = out.decode("utf-8", "replace")
         took = time.monotonic() - started
-        ok = code == 0
         last = next((l.strip() for l in reversed(out.splitlines()) if l.strip()), "")
-        print(f"{'PASS' if ok else 'FAIL'}  {suite.name:<36} {took:6.1f}s  {last[:60]}")
+        # A module that skips itself whole (the shared-core files need the Hermes port's tests beside this folder,
+        # absent in the public repository) ends with pytest's "no tests ran" code 5: a skip, not a failure.
+        skipped = code == 5 and is_pytest_module(suite) and re.fullmatch(r"\d+ skipped in [0-9.]+s", last) is not None
+        ok = code == 0 or skipped
+        print(f"{'SKIP' if skipped else 'PASS' if ok else 'FAIL'}  {suite.name:<36} {took:6.1f}s  {last[:60]}")
         if not ok:
             failed.append(suite.name)
             tail = "\n".join(out.strip().splitlines()[-25:])
