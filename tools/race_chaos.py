@@ -452,7 +452,8 @@ def thought_violations(deliveries):
 def reset():
     for name in ("_KAME_KEY_HEALTH", "_KAME_ACCOUNT_HOLDS", "_KAME_STATED_RL", "_KAME_NO_ANSWER_SINCE",
                  "_KAME_FALLBACK_SKIP", "_KAME_FALLBACK_MODEL_CACHE", "_KAME_LAST_MODEL_SWITCH", "_KAME_REPLIES",
-                 "_KAME_FAILED_ROWS", "_KAME_BUSY_UNTIL", "_KAME_BUSY_WINDOW", "_KAME_PROBED_AT", "_KAME_TURNS"):
+                 "_KAME_FAILED_ROWS", "_KAME_BUSY_UNTIL", "_KAME_BUSY_WINDOW", "_KAME_PROBED_AT", "_KAME_TURNS",
+                 "_KAME_MISSING"):   # 1.9.0.6 A6: a 404 in one seed must not make the model "missing" in the next
         obj = getattr(K, name, None)
         if hasattr(obj, "clear"):
             obj.clear()

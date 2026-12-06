@@ -41,6 +41,8 @@ REQUIRED = (
     # Same reason as the reader above: without it rotation runs on fewer rules.
     "kame_quirks.py",
     "kame_activation.py",
+    # 1.9.0.7: the decision core every call is walked by. Without it a call is one request on one key.
+    "kame_decide.py",
     "hooks.py",
     "plugin.yaml",
     "default_config.yaml",

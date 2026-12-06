@@ -76,7 +76,14 @@ K.set_log_level("silent")
 _failures = []
 
 
+from retired_v1_9_0_7 import check_reason as _retired_check  # noqa: E402  (1.9.0.7)
+
+
 def check(name, cond):
+    _retired = _retired_check(__file__, name)   # 1.9.0.7: tests/RETIRED_v1_9_0_7.md
+    if _retired:
+        print("RETIRED " + name + " - " + _retired)
+        return
     print(("PASS  " if cond else "FAIL  ") + name)
     if not cond:
         _failures.append(name)

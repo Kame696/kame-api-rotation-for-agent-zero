@@ -5,13 +5,13 @@ import os
 import sys
 
 # 1.8.2.9: the speed words come from the plugin's own table (the same functions the panel
-# serves), at the default backup budget, so the page and the panel cannot say different things.
+# serves), so the page and the panel cannot say different things. 1.9.0.7: they no longer
+# depend on the backup budget (nothing reads it), so no budget is passed.
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import kame_settings as table  # noqa: E402
 
-_BUDGET = table.default("hedge_budget_pct")
-SPEED_LABELS = table.choice_labels_now("hedge_mode", _BUDGET)
-SPEED_HELP = table.choice_help_now("hedge_mode", _BUDGET)
+SPEED_LABELS = table.choice_labels_now("hedge_mode")
+SPEED_HELP = table.choice_help_now("hedge_mode")
 SPEED_FOOTNOTE = table.CHOICE_FOOTNOTE["hedge_mode"]
 #: Sentences shown under a choice's control, for the chosen value only: name -> (by value, footnote).
 CHOICE_NOTES = {"hedge_mode": (SPEED_HELP, SPEED_FOOTNOTE)}
@@ -29,7 +29,8 @@ POWER = {"high": "●●● High", "medium": "●●○ Medium", "low": "●○�
 FALLBACK_SENTENCE = (
     "When your chat model cannot answer and nothing has been shown yet, API Rotation answers with the first of these "
     "that can. One <code>provider/model</code> per line (Agent Zero's provider ids), optional "
-    "<code>@ api_base</code>. Empty: nothing ever switches. Background jobs are never raced and never switch on their own account; a stopped important job goes down your list once.")
+    "<code>@ api_base</code>. Empty: nothing ever switches. Background jobs such as memory or vision may move down it "
+    "too, to models with quota your chat can spare; compression always stays on its own model.")
 
 
 def _row(name):
@@ -55,7 +56,7 @@ def _row(name):
         return (name, "number", repr(default), title_html, sentence_html,
                 f'step="{step}" min="{low:g}" max="{high:g}"', shown)
     if kind == "choice":
-        labels = table.choice_labels_now(name, _BUDGET)
+        labels = table.choice_labels_now(name)
         opts = [(c, labels.get(c, c)) for c in (table.CHOICE_LABELS.get(name) and [v for v, _l in table.CHOICE_LABELS[name]] or choices)]
         return (name, "choice", repr(default), title_html, sentence_html, opts, shown, LEGACY_INIT.get(name, ""))
     return (name, "text" if name == "fallback_models" else "line", "''", title_html, sentence_html, "", shown)

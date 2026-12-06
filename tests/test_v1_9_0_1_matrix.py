@@ -190,11 +190,27 @@ def test_a12_6_a_healthy_thinking_one_key_reply_asks_nothing_more(scene):
     assert ledger()["rescue"] == 0
 
 
-def test_a12_7_a_reply_with_no_thought_and_no_list_is_left_alone(scene):
-    """Silent from the start with one key and no list: nothing else exists, the wait is the provider's (kept)."""
+def test_a12_7_a_reply_with_no_thought_and_no_list_is_asked_once_more_on_its_key(scene):
+    """Silent from the start with one key and no list: one more request on that key at the stall point, then the
+    wait is the provider's. Was ``..._is_left_alone`` (one request): 1.9.0.7 as built waited for the dead-connection
+    ceiling where 1.9.0.6 asked again (decisions/0006, RULES P3/P4); the setup is unchanged (R12). On a reused key the
+    stall point is the late point itself (decisions/0007: 12 s cold, was 24 s)."""
     K.set_fallback_models("")
     out, *_rest = go(scene, [[("sleep", 500)]], keys=ONE, limit=60.0)
-    assert out == "waits" and scene.homes == 1
+    assert out == "waits" and scene.homes == 2
+    stall_s = K._KD.REUSE_STALL_X * K._KD.COLD_LATE_S
+    assert scene.started("home1") == [pytest.approx(stall_s, abs=1.0)], scene.starts
+
+
+def test_a12_8_a_refused_stall_request_on_the_same_key_leaves_the_reply_s_own_request_open(scene):
+    """One key, no list: the stall request has the reply's model and key, and is refused 503 while the reply's own
+    request still says nothing. That request stays open and answers (decisions/0006: closed by model and key, the
+    refusal closed the reply's request and the walk asked a third time)."""
+    K.set_fallback_models("")
+    out, result, took, ctx, asked = go(scene, [[("sleep", 50.0), ("say", "late")], [("fail", overloaded)]],
+                                       keys=ONE, limit=120.0)
+    assert out == "ok" and result is scene.objs["home0"], (out, took, scene.starts)
+    assert scene.homes == 2 and asked == [ONE[0], ONE[0]], scene.starts
 
 
 # --- A13 (R3) - the only key busy is the pool busy ---------------------------------------------------------------

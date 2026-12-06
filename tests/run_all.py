@@ -19,6 +19,7 @@ otherwise, the same way it skips itself.
 
     python tests/run_all.py
     python tests/run_all.py --a0 /path/to/agent-zero
+    python tests/run_all.py tests/test_a.py tests/test_b.py     # only these suites, each alone
 
 Exit 0 when every suite passed, 1 otherwise.
 """
@@ -53,10 +54,18 @@ def main() -> int:
                         help="Agent Zero checkout for the live harness")
     parser.add_argument("--timeout", type=float, default=600.0,
                         help="seconds allowed per suite")
+    parser.add_argument("files", nargs="*", help="only these suites (default: every one in this folder)")
     args = parser.parse_args()
 
-    suites = sorted(p for p in HERE.glob("test_*.py") if p.name != LIVE)
-    if args.a0:
+    if args.files:
+        suites = [HERE / Path(f).name for f in args.files]
+        missing = [s.name for s in suites if not s.is_file()]
+        if missing:
+            print(f"no such suite: {', '.join(missing)}")
+            return 2
+    else:
+        suites = sorted(p for p in HERE.glob("test_*.py") if p.name != LIVE)
+    if args.a0 and HERE / LIVE not in suites:
         suites.append(HERE / LIVE)
 
     env = dict(os.environ)

@@ -1,0 +1,21 @@
+{
+  "about": "1.9.0.7 H11 / A6: what holds a reply when no model of the list can be asked now, one text per kind the decision core's blocking() names (core/decide.py == kame_decide.py), and whether Clear pool can help. Clear pool clears KAME's own key rests, busy states and probe backoffs, never the identical-payload lock or the day's quota (the provider's state). {s} is a duration as the panel writes it, {time} a local clock time, {model} a model name. Byte-identical in both ports.",
+  "blocking": [
+    {"kind": "lock", "clear_pool_helps": false,
+     "template": "Google is refusing repeated copies of this conversation for a moment - KAME asks again in {s}. Clear pool cannot help.",
+     "fields": {"s": "35s"},
+     "text": "Google is refusing repeated copies of this conversation for a moment - KAME asks again in 35s. Clear pool cannot help."},
+    {"kind": "busy", "clear_pool_helps": false,
+     "template": "Every model of your list is overloaded right now ({n} of {m}) - KAME asks again in {s}. Clear pool cannot help.",
+     "fields": {"n": 5, "m": 5, "s": "45s"},
+     "text": "Every model of your list is overloaded right now (5 of 5) - KAME asks again in 45s. Clear pool cannot help."},
+    {"kind": "day", "clear_pool_helps": false,
+     "template": "Today's free quota is used on {n} of {m} keys for {model} (back at {time}). Clear pool cannot help.",
+     "fields": {"n": 15, "m": 15, "model": "gemini-3.6-flash", "time": "05:00"},
+     "text": "Today's free quota is used on 15 of 15 keys for gemini-3.6-flash (back at 05:00). Clear pool cannot help."},
+    {"kind": "rests", "clear_pool_helps": true,
+     "template": "{n} keys are resting on the provider's own time (back in {s}). Clear pool lets KAME try them now; the provider may refuse again.",
+     "fields": {"n": 3, "s": "20s"},
+     "text": "3 keys are resting on the provider's own time (back in 20s). Clear pool lets KAME try them now; the provider may refuse again."}
+  ]
+}

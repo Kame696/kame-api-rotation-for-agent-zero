@@ -209,7 +209,7 @@ except Exception:
 # Before 1.0.9 the version was typed by hand in the banner, in the patch-failure
 # line and in the docs; one of them always drifted. Everything that prints a
 # version reads THIS constant now.
-KAME_VERSION = "1.9.0.6"      # 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6)
+KAME_VERSION = "1.9.0.7"      # 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
 
 # --- GLOBAL REGISTRY ---
 _KAME_KEY_HEALTH = {}  # { "provider:model": { "keys": {key: {sick_until, last_used, request_log, last_sick_at, consecutive_rl}} } }
@@ -218,12 +218,6 @@ _KAME_ACCOUNT_HOLDS = {}  # {(provider, key): {until, kind, scope, at}}
 # only and waits here for a second model to say the same on the same key. {(provider, key): {identity, at}}
 _KAME_ACCOUNT_PENDING = {}
 _KAME_ACCOUNT_CONFIRM_S = 600.0
-# 1.9.0.5 (E1, decisions/0036): while every key rests on a LABEL (no time from the provider) the pending request
-# itself is sent to one of them: after 20 s, then +40, +80, +160, then every +300 s (Hermes' schedule).
-_KAME_RETEST_FIRST_S = 20.0
-_KAME_RETEST_STEPS_S = (20.0, 40.0, 80.0, 160.0)
-_KAME_RETEST_CAP_S = 300.0
-_KAME_RETEST_INFLIGHT = set()   # identities with a re-test out right now (claimed under _KAME_LOCK)
 _KAME_LOCK = threading.Lock()
 
 # 1.9.0.6 (Agent Zero decisions/0019 A1): _KAME_LOCK guards memory only. What the journal must write to disk
@@ -381,6 +375,7 @@ _KAME_SERVER_BASE_S = 1.0
 # states its own wait should still not be able to bench a key for an hour.
 # Nothing invented reaches it any more.
 _KAME_SERVER_BACKOFF_CAP_S = 90.0
+
 
 # --- 1.7.0.4: um rotulo diario e evidencia, nao prova -----------------------
 # Ported from the Hermes side, where it was measured on the owner's own
@@ -548,15 +543,6 @@ _KAME_RETIRING_KINDS = frozenset({"auth", "revoked"})
 # valid". That is not ambiguous and one is enough.
 _KAME_RETIRE_ON_SIGHT_KINDS = frozenset({"revoked"})
 
-# --- v1.0.2: heartbeat cadence while the WHOLE pool cools for a long outage
-# (longer than the 60s re-check). Instead of one line then full silence, KAME
-# re-states "still cooling, ~Xm left, recovery around HH:MM" this often, so the
-# operator never mistakes a healthy cooldown for a hang.
-_KAME_LONG_HEARTBEAT_S = 300.0  # 5 min
-
-# Minimum real-time gap between repeated "all keys cooling" sleep log lines
-# while the soonest recovery is still near (avoids per-cycle spam).
-_KAME_SLEEP_LOG_MIN_INTERVAL_S = 5.0
 
 # --- v1.2.0 / 1.8.2.9: the wait, said where the user is actually looking ---
 #
@@ -772,7 +758,19 @@ def set_daily_cooldown(seconds) -> None:
         v = float(seconds)
         if 1.0 <= v <= _KAME_HARD_DELAY_CAP_S:
             _KAME_DAILY_COOLDOWN_S = v
+            _kame_sync_daily_cooldown()
     except (ValueError, TypeError):
+        pass
+
+
+def _kame_sync_daily_cooldown() -> None:
+    """1.9.0.7 (B0.6): the decision core rests a key and model told "daily" for its re-test interval: the setting
+    ``daily_quota_cooldown_seconds`` (stock 3600) is that interval. Never raises."""
+    try:
+        core = globals().get("_KD")
+        if core is not None:
+            core.DAILY_COOLDOWN_S = float(_KAME_DAILY_COOLDOWN_S)
+    except Exception:
         pass
 
 
@@ -1068,10 +1066,6 @@ def set_hedge_number(name, value) -> None:
 #: person had to guess. The numbers above are read only under "timed".
 _KAME_MODEL_SWITCH = "auto"      # auto | timed | never
 _KAME_FIRST_TOKEN_MODE = "auto"  # auto | timed | off
-#: 1.8.3.1 (D4): "Off" is not "no limit": a silent key is dropped after 120 s, the wait Hermes' own host
-#: applies (its `_AUTO_SILENCE_S` ceiling), so the two ports mean the same by Off. Chat replies only, never a
-#: model on this machine, never a background stream.
-_KAME_FIRST_TOKEN_OFF_S = 120.0
 _KAME_REPLY_NOTICE = "always"    # always | switches | never
 _KAME_CHOICES = {
     "model_switch": ("auto", "timed", "never"),
@@ -1632,6 +1626,9 @@ def reset_pool() -> int:
         # the order of the memory changes (same lock) and written after the lock is released; the writes of
         # a refusal that came before it are ahead of it in the queue, the ones after it behind.
         forgotten = _kame_journal_defer("forget_holds") if _KJ is not None else None
+    # 1.9.0.7 (A6, H11): the decision core's own memory goes too (key rests, busy states, slow windows). Never the
+    # lock or the day's spent flags: those are the provider's, and no reset brings them back
+    _kame_ledger_clear_pool()
     if forgotten is not None:
         _kame_journal_drain()
         try:
@@ -1924,48 +1921,6 @@ def _pool_snapshot(identity: str, all_keys: list) -> str:
     return f"pool {healthy}/{total} healthy, {cooling} cooling (next in {eta_s})"
 
 
-def _pool_snapshot_if_degraded(identity, all_keys) -> str:
-    """Compact pool line for NORMAL mode - empty string when all keys healthy.
-
-    Lets the normal log stay quiet about pool health while everything is fine,
-    and surface "pool 12/15 healthy" the moment a key starts cooling.
-    """
-    now = time.time()
-    with _KAME_LOCK:
-        state = _KAME_KEY_HEALTH.get(identity, {}).get("keys", {})
-        total = len(all_keys)
-        healthy = sum(
-            1 for k in all_keys
-            if float((state.get(k) or {}).get("sick_until") or 0) < now
-        )
-    if total == 0 or healthy >= total:
-        return ""
-    return f"pool {healthy}/{total} healthy"
-
-
-def _cascade_str(attempt_no, sleep_count, overhead_s) -> str:
-    """Human-readable summary of what it took to land a successful call.
-
-    Returns e.g. "2 rotations, 1 sleep" - or "" for the happy path (first key
-    worked). `attempt_no` counts EVERY loop iteration (key tries AND sleep
-    cycles), so the true rotation count is the iterations that were neither the
-    final success nor a sleep: attempt_no - 1 - sleep_count. (The old log said
-    "{attempt_no} attempts", which both read like same-key retries AND silently
-    folded sleeps into the rotation count - this fixes both.)
-    """
-    rotations = attempt_no - 1 - sleep_count
-    if rotations < 0:
-        rotations = 0
-    parts = []
-    if rotations:
-        parts.append(f"{rotations} rotation" + ("s" if rotations != 1 else ""))
-    if sleep_count:
-        parts.append(f"{sleep_count} sleep" + ("s" if sleep_count != 1 else ""))
-    if overhead_s > 0.1:
-        parts.append(f"{overhead_s:.1f}s local wait")
-    return ", ".join(parts)
-
-
 def _next_recovery_seconds(identity: str, all_keys: list):
     """Smallest `sick_until - now` across all keys. None if all healthy."""
     now = time.time()
@@ -2000,60 +1955,6 @@ def _pool_has_ready_key(identity: str, all_keys: list) -> bool:
 # used to cost an hour while the provider was answering. Now the pending request itself is sent to ONE key whose
 # hold came from a LABEL (nobody stated a time): after 20 s, then +40, +80, +160, then every +300 s. A refused
 # request is not billed (Gemini, OpenAI, Anthropic, OpenRouter) and an answer is the reply the user asked for.
-
-#: Rests a re-test may question: a throttle KAME sized itself. Money, a refused credential, a model the key is not
-#: allowed on and a 5xx (short anyway) are never asked early; neither is a rest read back from disk at start (it
-#: carries no kind, so nobody knows whether the provider named its time).
-_KAME_RETEST_KINDS = frozenset({"daily", "per_minute", "other"})
-
-
-def _kame_retest_interval(n: int) -> float:
-    """Seconds from the ``n``-th re-test (1-based) to the next one: 40, 80, 160, then the cap."""
-    steps = _KAME_RETEST_STEPS_S
-    return float(steps[n] if 0 < n < len(steps) else _KAME_RETEST_CAP_S)
-
-
-def _kame_retest_candidate(identity, all_keys, now=None):
-    """The key to send the pending request to while every key rests, or ``None``.
-
-    Soonest-to-return first among the keys resting on a LABEL: not retired, ``last_hold_sized_by`` not
-    ``"provider"`` (a deadline the provider stated is served), the last refusal a throttle of KAME's own sizing,
-    no money or stated account hold. A reserve key only when no other candidate exists. Taking one claims the
-    identity (one re-test in flight at a time); the caller releases it with `_kame_retest_release`.
-    """
-    now = time.time() if now is None else now
-    provider = str(identity).split(":", 1)[0]
-    with _KAME_LOCK:
-        if identity in _KAME_RETEST_INFLIGHT:
-            return None
-        pool = _KAME_KEY_HEALTH.get(identity, {}).get("keys", {})
-        found = []
-        for k in all_keys:
-            kd = pool.get(k)
-            if not kd or kd.get("retired_at") or float(kd.get("sick_until") or 0) <= now:
-                continue
-            if kd.get("last_hold_sized_by") == "provider" or kd.get("last_hold_kind", "") not in _KAME_RETEST_KINDS:
-                continue
-            account = _KAME_ACCOUNT_HOLDS.get((provider, k))
-            if account and float(account.get("until", 0) or 0) > now and (
-                    account.get("sized_by") == "provider" or account.get("kind") in ("insufficient_quota", "billing")):
-                continue
-            found.append((float(kd.get("sick_until") or 0), k))
-    if not found:
-        return None
-    found.sort()
-    plain = [item for item in found if not _kame_is_reserve(identity, item[1])]   # outside the lock: it reads settings
-    key = (plain or found)[0][1]
-    with _KAME_LOCK:
-        if identity in _KAME_RETEST_INFLIGHT:
-            return None
-        _KAME_RETEST_INFLIGHT.add(identity)
-    return key
-
-
-def _kame_retest_release(identity) -> None:
-    with _KAME_LOCK:
-        _KAME_RETEST_INFLIGHT.discard(identity)
 
 
 def _session_summary_line() -> str:
@@ -2612,7 +2513,7 @@ def _kame_activity(key_view, context_id, now) -> dict:
     out = {"kind": "idle", "identity": None, "model": None, "attempt": None, "healthy": None,
            "keys": None, "key": None, "started_at": None, "eta_s": None, "racing": [], "probe": None,
            "waiting_since": None, "text": None, "name": None, "phase": None, "other": None,
-           "resume": None, "budget": None, "duration_s": None}
+           "resume": None, "budget": None, "duration_s": None, "blocking": None}
     if not flights:
         # 1.9.0.6 (0019 A5): a reply that ended WITHOUT an answer is said for ten seconds, then the line clears
         with _KAME_LOCK:
@@ -2638,8 +2539,27 @@ def _kame_activity(key_view, context_id, now) -> dict:
         "phase": (fl.get("live") or {}).get("phase"), "other": (fl.get("live") or {}).get("other"),
         "resume": (fl.get("live") or {}).get("resume"), "budget": (fl.get("live") or {}).get("budget"),
         "duration_s": (fl.get("live") or {}).get("duration_s"),
+        # 1.9.0.7 (A6, H11): what holds the waiting reply, and whether Clear pool can help
+        "blocking": dict(fl["blocking"]) if fl.get("waiting") and isinstance(fl.get("blocking"), dict) else None,
     })
     return out
+
+
+def _kame_main_chat_row(primary) -> dict:
+    """Issue #1 (a user's llama.cpp main model "stuck in the list"): the first row of the page's list is the model the
+    conversation runs on - the last one that answered, else Agent Zero's own chat model (its model settings, never
+    KAME's config.json) - not a fallback entry. ``main_chat`` says so; ``local`` says it runs on the user's own machine
+    or network, so KAME never moves a reply to it unless it is written in the fallback list (1.9.0.6). Never raises."""
+    row = {"main_chat": True, "local": False, "in_list": False}
+    try:
+        row["in_list"] = any(_kame_names_match(e["identity"], primary) for e in list(_KAME_FALLBACK_MODELS))
+        for role, provider, name, api_base in _kame_configured_slots():
+            if role == "chat" and provider and name and _kame_names_match(f"{provider}:{name}".lower(), primary):
+                row["local"] = _kame_entry_is_local({"provider": provider, "api_base": api_base})
+                break
+    except Exception:
+        pass
+    return row
 
 
 def _kame_fallback_view(now) -> dict:
@@ -2661,6 +2581,7 @@ def _kame_fallback_view(now) -> dict:
             "missing_provider": (str(identity).split(":", 1)[0] if _missing else ""),
             "busy_kind": kind if busy else None, "busy_until": until if busy else None,
             "probe_at": (probed + _KAME_PROBE_EVERY_S) if (busy and probed is not None) else None,
+            **(_kame_main_chat_row(identity) if role == "primary" else {}),
         })
     mode = _KAME_MODEL_SWITCH
     if not _KAME_FALLBACK_MODELS:
@@ -2672,15 +2593,17 @@ def _kame_fallback_view(now) -> dict:
         state, why = "off_by_zero", "Fallback: off - 'Fallback' is set to Never."
     elif mode == "timed" and _KAME_FAILOVER_AFTER_S <= 0:
         state, why = "off_by_zero", "Switching: off - your time is 0."
-    elif mode == "timed":
-        state, why = "on", (f"Switching: after your time - once you have waited {int(_KAME_FAILOVER_AFTER_S)} s with nothing "
-                            "on screen, Agent Zero answers with the next model below, and comes back to your model "
-                            "as soon as it can answer.")
     else:
+        # 1.9.0.7 (Hermes ``state._fallback_view``): a model whose every key rests is passed at once (the core's R5),
+        # and a set time other than 0 works as Automatic (``_kame_switch_on``); the old words said "after a few
+        # seconds" and "once you have waited N s".
         state, why = "on", ("Switching: automatic - when your provider is busy, Agent Zero answers with the next "
-                            "model below at once; when your keys are resting, after a few seconds (API Rotation learns "
-                            "how long your model usually takes). Your model comes back as soon as it can answer, "
+                            "model below at once; the same when your model is out of today's quota or every key "
+                            "is resting, and the next model races a reply that is late (API Rotation learns how "
+                            "long your model usually takes). Your model comes back as soon as it can answer, "
                             "and the first model in the list is always tried first.")
+        if mode == "timed":
+            why += " A set time other than 0 works as Automatic since 1.9.0.7."
     # 1.9.0.6 (0019 A6b, parity with Hermes ``state._fallback_view``): one line per model of the list the provider said
     # it does not know - the words of the page's ``missingModelLines``.
     missing = [f"Model '{e['missing_name'] or e.get('identity')}' was not found by {e['missing_provider']} - check the "
@@ -4205,17 +4128,10 @@ def _kame_rest_for_failure(identity, key, exc, elapsed=None):
     return applied, kind, sc, label, sized_by
 
 
-def _kame_decide_failure(identity, key, exc, elapsed=None):
-    """v1.8.1.0: the whole of what the carousel does with one non-terminal failure.
-
-    The credential branch (a key the provider refused) and every other kind,
-    in one function the loop calls and the tests and the answer-key gate call
-    too. Returns ``(applied, kind, status_code, label, sized_by)``.
-    """
-    if _kame_is_identical_refusal(exc):
-        # 1.9.0.6 (Hermes failures/0034): the REQUEST was refused for being sent too often, on every key and model
-        # of the account. No key rests and nothing goes in a model's record; the carousel holds the payload.
-        return 0.0, "payload_repeat", (getattr(exc, "status_code", None) or _evidence_status(exc) or 429), "", "provider"
+def _kame_credential_verdict(exc):
+    """The credential branch of ``_kame_decide_failure`` with no side effect: ``(credential, kind, quirk,
+    auth_like)``. ``credential`` is True when the KEY was refused (``kind`` "auth" or "revoked"); 1.9.0.7's
+    ``_kame_kind`` reads the same verdict, so the pool and the decision core never disagree on a credential."""
     auth_like = _is_auth_error(exc)
     if not auth_like and _KQ is not None and _evidence_status(exc) in (401, 403):
         # v1.8.2.7: "Authentication failed", "API key not provided": the words
@@ -4229,21 +4145,32 @@ def _kame_decide_failure(identity, key, exc, elapsed=None):
     # v1.8.2.7: a 403 that does not say the key is bad is a refused model, plan
     # or policy (RFC 9110), and money in words is billing; neither retires a key.
     quirk = _kame_quirk(exc, kind or "other")
-    if (auth_like and quirk not in ("denied", "billing", "per_minute", "server")) or (
-            not auth_like and quirk == "auth"):
-        kind = kind or "auth"
+    credential = (auth_like and quirk not in ("denied", "billing", "per_minute", "server")) or (
+        not auth_like and quirk == "auth")
+    return credential, (kind or "auth") if credential else "", quirk, auth_like
+
+
+def _kame_decide_failure(identity, key, exc, elapsed=None):
+    """v1.8.1.0: the whole of what the carousel does with one non-terminal failure.
+
+    The credential branch (a key the provider refused) and every other kind,
+    in one function the loop calls and the tests and the answer-key gate call
+    too. Returns ``(applied, kind, status_code, label, sized_by)``.
+    """
+    if _kame_is_identical_refusal(exc):
+        # 1.9.0.6 (Hermes failures/0034): the REQUEST was refused for being sent too often, on every key and model
+        # of the account. No key rests and nothing goes in a model's record; the carousel holds the payload.
+        return 0.0, "payload_repeat", (getattr(exc, "status_code", None) or _evidence_status(exc) or 429), "", "provider"
+    credential, kind, _quirk, _auth_like = _kame_credential_verdict(exc)
+    if credential:
         applied = _mark_key_health(identity, key, False, _KAME_REFUSAL_REST_S, kind)
         # A credential refusal is always KAME's own number: no provider tells
         # you when a rejected key will start working.
         return applied, kind, getattr(exc, "status_code", None) or _evidence_status(exc), "", "kame"
     result = _kame_rest_for_failure(identity, key, exc, elapsed=elapsed)
-    if result[1] in _KAME_QUOTA_KINDS and _KH is not None:
-        # 1.8.2.9: a quota or rate-limit refusal on ANY leg of this model (the main request, a
-        # backup, a raced model) steps Faster back to Balanced for ten minutes.
-        try:
-            _KH.HEDGE_TRACKER.note_quota_refusal(identity)
-        except Exception:
-            pass
+    # 1.9.0.7: a quota refusal no longer "steps Faster back to Balanced for ten minutes": Faster is Balanced (one rule
+    # of the decision core sets when a late reply is raced), so the pause changed nothing and only put "Faster is
+    # paused" on the page (as Hermes since H8).
     if result[1] == "per_minute" and _KP is not None:
         # v1.8.2.7 (Hermes 1.8.2.3): the one event that teaches this key's real RPM.
         try:
@@ -4256,11 +4183,6 @@ def _kame_decide_failure(identity, key, exc, elapsed=None):
         except Exception:
             pass
     return result
-
-
-def _classify_error_delay(exc):
-    """Backward-compatible thin wrapper: just the delay."""
-    return _classify_error(exc)[0]
 
 
 def _retirement_suffix(identity: str, key: str) -> str:
@@ -4764,6 +4686,27 @@ _INVALID_KEY_PATTERNS = (
 )
 
 
+def _no_clock_fixes(exc) -> bool:
+    """v1.8.1.2: a billing refusal no wait fixes (evidence only, never a name).
+
+    `usage_not_included` (the plan does not include the service) or
+    `FAILED_PRECONDITION` (the free tier is not offered where the account is).
+    """
+    parts = [str(exc)]
+    for attribute in ("body", "message", "response"):
+        try:
+            value = getattr(exc, attribute, None)
+        except Exception:
+            value = None
+        if value is not None:
+            try:
+                parts.append(json.dumps(value, default=str) if isinstance(value, (dict, list)) else str(value))
+            except Exception:
+                pass
+    text = " ".join(parts).lower()
+    return "usage_not_included" in text or "failed_precondition" in text
+
+
 def _is_auth_error(exc: Exception) -> bool:
     """Check if this is an authentication / invalid-key error (THIS key is bad).
 
@@ -4816,27 +4759,6 @@ def _is_revoked_key(exc: Exception) -> bool:
     if any(ind in err_msg for ind in _INVALID_KEY_INDICATORS):
         return True
     return any(pat.search(err_msg) for pat in _INVALID_KEY_PATTERNS)
-
-
-def _no_clock_fixes(exc) -> bool:
-    """v1.8.1.2: a billing refusal no wait fixes (evidence only, never a name).
-
-    `usage_not_included` (the plan does not include the service) or
-    `FAILED_PRECONDITION` (the free tier is not offered where the account is).
-    """
-    parts = [str(exc)]
-    for attribute in ("body", "message", "response"):
-        try:
-            value = getattr(exc, attribute, None)
-        except Exception:
-            value = None
-        if value is not None:
-            try:
-                parts.append(json.dumps(value, default=str) if isinstance(value, (dict, list)) else str(value))
-            except Exception:
-                pass
-    text = " ".join(parts).lower()
-    return "usage_not_included" in text or "failed_precondition" in text
 
 
 def _is_terminal_error(exc: Exception) -> bool:
@@ -5217,15 +5139,21 @@ def _kame_cache_remember(identity) -> None:
         pass
 
 
+#: 1.9.0.7 (A1): the markers of a cache refusal, in the classifier's text with spaces and underscores removed. Google's
+#: cached content and Anthropic's ``cache_control``, and Google's "Explicit caching is not supported for models/..."
+#: (the owner's gemini-4-hydrogen, 2026-11-27/28: 15 of 15 replies ended on it while it was not recognised).
+_KAME_CACHE_REFUSAL_MARKERS = ("cachedcontent", "cachecontrol", "explicitcaching", "cachingisnotsupported")
+
+
 def _kame_is_cache_refusal(exc) -> bool:
-    """A 4xx whose text names the provider's cache (Google's cached content, Anthropic's
-    ``cache_control``). Reads the same text the classifier reads. Never raises."""
+    """A 4xx whose text names the provider's cache (Google's cached content and explicit caching, Anthropic's
+    ``cache_control``). Reads the same text the classifier reads (lower case). Never raises."""
     try:
         status = _evidence_status(exc)
         if not (isinstance(status, int) and 400 <= status <= 499):
             return False
         text = _evidence_text(exc).replace(" ", "").replace("_", "")
-        return "cachedcontent" in text or "cachecontrol" in text
+        return any(marker in text for marker in _KAME_CACHE_REFUSAL_MARKERS)
     except Exception:
         return False
 
@@ -5255,7 +5183,8 @@ async def _kame_attempt_delegated(self, key, ctx):
       not repeated here; it goes to the carousel as any other.
     """
     call_kwargs = dict(ctx["kwargs"])
-    call_kwargs["api_key"] = key
+    if key != _KAME_OWN_KEY:
+        call_kwargs["api_key"] = key      # 1.9.0.7: the own-key entry of a list model keeps Agent Zero's own key
     call_kwargs.update(ctx["retry_knobs"])
 
     async def call(cache):
@@ -5278,7 +5207,9 @@ async def _kame_attempt_delegated(self, key, ctx):
         return await call(True)
     except Exception as exc:
         progress = ctx.get("progress") or {}
-        if progress.get("any") or progress.get("reasoning") or not _kame_is_cache_refusal(exc):
+        # 1.9.0.7 (A1, plan 7.10): thoughts on the page are not an answer - only visible text keeps the call from being
+        # sent again here (the carousel's stitch owns that case)
+        if progress.get("any") or not _kame_is_cache_refusal(exc):
             raise
         # 1.8.4.1 (K4): the model is remembered (30 days) only once the cache is proven to have been
         # the reason: the call without it returned, or failed for something that is not a cache
@@ -5642,6 +5573,7 @@ def _kame_status_put(ctx, text, st=None, key=None) -> None:
                     fl["waiting_since"] = None
                     fl["eta_until"] = None
                     fl.pop("live", None)
+                    fl.pop("blocking", None)      # 1.9.0.7 (A6): nothing holds a reply that is not waiting
         if st is not None and text is not None:
             st.line_on = True
     except Exception:
@@ -5714,41 +5646,6 @@ def _kame_clock_tick() -> float:
         return 0.0
 
 
-def _kame_silent_now(ctx, race, stream) -> bool:
-    """1.9.0.3 (C2): is this a chat reply of the conversation that has had no first sign on any leg yet?"""
-    try:
-        return bool(stream and _kame_main(ctx) and ctx.get("aux_task") is None and race.winner is None
-                    and race.provisional is None
-                    and not any(p.get("first_sign_at") for p in race.progress.values()))
-    except Exception:
-        return False
-
-
-def _kame_silent_extras(race) -> list:
-    """What else is asking for this reply and still running: a backup key, other models of the list."""
-    extras = []
-    try:
-        live = [leg for leg in sorted(race.tasks) if not race.tasks[leg].done()]
-        if not race.burst and any(leg > 0 and leg not in race.cross_legs for leg in live):
-            extras.append("a backup key is asking too")
-        for other in dict.fromkeys((race.cross_legs[leg] or {}).get("identity") for leg in live if leg in race.cross_legs):
-            if other:
-                extras.append(f"{_kame_live_name(other)} is asking too")
-    except Exception:
-        pass
-    return extras
-
-
-def _kame_say_silent(ctx, st, race, call_started_at) -> None:
-    """1.9.0.3 (C2): one silent-wait line for the conversation's own reply. Never raises."""
-    try:
-        began = call_started_at if call_started_at else race.started.get(0, time.perf_counter())
-        _kame_say(ctx, "silent", st, seconds=max(0.0, time.perf_counter() - began),
-                  extras=_kame_silent_extras(race))
-    except Exception:
-        pass
-
-
 def _kame_say_attempt(ctx, st, attempt_no) -> None:
     """The live line for an attempt about to start: the answer being continued, the model back after a
     wait, or asking (trying another key from the second attempt, or while some keys rest)."""
@@ -5786,13 +5683,14 @@ def _kame_say_recovered(ctx, st, call_started_perf) -> None:
         pass
 
 
-def _kame_wait_notice_tick(st, identity, all_keys, call_type, model_short) -> None:
+def _kame_wait_notice_tick(st, identity, all_keys, call_type, model_short, eta=None) -> None:
     """Every key rests: say what the conversation waits for, and for how long, on its status line.
 
     Called from inside the sleep slices, so the time left counts down. Only the conversation
     speaks here - a background job (a chat title, a memory) that waits does not rewrite the line of
     the chat it is not part of. Best-effort by construction: a line that cannot be written never touches
-    rotation.
+    rotation. 1.9.0.7: the walk passes ``eta`` - when the decision core asks again; without it, the pool's
+    soonest key.
     """
     if not st.cold_since:
         st.cold_since = time.time()
@@ -5800,7 +5698,7 @@ def _kame_wait_notice_tick(st, identity, all_keys, call_type, model_short) -> No
     if ctx is not None and not _kame_main(ctx):
         return
     try:
-        eta = _next_recovery_seconds(identity, all_keys)
+        eta = _next_recovery_seconds(identity, all_keys) if eta is None else eta
         _kame_flight_wait(ctx, st.cold_since, eta)
         st.waited = True
         _back = _kame_provider_back_note(identity, all_keys, eta)   # v1.9.0.2 (Hermes H4)
@@ -5810,6 +5708,28 @@ def _kame_wait_notice_tick(st, identity, all_keys, call_type, model_short) -> No
             _kame_say(ctx, "waiting", st, identity=identity, eta_s=eta)
     except Exception:
         pass
+
+
+def _kame_provider_back_note(identity, keys, eta) -> str:
+    """`` - Google says the quota is back around 05:00`` when EVERY key carries a return the provider named,
+    still ahead, and the soonest is later than KAME's next try; otherwise "" (some key may be back sooner)."""
+    try:
+        if not keys or not _KAME_STATED_BACK:
+            return ""
+        now = time.time()
+        backs = []
+        for key in keys:
+            back = _KAME_STATED_BACK.get((identity, key), 0.0)
+            if back <= now:
+                return ""
+            backs.append(back)
+        back = min(backs)
+        if eta is not None and back - now <= float(eta) + 60.0:
+            return ""
+        provider = (str(identity).split(":", 1)[0] or "the provider").capitalize()
+        return f" - {provider} says the quota is back around {time.strftime('%H:%M', time.localtime(back))}"
+    except Exception:
+        return ""
 
 
 def _kame_wait_notice_finish(st, outcome: str) -> None:
@@ -5827,92 +5747,6 @@ def _kame_status_release(st) -> None:
         return
     st.line_on = False
     _kame_status_line(st.ctx, None)
-
-
-async def _kame_sleep_on_exhaustion(identity, all_keys, call_type, model_short, st):
-    """ETA-driven, interruptible sleep when every key is cooling (v0.5.8.0 / v1.0.2).
-
-    Sleeps until the SOONEST key recovers (capped at 60s, re-checked after) instead
-    of pulsing the API with sick keys. Honors a queued user message / nudge between
-    short slices. Mutates `st` (a _KameSleepState). Behavior is byte-identical to the
-    block originally inlined in _kame_unified_call — extracted in v1.0.4 so the new
-    unified_turn carousel reuses the exact same recovery logic."""
-    import random
-    _soonest_eta = _next_recovery_seconds(identity, all_keys)
-    if _soonest_eta is not None and _soonest_eta > 3.0:
-        wait = min(_soonest_eta + 0.5, 60.0) + random.uniform(0.1, 1.5)
-    else:
-        wait = 2.0 + random.uniform(0.1, 1.5)
-    if st.wake_at is not None:
-        # 1.9.0.5 (E1): the re-test is due then; the wait is cut there (a hair over, so a timer that fires one
-        # clock tick early still finds it due)
-        wait = min(wait, max(float(st.wake_at) - time.time(), 0.0) + 0.05)
-    st.sleep_count += 1
-    _sleep_started = time.perf_counter()
-
-    _now_t = time.time()
-    _eta_known = _soonest_eta is not None
-    _is_long = _eta_known and _soonest_eta > 120.0
-    _eta_label = _fmt_duration(_soonest_eta) if _eta_known else "unknown"
-    _recovery_at = (
-        time.strftime("%H:%M:%S", time.localtime(_now_t + _soonest_eta))
-        if _eta_known else "unknown"
-    )
-
-    if _is_long:
-        _need_announce = not st.long_cool_logged
-        _need_heartbeat = (
-            st.long_cool_logged
-            and (_now_t - st.last_long_heartbeat_at) >= _KAME_LONG_HEARTBEAT_S
-        )
-        if _need_announce:
-            st.long_cool_logged = True
-            with _KAME_LOCK:
-                _KAME_STATS["long_sleeps"] += 1
-        if (_need_announce or _need_heartbeat) and _lvl_normal():
-            st.last_long_heartbeat_at = _now_t
-            _verb = "Provider outage — all keys cooling" if _need_announce else "Still cooling"
-            PrintStyle.warning(
-                f"[KAME] {call_type}|{model_short} \U0001f4a4 {_verb} — earliest "
-                f"recovery in ~{_eta_label} (around {_recovery_at}). Re-checking "
-                f"every ~60s (no API calls); will resume the instant a key answers."
-            )
-    else:
-        st.long_cool_logged = False
-        if _lvl_normal() and (_now_t - st.last_sleep_log_at) >= _KAME_SLEEP_LOG_MIN_INTERVAL_S:
-            st.last_sleep_log_at = _now_t
-            PrintStyle.warning(
-                f"[KAME] {call_type}|{model_short} \U0001f4a4 All keys cooling. "
-                f"Sleeping {wait:.1f}s (no API calls) — earliest recovery ~{_eta_label}."
-            )
-
-    if not st.cold_since:
-        st.cold_since = _now_t
-
-    # 1.8.2.9: the status line says so from the first second, not after the first slice
-    _kame_wait_notice_tick(st, identity, all_keys, call_type, model_short)
-    _slept = 0.0
-    while _slept < wait:
-        _slice = min(1.0, wait - _slept)
-        await asyncio.sleep(_slice)
-        _slept += _slice
-        await _kame_honor_intervention()
-        # A reset or a successful concurrent call may release a key before the
-        # deadline observed when this sleep began. Re-check every slice so a
-        # stale 60-second sleep never survives the fact that the pool recovered.
-        # 1.8.1.2: early recovery only, as Hermes does (`slept < eta`). Waking
-        # on ordinary expiry here dropped the +0.5s padding and 0.1-1.5s
-        # jitter this wait was sized with, so concurrent sleepers re-probed a
-        # just-expired key together.
-        if (_soonest_eta is not None and _slept < _soonest_eta
-                and _pool_has_ready_key(identity, all_keys)):
-            break
-        # v1.2.0: refresh the chat-side notice from inside the slice loop rather
-        # than once per sleep. A sleep can be a full minute long; a countdown
-        # that only moves every minute reads as frozen, which is the exact
-        # impression the notice exists to remove.
-        _kame_wait_notice_tick(st, identity, all_keys, call_type, model_short)
-    st.cooldown_overhead_s += (time.perf_counter() - _sleep_started)
 
 
 def _kame_close_row(ctx, error) -> None:
@@ -5949,8 +5783,9 @@ def _kame_close_row(ctx, error) -> None:
 
 
 def _kame_timing(identity, key, attempt, outcome, kind, status, started_wall, ctx,
-                 call_started_perf, st, rest, rest_source, call_id) -> None:
-    """One row of calls.jsonl for the attempt that just ended. Never raises."""
+                 call_started_perf, st, rest, rest_source, call_id, role="", entry="", conv="", bucket="") -> None:
+    """One row of calls.jsonl for the attempt that just ended. Never raises. 1.9.0.7 (A4): ``role``, ``entry``,
+    ``conv`` and ``bucket`` of the request, from the walk."""
     if _KJ is None:
         return
     if outcome == "ok" and isinstance(ctx, dict):
@@ -5973,7 +5808,8 @@ def _kame_timing(identity, key, attempt, outcome, kind, status, started_wall, ct
             longest_quiet_s=ctx.get("quiet_longest") if outcome == "ok" else None,
             rescued=bool(ctx.get("rescued")) if outcome == "ok" else False,
             rescues_asked=int(ctx.get("rescues_asked") or 0) if outcome == "ok" else 0,
-            **extra,
+            **dict(extra, **{name: value for name, value in (("role", role), ("entry", entry), ("conv", conv),
+                                                             ("bucket", bucket)) if value}),
         )
     except TypeError:   # an older kame_journal.py beside this engine
         try:
@@ -6018,11 +5854,7 @@ def _kame_timing(identity, key, attempt, outcome, kind, status, started_wall, ct
 # the gentle option it is on Hermes: without a list KAME keeps waiting, as
 # 1.8.1.8 did, except where waiting is known to fix nothing.
 
-_KAME_CLOSED_DOOR_REST_S = 30.0      # a closed door rests every key of the pool this long
 _KAME_HOP_BOUND_MIN_S = 30.0         # a call on a fallback model gives up after at least this long
-_KAME_BURST_LONG_REST_S = 60.0      # a rest at least this long counts toward a burst
-_KAME_BURST_SIZES = (4, 8, 16)
-_KAME_FALLBACK_RETRY_S = 30.0        # a list entry that could not answer is skipped this long
 _KAME_FALLBACK_SKIP = {}             # identity -> monotonic time until which it is skipped
 _KAME_FALLBACK_MODEL_CACHE = {}      # (provider, name, api_base) -> model instance
 _KAME_LAST_MODEL_SWITCH = {}         # what the chip shows: from, to, reason, at
@@ -6089,9 +5921,6 @@ def _kame_note_terminal(identity, exc) -> None:
     except Exception:
         pass
 _KAME_SPEED_STATS = {"backups": 0, "backup_wins": 0, "probe_bursts": 0, "model_switches": 0}
-_KAME_PRESSURE_WINDOW_S = 60.0
-_KAME_NON_STREAM_MAX_LEGS = 2
-_KAME_UNLIMITED_PROMPT_TOKENS = 0
 
 
 class _KameSwitchModel(Exception):
@@ -6102,21 +5931,6 @@ class _KameSwitchModel(Exception):
         super().__init__(reason)
         self.reason = reason
         self.cause = cause
-
-
-class _KameSlowModel(Exception):
-    """v1.8.2.8 (Hermes decisions/0028 D11): no leg of this attempt showed any sign
-    of work by the model's slow bound - the model is slow right now, not the key.
-    Caught by the carousel, which answers with the next model of the list."""
-
-    def __init__(self, reason):
-        super().__init__(reason)
-        self.reason = reason
-
-
-#: v1.8.2.8 (D11): "Automatic" slow-model watch, (floor, ceiling, cold) seconds,
-#: per class (plain, thinking) - Hermes' `_SLOW_S`.
-_KAME_SLOW_S = {False: (20.0, 45.0, 30.0), True: (25.0, 60.0, 45.0)}
 
 
 def _kame_names_match(a, b) -> bool:
@@ -6171,24 +5985,6 @@ def _kame_remember_first_word(ctx, identity, reasoning, seconds) -> None:
         _KMH.HEALTH.note_first_word(str(identity), bool(reasoning), float(seconds))
     except Exception:
         pass
-
-
-def _kame_remembered_risky(identity, ctx=None) -> bool:
-    """Is this model remembered as failing? Never for a background job (``ctx`` given and not the
-    conversation's own call), and never under "Never switch" or "Ignore my fallback list": a reply that may
-    not leave its model has no use for the memory. Any error answers False. (1.8.4.2, S1c)"""
-    try:
-        if _KMH is None:
-            return False
-        if ctx is not None and (ctx.get("call_type") != "Chat" or not _kame_main(ctx)):
-            return False
-        if _KAME_NO_MODEL_FALLBACK or _KAME_MODEL_SWITCH == "never":
-            return False
-        if _kame_is_missing(identity):     # 1.9.0.6 (0019 A6): a reply starts on the list, the model is not asked
-            return True
-        return bool(_KMH.HEALTH.risky_entry(identity, _kame_names_match))
-    except Exception:
-        return False
 
 
 def _kame_entry_risky(identity, retest=False) -> bool:
@@ -6293,28 +6089,6 @@ def _kame_note_stated_back(identity, key, kind, delay, sized_by) -> None:
         pass
 
 
-def _kame_provider_back_note(identity, keys, eta) -> str:
-    """`` - Google says the quota is back around 05:00`` when EVERY key carries a return the provider named,
-    still ahead, and the soonest is later than KAME's next try; otherwise "" (some key may be back sooner)."""
-    try:
-        if not keys or not _KAME_STATED_BACK:
-            return ""
-        now = time.time()
-        backs = []
-        for key in keys:
-            back = _KAME_STATED_BACK.get((identity, key), 0.0)
-            if back <= now:
-                return ""
-            backs.append(back)
-        back = min(backs)
-        if eta is not None and back - now <= float(eta) + 60.0:
-            return ""
-        provider = (str(identity).split(":", 1)[0] or "the provider").capitalize()
-        return f" - {provider} says the quota is back around {time.strftime('%H:%M', time.localtime(back))}"
-    except Exception:
-        return ""
-
-
 def _kame_note_unsized(ctx, identity, key, kind, sized_by) -> None:
     """Which keys of this model refused THIS call naming no time (Hermes H4). Never raises."""
     try:
@@ -6362,62 +6136,8 @@ def _kame_busy_state(identity, now):
     return True, stamp
 
 
-def _kame_in_tail(identity, now, exact=False) -> bool:
-    """1.8.4.0 (E8): is ``identity`` in the TAIL of a busy window - past ``busy_until`` and within
-    ``max(first window, window)`` more (the stretch where a doubled window would still grow)?
-    A model that never had a window has no tail. Reads only. ``exact`` matches the key as given."""
-    for ident, until in list(_KAME_BUSY_UNTIL.items()):
-        if until <= 0.0 or now < until:
-            continue
-        if not (ident == identity if exact else _kame_names_match(ident, identity)):
-            continue
-        if now < until + max(_KAME_BUSY_FIRST_S, _KAME_BUSY_WINDOW.get(ident, 0.0)):
-            return True
-    return False
-
-
-def _kame_busy_window_or_tail(identity, now):
-    """``(in window or tail, probed_at)`` - ``_kame_busy_state`` extended by the tail, for the start
-    decision only; every other reader of ``_kame_busy_state`` keeps the window alone."""
-    busy, stamp = _kame_busy_state(identity, now)
-    if busy:
-        return True, stamp
-    if not _kame_in_tail(identity, now):
-        return False, None
-    for ident, at in list(_KAME_PROBED_AT.items()):
-        if _kame_names_match(ident, identity):
-            stamp = at if stamp is None else max(stamp, at)
-    return True, stamp
-
-
 def _kame_stamp_is_due(stamp, now, every=None) -> bool:
     return stamp is None or now < stamp or now - stamp >= (_KAME_PROBE_EVERY_S if every is None else every)
-
-
-#: 1.8.4.3 (A10): a best model remembered as failing and NOT in a busy window (or its tail) is asked beside a reply
-#: every 20 s x 2^(k-2) for k >= 2 trailing failures, at most this long.
-_KAME_PROBE_DEAD_MAX_S = 300.0
-
-
-def _kame_probe_every(identity, now=None) -> float:
-    """1.8.4.3 (A10): seconds between two asks of this model beside a reply. 20 s, except for a model that is
-    remembered as failing and is not in a busy window or its tail (a dead model, not a storm): 20 s x 2^(k-2), k = its
-    trailing failures (k >= 2), at most 300 s. Its first answer clears it. Any error answers 20 s."""
-    try:
-        now = time.time() if now is None else now
-        if _KMH is None or _KMH.disabled():
-            return _KAME_PROBE_EVERY_S
-        if _kame_busy_window_or_tail(identity, now)[0]:
-            return _KAME_PROBE_EVERY_S
-        if not _KMH.HEALTH.risky_entry(identity, _kame_names_match):
-            return _KAME_PROBE_EVERY_S
-        k = max((_KMH.HEALTH.trailing_failures(i) for i in _KMH.HEALTH.identities()
-                 if _kame_names_match(i, identity)), default=0)
-        if k < 2:
-            return _KAME_PROBE_EVERY_S
-        return float(min(_KAME_PROBE_DEAD_MAX_S, _KAME_PROBE_EVERY_S * (2.0 ** (k - 2))))
-    except Exception:
-        return _KAME_PROBE_EVERY_S
 
 
 def _kame_probe_due(identity, now=None) -> bool:
@@ -6425,21 +6145,6 @@ def _kame_probe_due(identity, now=None) -> bool:
     now = time.time() if now is None else now
     busy, stamp = _kame_busy_state(identity, now)
     return (not busy) or _kame_stamp_is_due(stamp, now)
-
-
-def _kame_claim_probe(identity, now=None, tail=False) -> bool:
-    """Atomic: the ask of a busy model goes to exactly one conversation per 20 s. A model
-    that is not busy needs no claim (True, nothing stamped). ``tail`` (1.8.4.0, E8) counts the
-    tail of the window as busy, for the start decision."""
-    now = time.time() if now is None else now
-    with _KAME_LOCK:
-        busy, stamp = (_kame_busy_window_or_tail if tail else _kame_busy_state)(identity, now)
-        if not busy:
-            return True
-        if not _kame_stamp_is_due(stamp, now):
-            return False
-        _KAME_PROBED_AT[identity] = now
-        return True
 
 
 def _kame_pool_of(identity):
@@ -6464,304 +6169,11 @@ def _kame_entry_free(identity, keys=None, now=None) -> bool:
                 and _kame_probe_due(identity, now))
 
 
-def _kame_pool_wait(identity, keys) -> float:
-    """Seconds until a key of this pool is ready (0 when one is, or nothing is known)."""
-    if not keys or _pool_has_ready_key(identity, keys):
-        return 0.0
-    eta = _next_recovery_seconds(identity, keys)
-    return float(eta) if eta else 0.0
-
-
-def _kame_skip_left(identity, now_m=None) -> float:
-    now_m = time.monotonic() if now_m is None else now_m
-    left = 0.0
-    for ident, until in list(_KAME_FALLBACK_SKIP.items()):
-        if _kame_names_match(ident, identity):
-            left = max(left, until - now_m)
-    return left
-
-
-def _kame_circle_due_in(ctx, now=None, primary_only=False):
-    """``(seconds, label)``: how long until the first model of ``[best] + the list`` can be
-    asked again, and which one it is. ``(0.0, label)`` when one can be asked now.
-    ``primary_only``: the list may not be asked beside this reply (G1); only the best model counts."""
-    now = time.time() if now is None else now
-    now_m = time.monotonic()
-    primary = ctx["identity"]
-    rows = [(primary, _kame_model_label(primary), list(ctx.get("all_keys") or []), True)]
-    for entry in ([] if primary_only else _kame_ladder_after(ctx, primary)):     # 1.8.3.1 (D1)
-        rows.append((entry["identity"], entry["label"], None, False))
-    best = None
-    for ident, label, keys, is_primary in rows:
-        wait = 0.0
-        busy, stamp = _kame_busy_state(ident, now)
-        if busy and stamp is not None and not _kame_stamp_is_due(stamp, now):
-            wait = stamp + _KAME_PROBE_EVERY_S - now
-        pool_id, known = (ident, keys) if is_primary else _kame_pool_of(ident)
-        pool = _kame_pool_wait(pool_id, known if keys is None else keys)
-        if pool > 0 and not is_primary:
-            # a list model whose keys return inside the hop bound is simply asked: its own call waits
-            pool = max(0.0, pool - max(_KAME_HOP_BOUND_MIN_S, _kame_switch_threshold(pool_id)))
-        wait = max(wait, pool)
-        if not is_primary:
-            wait = max(wait, _kame_skip_left(ident, now_m))
-        if best is None or wait < best[0]:
-            best = (wait, label)
-    return (float(best[0]), best[1]) if best else (0.0, "")
-
-
-def _kame_entry_busy(entry, now=None) -> bool:
-    """Whether KAME knows this list entry busy or slow right now. The running model
-    is named by LiteLLM ("google:gemini/gemini-3.7-flash"), the list by the user
-    ("google/gemini-3.7-flash"): the provider and the model's last name decide."""
-    now = time.time() if now is None else now
-    provider, name = entry["provider"].lower(), entry["name"].lower()
-    for ident, until in list(_KAME_BUSY_UNTIL.items()):
-        if until <= now or ":" not in ident:
-            continue
-        p, m = ident.split(":", 1)
-        if p == provider and (m == name or m.endswith("/" + name.split("/")[-1])):
-            return True
-    return False
-
-
-def _kame_slow_number(ctx, identity, reasoning) -> float:
-    """The slow bound of ONE model for this prompt: "Set time" = the user's number,
-    "Automatic" = 3 x the median of that model's own first-word times, clamped (not
-    the p95: a model slow today fills its tail with it). 1.8.2.9 split it out so the
-    bound of each raced model can be read (E3)."""
-    if _KAME_MODEL_SWITCH == "timed":
-        return float(_KAME_FAILOVER_AFTER_S) if _KAME_FAILOVER_AFTER_S > 0 else 0.0
-    floor, ceiling, cold = _KAME_SLOW_S[bool(reasoning)]
-    extra = _kame_est_prompt_tokens(ctx.get("messages")) / _KAME_SLOW_TOKENS_PER_S  # review R9
-    stats = _kame_first_word_stats(identity, reasoning)
-    if not stats:
-        return cold + extra
-    return float(min(ceiling, max(floor, 3.0 * stats[0])) + extra)
-
-
-def _kame_slow_after(ctx, identity, reasoning) -> float:
-    """Seconds without a first sign of work after which the reply falls back to the
-    next model of the list; 0 = wait as before. Only the conversation's own reply,
-    only when it could fall back (a list entry that can be asked: usable keys, and not
-    known busy unless it is due another look)."""
-    try:
-        if ctx.get("call_type") != "Chat" or not _kame_main(ctx) or not _kame_nothing_shown(ctx):
-            return 0.0
-        if not _KAME_FALLBACK_MODELS or not _kame_switch_on() or _KAME_CAROUSEL_DISABLED:
-            return 0.0
-        now_t, now_m = time.time(), time.monotonic()
-        hop = _KAME_FALLBACK_HOP.get()
-        usable = [e for e in _kame_ladder_after(ctx, identity)
-                  if now_m >= _KAME_FALLBACK_SKIP.get(e["identity"], 0.0)
-                  and _kame_entry_free(e["identity"], None, now_t)
-                  and not (hop and e["identity"] == hop.get("origin"))]
-        if not usable:
-            return 0.0
-        return _kame_slow_number(ctx, identity, reasoning)
-    except Exception:
-        return 0.0
-
-
-#: 1.8.2.9 (E3, Hermes decisions/0032 B): a raced model keeps the reply waiting only to
-#: its own late point, and ONE more model of the list joins at the slow bound.
-_KAME_WIDEN_MAX = 1
-_KAME_RACE_MAX_CROSS = 3     # cross legs per reply: the usual 2 plus the one that joins at the bound
-
-
-def _kame_late_point(slow_s) -> float:
-    """How long a raced model may stay silent before the reply stops waiting for it:
-    half its own slow bound, at least `_KAME_CROSS_MIN_S`."""
-    return max(_KAME_CROSS_MIN_S, 0.5 * float(slow_s or 0.0))
-
-
-def _kame_extended_bound(ctx, identity, reasoning, race, live, slow, slow_at) -> float:
-    """The primary's slow bound once raced models are in: the latest of their OWN late points
-    (and the bound it already had), never later than 1.8.2.8 waited - the last raced start plus
-    the whole bound."""
-    r3 = max(race.started[l] for l in live) + slow
-    late = slow_at
-    for l in live:
-        entry = race.cross_legs[l]
-        s_x = _kame_slow_number(ctx, entry["identity"], reasoning) or slow
-        late = max(late, race.started[l] + _kame_late_point(s_x))
-    return min(r3, late)
-
-
-def _kame_cross_allowed(ctx) -> bool:
-    """1.8.2.9 (G1): on Agent Zero's Responses transport with native function tools a
-    Gemini function-call turn needs its own signature, so no other model may be asked
-    beside the reply. The sequential switch to the next model is unchanged."""
-    kwargs = ctx.get("kwargs") or {}
-    if kwargs.get("responses_input_items") or kwargs.get("previous_response_id"):
-        return False
-    if kwargs.get("a0_responses_function_tools"):
-        return False
-    return str(kwargs.get("a0_api_mode") or "").lower() != "responses"
-
-
-#: v1.8.2.8 (D12): when the next model of the list joins a silent reply.
-_KAME_CROSS_MIN_S = 8.0
-_KAME_CROSS_COLD_S = 12.0
-_KAME_CROSS_STEP_S = 6.0
-_KAME_SLOW_TOKENS_PER_S = 4000.0   # one more second of slow bound per this many prompt tokens
-_KAME_CROSS_MAX_LEGS = 2
-#: 1.9.0.4 (R3): the earliest a raced model joins on ITS OWN usual first word in Balanced (Faster: 1 s).
-_KAME_CROSS_FAST_MIN_S = 2.0
-_KAME_CROSS_FAST_MIN_MAX_S = 1.0
-
-
-def _kame_cross_entry(ctx, identity, reasoning, slow):
-    """``[(entry, at_s), ...]``: the next models of the list to race a silent reply, or None.
-    The first joins at ``after_s``; if it is silent too, the one after it joins half
-    that later (6 s at least, before the slow bound) - live on Hermes, gemini-3.7 was
-    as slow as 3.8 while 3.6 answered in 2 s.
-    Speed before the first model's priority (owner, 2026-10-18): racing the next
-    model once the first is clearly late costs one extra request and no wait.
-    Only at the top of a reply (not inside a fallback hop), not in Saver mode,
-    an entry neither skipped nor known busy; 3 x this model's usual first word,
-    after a backup key of the SAME model had its chance (2 x),
-    8 s at least, 12 s before anything is learned, well before the slow bound."""
-    try:
-        if not slow or _KAME_FALLBACK_HOP.get() is not None or _kame_hedge_mode() == "off":
-            return None
-        if not _kame_cross_allowed(ctx):   # 1.8.2.9 (G1): no other model beside a Responses-tools reply
-            return None
-        now_m = time.monotonic()
-        stats = _kame_first_word_stats(identity, reasoning)
-        after = float(min(_KAME_CROSS_COLD_S if not stats else max(_KAME_CROSS_MIN_S, 3.0 * stats[0]),
-                          0.5 * slow))
-        step = max(_KAME_CROSS_STEP_S, 0.5 * after)
-        # 1.9.0.4 (R3, review): this model's own late point - a faster model that wins before it did not beat a slow one
-        ctx["kame_home_late"] = (identity, after)
-        if _KMH is not None and not _KMH.disabled():
-            return _kame_cross_by_record(ctx, identity, reasoning, slow, stats, after, now_m)
-        out = []
-        for entry in _kame_ladder_after(ctx, identity):    # 1.8.3.1 (D1): the ladder of the model in use
-            if now_m < _KAME_FALLBACK_SKIP.get(entry["identity"], 0.0):
-                continue
-            if not _kame_entry_free(entry["identity"]):   # 1.8.2.9 (B4): busy only if not due
-                continue
-            at = after + step * len(out)
-            if out and at >= 0.85 * slow:
-                break
-            out.append((entry, float(at)))
-            if len(out) == _KAME_CROSS_MAX_LEGS:
-                break
-        return out or None
-    except Exception:
-        return None
-
-
-def _kame_cross_by_record(ctx, identity, reasoning, slow, stats, after, now_m):
-    """1.9.0.4 (R2, R3): the models the race asks, chosen by their record and not by their place in the list.
-
-    R2: every later entry of the list is a candidate (not only the next two); one remembered as failing is left
-    out unless its retest is due; the rest are ordered - the ones learned faster than this model (or this model
-    has nothing learned) fastest first, then the ones nothing is learned about in list order, then the ones learned
-    slower in list order. R3: the first raced model joins when IT usually answers (Balanced: its median first
-    word, at least ``_KAME_CROSS_FAST_MIN_S``; Faster: half of it, at least 1 s), never later than ``after``, so
-    no reply waits longer than in 1.9.0.3. The second joins half the first's time (6 s at least) after it, and
-    the 0.85 cut of the slow bound stays. Live 2026-11-18 on Hermes: the main model took 22 s, the model below it
-    that never answered was raced on every slow reply, and the one that answers in 5 s was never reached."""
-    mine_median = stats[0] if stats else None
-    skip_risky = not (_KAME_NO_MODEL_FALLBACK or _KAME_MODEL_SWITCH == "never")
-    fast, unknown, slower = [], [], []
-    for entry in _kame_ladder_after(ctx, identity):        # 1.8.3.1 (D1): the ladder of the model in use (1.9.0.2: the ones due a second look after the healthy)
-        if now_m < _KAME_FALLBACK_SKIP.get(entry["identity"], 0.0):
-            continue
-        if not _kame_entry_free(entry["identity"]):         # 1.8.2.9 (B4): busy only if not due
-            continue
-        if skip_risky and _kame_entry_risky(entry["identity"], retest=True):
-            continue                                        # remembered failing, retest not due
-        theirs = _kame_first_word_stats(entry["identity"], reasoning)
-        if not theirs:
-            unknown.append(entry)
-        elif mine_median is None or theirs[0] < mine_median:
-            fast.append((float(theirs[0]), entry))
-        else:
-            slower.append(entry)
-    fast.sort(key=lambda item: item[0])                     # stable: list order among equals
-    ordered = [(entry, median) for median, entry in fast] + [(e, None) for e in unknown] + [(e, None) for e in slower]
-    out = []
-    first_at = after
-    for entry, median in ordered:
-        if not out and median is not None:
-            if _kame_hedge_mode() == "max":
-                own = max(_KAME_CROSS_FAST_MIN_MAX_S, 0.5 * median)
-            else:
-                own = max(_KAME_CROSS_FAST_MIN_S, median)
-            first_at = min(own, after)
-            at = first_at
-        elif not out:
-            at = after
-        else:
-            at = first_at + max(_KAME_CROSS_STEP_S, 0.5 * first_at)
-        if out and at >= 0.85 * slow:
-            break
-        out.append((entry, float(at)))
-        if len(out) == _KAME_CROSS_MAX_LEGS:
-            break
-    return out or None
-
-
 def _kame_est_prompt_tokens(messages) -> int:
     try:
         return int(sum(len(str(getattr(m, "content", m) or "")) for m in (messages or [])) / 4)
     except Exception:
         return 0
-
-
-def _kame_under_pressure(identity, all_keys) -> bool:
-    """A per-minute refusal in this pool in the last minute: backups would deepen it."""
-    now = time.time()
-    with _KAME_LOCK:
-        pool = _KAME_KEY_HEALTH.get(identity, {}).get("keys", {})
-        for k in all_keys:
-            kd = pool.get(k) or {}
-            if kd.get("last_hold_kind") == "per_minute" and \
-                    now - float(kd.get("last_sick_at") or 0) < _KAME_PRESSURE_WINDOW_S:
-                return True
-    return False
-
-
-def _kame_pick_more(identity, all_keys, used, n):
-    """Up to ``n`` more ready keys, best first, none of them in ``used``."""
-    picked = []
-    with _KAME_LOCK:
-        pool = _KAME_KEY_HEALTH.get(identity, {}).get("keys", {})
-        # A key out of rotation is never a backup. `_get_best_key` offers a
-        # retired key when EVERY key it is given is retired (its escape hatch
-        # for the call itself); asked about a subset, that hatch would fire on
-        # the subset (review 2026-10-17, M2).
-        live = [k for k in all_keys if not (pool.get(k) or {}).get("retired_at")]
-    # 1.8.4.0 (E4): a reserve key is never a backup and never one of the keys asked together.
-    # Every key of the model reserved reads the setting as not set.
-    live = _kame_spend_first(identity, live)
-    for _ in range(max(0, int(n))):
-        rest = [k for k in live if k not in used and k not in picked]
-        if not rest:
-            break
-        key, status = _get_best_key(identity, rest)
-        if status == "EXHAUSTED_RETRY" or key is None or key not in rest:
-            break
-        picked.append(key)
-    return picked
-
-
-def _kame_burst_allowed(identity, all_keys, ctx) -> bool:
-    """The guards a backup has, for keys asked together: no 429 pressure in the
-    pool, no prompt too large to send several times, no backup cooldown."""
-    if _KH is None or _kame_under_pressure(identity, all_keys):
-        return False
-    try:
-        limit = float(_KH.SETTINGS.get("hedge_max_prompt_tokens", 32000))
-        if limit and _kame_est_prompt_tokens(ctx.get("messages")) > limit:
-            return False
-        cool = getattr(_KH.HEDGE_TRACKER, "_cool_until", {}).get(identity, 0.0)
-        return time.monotonic() >= cool
-    except Exception:
-        return False
 
 
 def _kame_reasoning_call(ctx) -> bool:
@@ -6792,6 +6204,7 @@ class _KameRace:
         self.kept = set()           # 1.8.4.2 (S1e): legs that lost but are heard to their end, not cut
         self.word_at = {}           # 1.8.4.2 (S1e): leg id -> when a kept leg showed its first working token
         self.judging = set()        # 1.8.4.2 (S1e): kept legs a judge was started for
+        self.heard = set()          # 1.9.0.7 (R6, MECHANISMS M4): the walk's probe legs, heard to their first word
         # v1.8.4.3 (A3): the quiet watch. ``watch`` is set by the driver; without it nothing below is used and
         # the race is 1.8.4.2's, byte for byte. The provisional leg is the first one to show work (a thought,
         # say): its thoughts reach the screen live, but only a leg's first VISIBLE token is the real claim.
@@ -6813,8 +6226,14 @@ class _KameRace:
     def keeps(self, other, winner):
         """1.8.4.2 (S1e): is ``other`` the start probe (the busy or failing best model, leg 0) that lost to a
         list model's leg? It is heard to its end instead of being cut, so a model that recovered is learned.
-        v1.9.0.2 (A11): so is the leg of a model asked beside it for its second look, whoever won."""
-        if self.burst or other == winner or not self.ctx.get("probe_primary"):
+        v1.9.0.2 (A11): so is the leg of a model asked beside it for its second look, whoever won.
+        1.9.0.7 (R6, MECHANISMS M4): so is a probe leg of the walk: cut at the win it could never show that its model
+        serves again (one 503 kept the main off the list for good, live A/B 2026-12-04)."""
+        if self.burst or other == winner:
+            return False
+        if other in self.heard:
+            return True
+        if not self.ctx.get("probe_primary"):
             return False
         if other == 0:
             return winner in self.cross_legs
@@ -6941,6 +6360,26 @@ class _KameRace:
         self.tasks[leg] = asyncio.ensure_future(self.ctx["attempt"](owner, key, leg_ctx))
         return self.tasks[leg]
 
+    def start_with(self, leg, key, run, identity=None, heard=False):
+        """1.9.0.7 (A3): one request of the walk. ``run(leg_ctx)`` is its coroutine: the call's own model's attempt,
+        or a list model's own entry point. Its callbacks go through this race's shims like every other leg.
+        ``heard`` (R6, MECHANISMS M4): a probe, heard to its first word when it loses, never cut."""
+        if heard:
+            self.heard.add(leg)
+        _kame_count_request(self.ctx, identity or self.ctx.get("identity"))
+        progress = {"any": False, "reasoning": False, "first_sign_at": None, "first_text_at": None}
+        leg_ctx = dict(self.ctx)
+        leg_ctx["progress"] = progress
+        (leg_ctx["response_callback"], leg_ctx["reasoning_callback"],
+         leg_ctx["tokens_callback"]) = self.shims(leg, progress)
+        if identity:
+            leg_ctx["identity"] = identity
+        self.keys[leg] = key
+        self.progress[leg] = progress
+        self.started[leg] = time.monotonic()
+        self.tasks[leg] = asyncio.ensure_future(run(leg_ctx))
+        return self.tasks[leg]
+
     def start_cross(self, owner, leg, entry, probe=False, race_leg=True, why=None, ledger_kind="race",
                     kind=None, avoid=None):
         """v1.8.2.8 (Hermes D12): a leg that asks the NEXT MODEL of the list - a whole
@@ -7012,45 +6451,6 @@ class _KameRace:
             await asyncio.gather(*pending, return_exceptions=True)
 
 
-def _kame_judge_leg(identity, key, exc, elapsed, ctx, attempt_no, call_id, started_wall,
-                    call_started_at, st):
-    """A backup leg that failed while another leg was still running: rest its key
-    with the same decision the carousel uses, put it on the timeline, keep going."""
-    try:
-        applied, kind, sc, rung, sized_by = _kame_decide_failure(identity, key, exc, elapsed=elapsed)
-        _tally_failure(identity, kind, sc, sized_by)
-        _kame_note_unsized(ctx, identity, key, kind, sized_by)   # v1.9.0.2 (Hermes H4)
-        # Second review N1/N4: the carousel's "every key refused" rules must see
-        # the keys refused inside a race too, and an exception judged here is
-        # never judged a second time if it is the one the carousel receives.
-        try:
-            exc._kame_judged = (key, applied, kind, sc, rung, sized_by)
-        except Exception:
-            pass
-        ctx.setdefault("race_judged", []).append((key, kind, sc, exc))
-        if ctx.get("probe_primary") and not ctx.get("probe_noted") and _kame_busy_failure(identity, key, kind, sc):
-            # 1.8.2.9 (E2): the start probe was answered "busy": that IS proof, the window doubles.
-            ctx["probe_noted"] = True
-            _kame_note_busy(identity, call_id=call_id)
-        if kind in ("auth", "revoked"):
-            PrintStyle.warning(
-                f"[KAME] {ctx.get('call_type', '')}|{ctx.get('model_short', '')} {_key_display_auth(key)} "
-                f"{_friendly_error_msg(kind, applied, sc, exc)}{_retirement_suffix(identity, key)}")
-        _kame_event(_kame_event_kind(kind), identity, key,
-                    reason=_KAME_EVENT_REASON.get(kind, kind) + " (backup)", code=sc,
-                    seconds=applied, detail=str(exc), sized_by=rung or sized_by)
-        _kame_timing(identity, key, attempt_no, "refused", kind, sc, started_wall, ctx,
-                     call_started_at, st, applied, rung or sized_by, call_id)
-        if _KJ is not None:
-            _KJ.record_refusal(identity=identity, key=key, exc=exc, status=sc, kind=kind,
-                               rest=applied, sized_by=rung or sized_by)
-        if kind == "per_minute" and _KH is not None:
-            _KH.HEDGE_TRACKER.note_hedge_429(identity)
-    except Exception:
-        pass
-
-
-
 # --- v1.8.2.7: Hermes parity helpers (retry hints, first token, continuation) ---
 
 #: Hermes 1.8.2.3 `_with_retry_hint`, ported with Agent Zero's kind words. An
@@ -7115,22 +6515,6 @@ def _kame_api_base(owner, ctx):
         return ""
 
 
-def _kame_looks_local(base) -> bool:
-    base = str(base or "").lower()
-    return any(mark in base for mark in ("localhost", "127.0.0.1", "0.0.0.0", "[::1]", "host.docker.internal"))
-
-
-#: v1.8.2.8 automatic first-token wait, per class: (floor, ceiling, cold) s.
-#: Review H2: a thinking model's silent thinking and a long prompt's reading
-#: are honest silences - and one more second per 2,000 prompt tokens. 1.8.2.7
-#: had no limit at all here.
-#: 1.8.3.1 (review R5): ONE product with Hermes. Its host reads a stream for at most 120 s, so
-#: Hermes' ceilings are 120 for both classes; "Automatic" here is the same and "Off" is 120 s too -
-#: Off can never wait LESS than Automatic (it did: 120 s against up to 180 s / 600 s).
-_KAME_AUTO_SILENCE_S = {False: (30.0, 120.0, 120.0), True: (120.0, 120.0, 120.0)}
-_KAME_AUTO_SILENCE_TOKENS_PER_S = 2000.0
-
-
 def _kame_first_word_stats(identity, reasoning):
     try:
         if _KH is None:
@@ -7138,51 +6522,6 @@ def _kame_first_word_stats(identity, reasoning):
         return _KH.HEDGE_TRACKER.first_word_stats(identity, reasoning=bool(reasoning))
     except Exception:
         return None
-
-
-def _kame_auto_silence(identity, reasoning, prompt_tokens=0) -> float:
-    """'Automatic': far past this model's usual first word - max(4 x median,
-    1.5 x p95), clamped per class. The backup race (2 x median) does the
-    speeding up; this only ends a dead connection."""
-    floor, ceiling, cold = _KAME_AUTO_SILENCE_S[bool(reasoning)]
-    floor = floor + max(0, int(prompt_tokens or 0)) / _KAME_AUTO_SILENCE_TOKENS_PER_S
-    stats = _kame_first_word_stats(identity, reasoning)
-    if not stats:
-        return float(min(ceiling, max(cold, floor)))
-    median, p95 = stats
-    return float(min(ceiling, max(floor, 4.0 * median, 1.5 * p95)))
-
-
-def _kame_silence_for(owner, ctx, attempt_no) -> float:
-    """Hermes 1.8.2.8 `attempt_read_timeout`: the wait for a first token, or 0.
-    Only for a stream, never for a model running on this machine (a large prompt
-    can take minutes to prefill there). `first_token_wait` decides: off = a fixed
-    120 s (`_KAME_FIRST_TOKEN_OFF_S`, 1.8.3.1); timed = the number, a quarter of
-    it from the third attempt on (the provider is proven slow); auto (default) =
-    learned, halved from the third attempt but never under its floor."""
-    if ctx.get("call_type") != "Chat":
-        return 0.0
-    if _kame_looks_local(_kame_api_base(owner, ctx)):
-        return 0.0
-    if _KAME_FIRST_TOKEN_MODE == "off":
-        return _KAME_FIRST_TOKEN_OFF_S if _kame_main(ctx) else 0.0
-    if _KAME_FIRST_TOKEN_MODE == "auto":
-        # Review H1: a utility call or the chat compactor streams too, over a
-        # long history; only the conversation's own reply is cut automatically.
-        if not _kame_main(ctx):
-            return 0.0
-        reasoning = _kame_reasoning_call(ctx)
-        seconds = _kame_auto_silence(ctx.get("identity", ""), reasoning,
-                                     _kame_est_prompt_tokens(ctx.get("messages")))
-        if attempt_no >= 3:
-            seconds = max(_KAME_AUTO_SILENCE_S[bool(reasoning)][0], seconds * 0.5)
-        return seconds
-    seconds = float(_KAME_STREAM_SILENCE_S or 0)
-    if seconds <= 0:
-        return _KAME_FIRST_TOKEN_OFF_S if _kame_main(ctx) else 0.0       # a timed wait of 0 is Off
-    if attempt_no >= 3:
-        seconds = max(5.0, seconds * 0.25)
-    return seconds
 
 
 def _kame_identity_with_region(identity, owner, kwargs, model, keys):
@@ -7209,23 +6548,6 @@ def _kame_identity_with_region(identity, owner, kwargs, model, keys):
         return identity
 
 
-def _kame_seed_triggers(identity, reasoning):
-    """Hermes 1.8.2.5: once per model per process, the backup trigger learns the
-    first-word times this machine already recorded (calls.jsonl), so it is tuned
-    from the first call after a restart instead of after twenty."""
-    _kame_seed_quiet(identity)      # v1.8.4.3 (A4): the quiet bound learns its history the same way
-    if _KH is None or _KJ is None or (identity, reasoning) in _KAME_SEEDED:
-        return
-    _KAME_SEEDED.add((identity, reasoning))
-    try:
-        history = getattr(_KJ, "first_word_history", None)
-        samples = (history() or {}).get(identity) if history is not None else None
-        if samples:
-            _KH.HEDGE_TRACKER.seed_stream(identity, samples, reasoning=reasoning)
-    except Exception:
-        pass
-
-
 #: v1.8.2.8 (Hermes decisions/0028 D6): the last replies of the conversation
 #: for the panel, and per Agent Zero context the steps of the turn in flight,
 #: for the one line shown when the turn ends.
@@ -7239,18 +6561,6 @@ _KAME_TURNS_KEEP = 64
 
 #: 1.8.3.1 (D3, Hermes `_REPLY_WAITED_NOTE_S`): a wait for a key shorter than this is not told in "Last replies".
 _KAME_REPLY_WAITED_NOTE_S = 5.0
-
-
-def _kame_short_why(why) -> str:
-    """``busy`` / ``slow`` / ``resting`` / ``""``: the one word the reply sentence puts in brackets."""
-    text = str(why or "").lower()
-    if "slow" in text:
-        return "slow"
-    if "busy" in text:
-        return "busy"
-    if "resting" in text:
-        return "resting"
-    return ""
 
 
 #: 1.9.0.6 (0019 A5): conversation id -> (when, reason) of its last reply that ended without an answer.
@@ -7576,42 +6886,13 @@ async def _kame_finish_continuation(ctx, result):
     except Exception:
         return result
 
-def _kame_busy_cross(ctx, cross, busy_first):
-    """v1.8.4.3 (A9): ``(cross list, identity moved or None)``. This model answered "busy" on a key of this
-    reply (``busy_first``), so the retry is raced by the next model of the list from its first instant (time 0)
-    instead of waiting for the cross timer (3 x the usual first word) to collect the evidence the refusal
-    already gave. The first entry this reply has not already heard busy as a race leg (``ctx["leg_busy"]``)
-    moves to the front; the others keep their own times. With no cross list (a background job, "Never
-    switch", a continuation, nothing free) or every entry heard busy, the list is left as it is."""
-    if not busy_first or not cross:
-        return cross, None
-    heard = list(ctx.get("leg_busy") or ())
-    for i, (entry, _at) in enumerate(cross):
-        if not any(_kame_names_match(entry["identity"], other) for other in heard):
-            ordered = list(cross)
-            ordered.insert(0, (ordered.pop(i)[0], 0.0))
-            return ordered, entry["identity"]
-    return cross, None
 
-
-def _kame_watch_on(ctx, hedging_on, stream, burst_keys, reasoning) -> bool:
-    """v1.8.4.3 (A4): is the quiet watch on for this attempt? Streaming, hedging on (which already means: hedge
-    mode not off, not a background job, a pool of two keys or more), keys not asked together, the setting not 0,
-    and the call is NOT itself a race leg inside a fallback hop: the outer race owns the watch, there is no
-    rescue inside a rescue."""
-    if not (stream and hedging_on) or burst_keys:
-        return False
-    if _KAME_THOUGHT_QUIET_S is not None and _KAME_THOUGHT_QUIET_S <= 0:
-        return False
-    hop = _KAME_FALLBACK_HOP.get()
-    if isinstance(hop, dict) and hop.get("race"):
-        return False
-    return True
+_KAME_QUIET_SEEDED = set()
 
 
 def _kame_seed_quiet(identity) -> None:
     """v1.8.4.3 (A4): once per model per process, the quiet bound learns the longest quiet of the answered
-    watched replies already in calls.jsonl, as the backup trigger learns the first-word times."""
+    watched replies already in calls.jsonl, as the first-word times are learned (``kame_model_health``)."""
     if _KH is None or _KJ is None or identity in _KAME_QUIET_SEEDED:
         return
     _KAME_QUIET_SEEDED.add(identity)
@@ -7624,756 +6905,17 @@ def _kame_seed_quiet(identity) -> None:
         pass
 
 
-_KAME_QUIET_SEEDED = set()
-
-
-async def _kame_raced_attempt(owner, ctx, key, *, burst_keys=None, attempt_no=0, call_id="",
-                              call_started_at=0.0, st=None, busy_first=False):
-    """One attempt that may grow backup legs. Returns ``(result, winning_key)``.
-
-    Raises the exception of the LAST leg to fail, with ``_kame_leg_key`` and
-    ``_kame_leg_elapsed`` set on it, so the carousel judges exactly one failure
-    the way it always has; the other failed legs were judged here.
-
-    With no backup due and no burst, this is ``await ctx["attempt"](...)`` and
-    nothing else: the lone call is not wrapped, shimmed or timed differently.
-    """
-    identity = ctx["identity"]
-    all_keys = ctx["all_keys"]
-    stream = ctx["call_type"] == "Chat"
-    reasoning = _kame_reasoning_call(ctx)
-    # 1.8.2.9 (E7): a background job never asks keys together, never races a backup (a job that
-    # KAME does not budget, review H2, is still a background job: it only keeps the old wait).
-    hedging_on = (_KH is not None and _kame_hedge_mode() != "off" and not _KAME_CAROUSEL_DISABLED
-                  and len(all_keys) >= 2 and ctx.get("aux_task") is None)
-    silence = _kame_silence_for(owner, ctx, attempt_no)
-    slow = _kame_slow_after(ctx, identity, reasoning) if stream else 0.0
-    cross = list(_kame_cross_entry(ctx, identity, reasoning, slow) or []) if slow else []
-    # 1.8.2.9 (E2): the start probe asks the next free model at once, beside the busy best model.
-    probe_cross = (list(ctx.get("probe_cross") or [])
-                   if (stream and ctx.get("probe_primary") and not burst_keys) else [])
-    if probe_cross:
-        # 1.8.4.2 (review): a copy - ``cross.pop(0)`` below emptied the very list that later says "this is the
-        # start probe", so since 1.8.2.9 its event read "no first word" and its ask was claimed a second time
-        cross = list(probe_cross)
-    busy_cross_id = None
-    if busy_first and cross and not probe_cross and not burst_keys and stream:
-        cross, busy_cross_id = _kame_busy_cross(ctx, cross, True)
-    if hedging_on and stream:
-        _kame_seed_triggers(identity, reasoning)
-    # v1.9.0.1 (A12): the quiet watch needs hedging to be allowed, not a second key: a user with one key has a
-    # reply that stops mid-thought too, and its rescue is the same key asked again. Backups and triggers still need
-    # two keys (``hedging_on``).
-    watch_hedging = (_KH is not None and _kame_hedge_mode() != "off" and not _KAME_CAROUSEL_DISABLED
-                     and ctx.get("aux_task") is None)
-    watch_wanted = _kame_watch_on(ctx, watch_hedging, stream, burst_keys, reasoning)
-    if not hedging_on and not watch_wanted and not burst_keys and not silence and not slow and not cross:
-        t0 = time.monotonic()
-        _kame_count_request(ctx, identity)   # 1.8.2.9 (E8)
-        try:
-            result = await ctx["attempt"](owner, key, ctx)
-        except BaseException as exc:
-            _kame_tag(exc, key, time.monotonic() - t0)
-            raise
-        _kame_learn_lone(ctx, t0, stream)
-        return result, key
-
-    race = _KameRace(ctx)
-    race.burst = bool(burst_keys)
-    race.busy_cross = busy_cross_id
-    race.watch = watch_wanted
-    if race.watch:
-        # v1.8.4.3 (A4): a new attempt starts clean; what an earlier one decided is not this one's
-        ctx["rescued"] = False
-        ctx["rescues_asked"] = 0
-        ctx.pop("quiet_longest", None)
-        _kame_seed_quiet(identity)
-    race_wall = time.time()
-    # v1.8.4.3 (A4): the quiet watch. ``q_bound`` is fixed when a provisional leg appears (for ITS model);
-    # rescue 1 = another key of the same model, rescue 2 = the next model of the list; each is tried once.
-    q_bound = None
-    r1_tried = False
-    r1_leg = None
-    r1_at = 0.0
-    r1_late = 0.0
-    r2_tried = False
-    r2_leg = None          # 1.9.0.1 (A11): the second rescue, kept so "both had their turn" can be read
-    r2_at = 0.0
-    r2_late = 0.0
-    stall_handed = False
-
-    def sweep(skip=None):
-        """Judge every leg that ended and was not looked at yet (second review N2)."""
-        for leg in sorted(race.tasks):
-            task = race.tasks[leg]
-            if leg == skip or leg in race.kept or not task.done() or getattr(task, "_kame_seen", False):
-                continue
-            if leg in race.cross_legs:   # the next model's failure is its own (D12)
-                task._kame_seen = True
-                if not task.cancelled():
-                    _kame_note_leg_busy(ctx, race, leg)      # 1.8.4.2 (L1)
-                    task.exception()
-                continue
-            task._kame_seen = True
-            if task.cancelled():
-                continue
-            exc = task.exception()
-            if exc is None or (_KAME_PASSTHROUGH_EXC and isinstance(exc, _KAME_PASSTHROUGH_EXC)) \
-                    or isinstance(exc, (asyncio.CancelledError, _KameSwitchModel)) \
-                    or _is_terminal_error(exc):
-                continue   # a request fault on a loser rests no key (third review P3)
-            elapsed = time.monotonic() - race.started[leg]
-            _kame_judge_leg(identity, race.keys[leg], exc, elapsed, ctx, attempt_no,
-                            call_id, race_wall, call_started_at, st)
-            _kame_tag(exc, race.keys[leg], elapsed)
-            race.last_failure = exc
-
-    def judge_kept():
-        """1.8.4.2 (S1e): a start probe that lost the race is heard to its end by its own task."""
-        for leg in sorted(race.kept - race.judging):
-            race.judging.add(leg)
-            _kame_start_probe_judge(race, leg, ctx, identity, attempt_no, call_id, race_wall,
-                                    call_started_at, st,
-                                    cross=(race.cross_legs.get(leg) or {}).get("identity") if leg else None)
-
-    legs = [key] + list(burst_keys or [])
-    for i, k in enumerate(legs):
-        race.start(owner, i, k)
-    if burst_keys:
-        _kame_ledger("burst", len(legs) - 1)   # the keys beyond the first are the extra requests
-        with _KAME_LOCK:
-            _KAME_SPEED_STATS["probe_bursts"] += 1
-        _kame_event("backup", identity, reason=f"pool running dry: {len(legs)} keys asked together",
-                    seconds=None)
-    max_legs = 1 if (burst_keys or not hedging_on) else (
-        _KAME_HEDGE_MAX_LEGS if stream else min(_KAME_HEDGE_MAX_LEGS, _KAME_NON_STREAM_MAX_LEGS))
-    est_tokens = _kame_est_prompt_tokens(ctx.get("messages"))
-    if not hedging_on:
-        triggers = []
-    elif stream and not burst_keys:
-        first_t, second_t = _KH.HEDGE_TRACKER.stream_triggers(identity, reasoning=reasoning)
-        triggers = [first_t, second_t]
-    elif not burst_keys:
-        threshold = _KH.HEDGE_TRACKER.threshold(identity, stream=False, reasoning=reasoning)
-        triggers = [threshold] if threshold is not None else []
-    else:
-        triggers = []
-    empties = []   # legs that answered with nothing, kept in case nobody does better
-    cross_failed = {}   # 1.8.4.3 (review 1): raced-in leg -> (error, seconds); its failure is its own (D12)
-    replaced = set()    # 1.9.0.4 (R4): models whose failed raced leg already got a replacement
-    walked = set()      # 1.9.0.6: models whose replacement failed too and whose next model joined
-
-    def launch_raced(entry, probe, kind, *, is_retest=False, why=None, avoid=None):
-        """1.9.0.4 (R4): start one leg on a model of the list - the timed start and the replacement of a leg that
-        failed both come through here, so the two cannot drift. Returns the leg number."""
-        leg_no = len(race.tasks)
-        race.start_cross(owner, leg_no, entry, probe, why=why, kind=kind, avoid=avoid)
-        _fl = ctx.get("flight")
-        if isinstance(_fl, dict):   # data for the status line (phase C): who is racing the reply
-            _fl["racing"] = [e["label"] for e in race.cross_legs.values()]
-            if probe_cross:
-                _fl["probe"] = _kame_model_label(identity)
-                if is_retest:
-                    _fl["probe"] += ", " + entry["label"]
-        return leg_no
-
-    def replace_failed_cross(leg, exc):
-        """1.9.0.4 (R4): a raced-in model's leg failed before any answer: ONE other key of that model is asked in
-        its place, at once, not at the next timer. Never the primary, a start probe, a rescue or a widen; not when a
-        winner or a provisional leg exists; not for a refusal of the request itself (a 400, 404, 410 ...); at most
-        once per model per race; and only when another key of that model is ready (a one-key pool starts nothing)."""
-        try:
-            if (race.winner is not None or race.provisional is not None or leg in race.rescue_legs
-                    or race.cross_kind.get(leg) not in ("cross", "busy")):
-                return
-            cause = exc.cause if isinstance(exc, _KameSwitchModel) else exc
-            if (cause is None or isinstance(cause, (asyncio.CancelledError, _KameSwitchModel))
-                    or (_KAME_PASSTHROUGH_EXC and isinstance(cause, _KAME_PASSTHROUGH_EXC))
-                    or _is_terminal_error(cause)):
-                return
-            if _kame_is_identical_refusal(cause):
-                # 1.9.0.6 (Hermes failures/0034): the payload is held on every key and model - no replacement leg
-                _KAME_PACE.note_identical(_kame_payload_fp(ctx))
-                return
-            entry = race.cross_legs[leg]
-            pool = entry["identity"]
-            if pool in replaced:
-                # 1.9.0.6 (owner's live test, parity with Hermes): its second key failed too - the NEXT model of the
-                # list joins in its place, once per failed model, so a race whose raced models all fail still walks
-                # the list while the home model thinks, instead of waiting for the slow bound.
-                if pool in walked or ctx.get("circle"):
-                    return      # circling: the best model is asked on its own probe clock, never from here
-                _home = race.tasks.get(0)
-                if _home is None or _home.done():
-                    return      # only while the reply's own model still thinks: a failed one is the carousel's
-                walked.add(pool)
-                # forward only: a model AFTER the failed one in the list (never back up to the best model, which the
-                # circle and the probe clock own)
-                # (the user's own list: the failed model may have just left this reply's ladder - L1 leg_busy)
-                _order = [e["identity"] for e in _KAME_FALLBACK_MODELS]
-                _at = next((i for i, o in enumerate(_order) if _kame_names_match(o, pool)), None)
-                _after = _order[_at + 1:] if _at is not None else []
-                _taken = list(race.cross_legs.values())
-                _hop = _KAME_FALLBACK_HOP.get()
-                nxt = next((e for e in _kame_ladder_after(ctx, identity)
-                            if e["identity"] in _after
-                            and not any(_kame_names_match(e["identity"], t["identity"]) for t in _taken)
-                            and not (_hop and e["identity"] == _hop.get("origin"))
-                            and _kame_skip_left(e["identity"], time.monotonic()) <= 0
-                            and _kame_entry_free(e["identity"], None, time.time())), None)
-                token = _kame_claim_entry(nxt) if nxt is not None else None
-                if nxt is None or token is None:
-                    return
-                code = getattr(cause, "status_code", None) or type(cause).__name__
-                launch_raced(nxt, token, "cross")
-                _kame_event("model_switch", identity,
-                            reason=f"{entry['label']} failed on two keys ({code}) - {nxt['label']} "
-                                   "(your list) joins; the first to answer is shown")
-                return
-            replaced.add(pool)
-            used = set(race.model_keys.get(pool) or ())
-            pool_id, known = _kame_pool_of(pool)
-            if known:
-                rest = [k for k in known if k not in used]
-                if not rest or not _pool_has_ready_key(pool_id, rest):
-                    return                      # no other key of that model is ready
-            if not _kame_race_ready(pool):
-                return                          # only its reserve key is free
-            last_key = (race.cross_hops.get(leg) or {}).get("key", [None])[0]
-            code = getattr(cause, "status_code", None) or type(cause).__name__
-            launch_raced(entry, True, race.cross_kind.get(leg), avoid=used)
-            _kame_event("model_switch", identity,
-                        reason=f"{entry['label']} key {_key_short_id(last_key) if last_key else '-'} failed "
-                               f"({code}) - another key of {entry['label']} asked")
-        except Exception:
-            pass
-    slow_at = None    # monotonic time of the slow bound (review R3: may move for a raced model)
-    slow_extended = False
-    widened = 0       # 1.8.2.9 (E3): models added at the slow bound (at most _KAME_WIDEN_MAX)
-    said_waiting = False
-    silent_next = time.monotonic() + _KAME_SILENT_LINE_EVERY_S      # 1.9.0.3 (C2)
+def _kame_learn_quiet(ctx, race, leg, entry) -> None:
+    """v1.8.4.3 (A4), on the walk: the winner's longest quiet before its first visible token is its model's quiet
+    sample, when it showed at least two working tokens first (one odd reply never moves the bound). The reply's row
+    carries it (``ms_longest_quiet``). Never raises."""
     try:
-        while True:
-            # 1.8.4.3 (review 4): a kept start probe is judged once, by ``judge_kept``; it answers nothing here
-            running = [l for l in race.running() if l not in race.kept]
-            if race.winner is not None:
-                win = race.tasks[race.winner]
-                race.keep_probe_if_lost()                    # 1.8.4.2 (S1e)
-                sweep(skip=race.winner)
-                await race.cancel_all(except_leg=race.winner)
-                judge_kept()                                 # 1.8.4.2 (S1e)
-                try:
-                    result = await win
-                except BaseException as exc:
-                    _kame_tag(exc, race.keys[race.winner], time.monotonic() - race.started[race.winner])
-                    raise
-                if race.watch:
-                    _kame_watch_finish(ctx, race, race.winner, identity, stream, reasoning)   # 1.8.4.3 (A4)
-                if race.winner in race.cross_legs:
-                    _kame_cross_won(ctx, identity, race)
-                    return result, race.keys[race.winner]
-                _kame_race_learn(ctx, race, race.winner, stream, reasoning)
-                if race.winner > 0 and not race.burst:
-                    ctx["backup_won"] = True      # 1.8.3.1 (D3): the reply row says a backup key answered first
-                    with _KAME_LOCK:
-                        _KAME_SPEED_STATS["backup_wins"] += 1
-                return result, race.keys[race.winner]
-            # Every leg that ended since the last look, read together (several
-            # can end in one tick: a burst of eight refused at once). Each
-            # exception is retrieved, an answer is preferred, and every failure
-            # is judged on its own key - except the one handed to the carousel.
-            ended = []
-            for leg in sorted(race.tasks):
-                task = race.tasks[leg]
-                if not task.done() or getattr(task, "_kame_seen", False) or leg in race.kept:
-                    continue
-                task._kame_seen = True
-                if task.cancelled():
-                    continue
-                if leg in race.cross_legs:
-                    exc = task.exception()
-                    if exc is None and (race.progress[leg]["any"] or not _kame_result_is_empty(task.result())):
-                        race.winner = leg       # it answered without streaming: still the answer
-                    elif exc is not None:
-                        _kame_note_leg_busy(ctx, race, leg)      # 1.8.4.2 (L1)
-                        cross_failed[leg] = (exc, time.monotonic() - race.started[leg])   # 1.8.4.3 (review 1)
-                        replace_failed_cross(leg, exc)           # 1.9.0.4 (R4)
-                    continue                    # its failure is its own (D12)
-                ended.append((leg, task.exception(), time.monotonic() - race.started[leg]))
-            if race.winner is not None and race.winner in race.cross_legs:
-                continue
-            for leg, exc, _e in ended:
-                if exc is not None and (
-                        (_KAME_PASSTHROUGH_EXC and isinstance(exc, _KAME_PASSTHROUGH_EXC))
-                        or isinstance(exc, (asyncio.CancelledError, _KameSwitchModel))):
-                    _kame_race_judge_rest(race, ended, leg, identity, ctx, attempt_no, call_id,
-                                          race_wall, call_started_at, st)
-                    await race.cancel_all()
-                    raise exc
-            answers = [(leg, race.tasks[leg].result()) for leg, exc, _e in ended if exc is None]
-            useful = [(leg, r) for leg, r in answers
-                      if race.progress[leg]["any"] or not _kame_result_is_empty(r)]
-            failures = [(leg, exc, el) for leg, exc, el in ended if exc is not None]
-            if useful:
-                leg, result = useful[0]
-                race.winner = leg
-                for f_leg, f_exc, f_el in failures:
-                    if _is_terminal_error(f_exc):
-                        continue   # the request's fault, not the key's (third review P3)
-                    _kame_judge_leg(identity, race.keys[f_leg], f_exc, f_el, ctx, attempt_no,
-                                    call_id, race_wall, call_started_at, st)
-                await race.cancel_all(except_leg=leg)
-                if race.watch:
-                    _kame_watch_finish(ctx, race, leg, identity, stream, reasoning)   # 1.8.4.3 (A4)
-                _kame_race_learn(ctx, race, leg, stream, reasoning)
-                if leg > 0 and not race.burst:
-                    with _KAME_LOCK:
-                        _KAME_SPEED_STATS["backup_wins"] += 1
-                return result, race.keys[leg]
-            empties.extend(answers)  # an empty leg waits for the others (Hermes 1.8.2.4)
-            terminal = next(((l, x, e) for l, x, e in failures if _is_terminal_error(x)), None)
-            running = [l for l in race.running() if l not in race.kept]
-            if (failures and running and not empties and race.provisional is None and race.winner is None
-                    and all(l in race.cross_legs and race.cross_kind.get(l) == "probe"
-                            and not race.progress[l].get("any") for l in running)):
-                # 1.9.0.6 (owner's live test, parity with Hermes): the reply's own leg failed and what still runs is
-                # only a model asked beside it for another look (a probe) that has shown nothing. The probe no longer
-                # holds the reply: it is cut and the failure goes to the carousel, so the next key or model is asked.
-                for _probe_leg in running:
-                    _t = race.tasks.get(_probe_leg)
-                    if _t is not None and not _t.done():
-                        _t.cancel()
-                running = []
-            if terminal is not None or (failures and not running and not empties):
-                # This failure goes to the carousel; the others are judged here.
-                last = terminal or failures[-1]
-                for f_leg, f_exc, f_el in failures:
-                    if f_leg != last[0]:
-                        _kame_judge_leg(identity, race.keys[f_leg], f_exc, f_el, ctx, attempt_no,
-                                        call_id, race_wall, call_started_at, st)
-                await race.cancel_all(except_leg=last[0])
-                _kame_tag(last[1], race.keys[last[0]], last[2])
-                raise last[1]
-            for f_leg, f_exc, f_el in failures:
-                _kame_judge_leg(identity, race.keys[f_leg], f_exc, f_el, ctx, attempt_no,
-                                call_id, race_wall, call_started_at, st)
-                _kame_tag(f_exc, race.keys[f_leg], f_el)
-                race.last_failure = f_exc
-            # v1.8.4.3 (review 1, 2): the provisional leg FAILED. Unless another running leg has already worked (that
-            # one is the watch's job), the silent legs are cut (counted, censored) and the failure is raised at once,
-            # as 1.8.4.2 did: nothing waits for a provider's timeout behind a leg that is gone.
-            if race.watch and race.provisional is not None and race.winner is None:
-                p_leg = race.provisional
-                if p_leg in race.cross_legs:
-                    p_fail = cross_failed.get(p_leg)
-                else:
-                    p_fail = next(((f_exc, f_el) for f_leg, f_exc, f_el in failures if f_leg == p_leg), None)
-                if p_fail is not None and not any(l in race.first_work for l in running):
-                    p_exc = p_fail[0]
-                    if not isinstance(p_exc, _KameSwitchModel):
-                        cut = list(running)
-                        await race.cancel_all()
-                        _kame_learn_cut_silent(ctx, race, cut, stream, reasoning)
-                        _kame_tag(p_exc, race.keys[p_leg], p_fail[1])
-                        raise p_exc
-            if not running:
-                if empties:
-                    # Every leg that answered answered empty: hand back the first.
-                    leg, result = empties[0]
-                    return result, race.keys[leg]
-                # Only cancelled legs are left. A real failure seen on the way is
-                # what this attempt ended with (already judged: second review N4).
-                if race.last_failure is not None:
-                    raise race.last_failure
-                if cross_failed:       # 1.8.4.3 (review 1): a raced-in leg that failed is the last word, not a stop
-                    c_leg = max(cross_failed)
-                    c_exc, c_el = cross_failed[c_leg]
-                    if not isinstance(c_exc, _KameSwitchModel):
-                        _kame_tag(c_exc, race.keys[c_leg], c_el)
-                        raise c_exc
-                raise asyncio.CancelledError()
-            # v1.8.4.3 (A4): a provisional leg appeared - its model's quiet bound starts the quiet clock
-            if race.stirred.is_set():
-                race.stirred.clear()
-            if race.watch and race.provisional is not None and q_bound is None:
-                p_entry = race.cross_legs.get(race.provisional)
-                p_pool = p_entry["identity"] if p_entry else identity
-                _kame_seed_quiet(p_pool)
-                q_bound = _kame_quiet_bound(p_pool, reasoning)
-                if q_bound is None:
-                    q_bound = float("inf")     # the setting went to 0 while the reply ran: nothing more to ask
-            prov_on = race.watch and race.provisional is not None
-            # Wait for the next event: a leg ends, the race is claimed, or a trigger.
-            wait_for = None
-            if triggers and len(race.tasks) < max_legs and not prov_on:
-                due = race.started[0] + triggers[0]
-                wait_for = max(0.0, due - time.monotonic())
-            if silence and race.winner is None and not prov_on:
-                s_left = max(0.0, race.started[0] + silence - time.monotonic())
-                wait_for = s_left if wait_for is None else min(wait_for, s_left)
-            if slow and slow_at is None:
-                slow_at = race.started[0] + slow
-            if slow and race.winner is None and not prov_on:
-                s_left = max(0.0, slow_at - time.monotonic())
-                wait_for = s_left if wait_for is None else min(wait_for, s_left)
-            if cross and race.winner is None and not prov_on:
-                c_left = max(0.0, race.started[0] + cross[0][1] - time.monotonic())
-                wait_for = c_left if wait_for is None else min(wait_for, c_left)
-            if prov_on and race.winner is None and not r2_tried and q_bound != float("inf"):
-                # the quiet clock: when the next rescue could be due (1.8.4.3, A4 / L5)
-                due = race.last_work_at + q_bound
-                if r1_tried and r1_leg is not None and not race.tasks[r1_leg].done():
-                    second = r1_at + 2.0 * q_bound
-                    if r1_leg not in race.first_work:
-                        second = min(second, race.started[r1_leg] + r1_late)
-                    due = max(due, second)
-                q_left = max(0.0, due - time.monotonic())
-                wait_for = q_left if wait_for is None else min(wait_for, q_left)
-            elif (prov_on and race.winner is None and r2_tried and not stall_handed and q_bound != float("inf")):
-                # v1.9.0.1 (A11): the moment both rescues will have had their turn
-                due = race.last_work_at + q_bound
-                for r_leg, r_late in ((r1_leg, r1_late), (r2_leg, r2_late)):
-                    if r_leg is None or race.tasks[r_leg].done():
-                        continue
-                    if r_leg in race.first_work and r_leg in race.last_work:
-                        due = max(due, race.last_work[r_leg] + q_bound)
-                    else:
-                        due = max(due, race.started[r_leg] + r_late)
-                q_left = due - time.monotonic()
-                if q_left > 0:       # already past: the hand-over was tried (or has no exit) - no busy loop
-                    wait_for = q_left if wait_for is None else min(wait_for, q_left)
-            silent_on = _kame_silent_now(ctx, race, stream)
-            if silent_on:
-                # 1.9.0.3 (C2): wake for the silent-wait line
-                s_left = max(0.0, silent_next - time.monotonic())
-                wait_for = s_left if wait_for is None else min(wait_for, s_left)
-            if wait_for is not None and 0.0 < wait_for < _kame_clock_tick():
-                # 1.9.0.3: the event loop runs a timer up to one clock tick early (15.6 ms on Windows before
-                # Python 3.13). A wait shorter than a tick would wake before its moment, find nothing due and ask
-                # for the same wait again, over and over; one tick more makes it wake at or after its moment.
-                wait_for += _kame_clock_tick()
-            claim_waiter = asyncio.ensure_future(race.claimed.wait())
-            waiters = [race.tasks[l] for l in running] + [claim_waiter]
-            stir_waiter = None
-            if race.watch and race.provisional is None:
-                stir_waiter = asyncio.ensure_future(race.stirred.wait())
-                waiters.append(stir_waiter)
-            try:
-                done, _ = await asyncio.wait(waiters, timeout=wait_for, return_when=asyncio.FIRST_COMPLETED)
-            finally:
-                if not claim_waiter.done():
-                    claim_waiter.cancel()
-                if stir_waiter is not None and not stir_waiter.done():
-                    stir_waiter.cancel()
-            if done or race.winner is not None:
-                continue
-            if silent_on and time.monotonic() >= silent_next and _kame_silent_now(ctx, race, stream):
-                silent_next = time.monotonic() + _KAME_SILENT_LINE_EVERY_S
-                _kame_say_silent(ctx, st, race, call_started_at)
-                continue                    # the timers below are re-read with the clock as it is now
-            # v1.8.4.3 (A4): the provisional leg's reply has gone quiet - ask it again (once on another key of
-            # its model, once on the next model of the list). Nothing else may fire while a leg is thinking.
-            if prov_on and q_bound != float("inf"):
-                now_q = time.monotonic()
-                quiet = now_q - race.last_work_at
-                if not r1_tried and quiet >= q_bound:
-                    r1_tried, r1_at = True, now_q
-                    r1_leg = _kame_start_rescue_key(owner, ctx, race, identity, all_keys, stream, reasoning,
-                                                    est_tokens, st, quiet)
-                    if r1_leg is not None:
-                        _stats = _kame_first_word_stats(identity, reasoning)
-                        r1_late = float(min(2.0 * q_bound,
-                                            _KAME_CROSS_COLD_S if not _stats
-                                            else max(_KAME_CROSS_MIN_S, 3.0 * _stats[0])))
-                if (r1_tried and not r2_tried and quiet >= q_bound
-                        and (r1_leg is None or race.tasks[r1_leg].done() or now_q - r1_at >= 2.0 * q_bound
-                             or (r1_leg not in race.first_work and now_q - race.started[r1_leg] >= r1_late))):
-                    r2_tried = True
-                    r2_leg = _kame_start_rescue_model(owner, ctx, race, identity, quiet)
-                    if r2_leg is None and not _kame_stall_exit_open(ctx, identity, race):
-                        # v1.9.0.1 (A12): no other model may be asked and the reply has nowhere to be handed to
-                        # (no list, "Never switch", nothing free): rescue 2 is another key of this model, or
-                        # that same key again
-                        r2_leg = _kame_start_rescue_key(owner, ctx, race, identity, all_keys, stream, reasoning,
-                                                        est_tokens, st, quiet, second=True)
-                        r2_pool = identity
-                    else:
-                        r2_pool = (race.cross_legs.get(r2_leg) or {}).get("identity") or identity
-                    if r2_leg is not None:
-                        r2_at = now_q
-                        r2_late = _kame_rescue_late(r2_pool, reasoning, q_bound)
-                # v1.9.0.1 (A11): both rescues have had their turn and the reply is still quiet: a later model of
-                # the list is asked instead of waiting for the provider's own timeout (the hand-over a silent
-                # reply gets at its slow bound). With no such model the reply keeps waiting, as before.
-                if (r1_tried and r2_tried and not stall_handed and quiet >= q_bound
-                        and _kame_rescue_exhausted(race, r1_leg, r1_late, now_q, q_bound)
-                        and _kame_rescue_exhausted(race, r2_leg, r2_late, now_q, q_bound)
-                        and _kame_stall_exit_open(ctx, identity, race)):
-                    stall_handed = True
-                    waited_q = now_q - race.started[0]
-                    cut_silent = [l for l in race.running() if l not in race.first_work]
-                    await race.cancel_all()
-                    _kame_learn_cut_silent(ctx, race, cut_silent, stream, reasoning)
-                    _kame_note_busy(identity, first=_KAME_SLOW_FIRST_S, ceiling=_KAME_SLOW_MAX_S, kind="slow",
-                                    call_id=call_id)
-                    for c_leg, c_entry in race.cross_legs.items():   # a model that never showed work is left alone too
-                        if c_leg not in race.first_work:
-                            _kame_note_busy(c_entry["identity"], first=_KAME_SLOW_FIRST_S, ceiling=_KAME_SLOW_MAX_S,
-                                            kind="slow", call_id=call_id)
-                    for c_entry in race.cross_legs.values():
-                        # a model of the list that has had its turn beside this reply is not handed the same reply
-                        listed = ctx.setdefault("leg_busy", [])
-                        if not any(_kame_names_match(c_entry["identity"], other) for other in listed):
-                            listed.append(c_entry["identity"])
-                        ctx.setdefault("leg_busy_at", {})[c_entry["identity"]] = time.time()
-                    # the thoughts that reached the screen are not an answer: the reply may still move on
-                    ctx["progress"]["reasoning"] = False
-                    raise _KameSlowModel(f"{_kame_model_label(identity)} stopped mid-thought "
-                                         f"{_fmt_duration(quiet)} ago and nothing beside it answered "
-                                         f"(asked for {_fmt_duration(waited_q)})")
-                continue
-            # v1.8.2.8 (Hermes D12): the next model of the list races a silent reply.
-            if cross and time.monotonic() >= race.started[0] + cross[0][1] and \
-                    not any(p.get("first_sign_at") for p in race.progress.values()):
-                entry, _at = cross.pop(0)
-                _is_retest = bool(probe_cross and ctx.get("probe_retest")
-                                  and _kame_names_match(entry["identity"], ctx["probe_retest"]))
-                if _is_retest:
-                    probe = False                                   # v1.9.0.2 (A11): claimed by its own stamp
-                elif probe_cross:
-                    probe = bool(ctx.get("probe_cross_claimed"))   # claimed when the probe was allowed
-                else:
-                    if not _kame_race_ready(entry["identity"]):
-                        continue                         # 1.8.4.0 round 2 (R1): only its reserve key is free
-                    probe = _kame_claim_entry(entry)     # 1.8.2.9: a busy model is asked only if due
-                    if probe is None:
-                        continue                         # another conversation took this model's ask
-                is_busy_cross = bool(race.busy_cross and entry["identity"] == race.busy_cross)
-                launch_raced(entry, probe, "busy" if is_busy_cross else ("probe" if (probe or probe_cross) else "cross"),
-                             is_retest=_is_retest, why="busy" if is_busy_cross else None)
-                if _is_retest:
-                    _kame_event("model_switch", entry["identity"],
-                                reason=f"{entry['label']} failed before and is due another look - asked beside "
-                                       f"the reply; the first to answer is shown")
-                elif ctx.get("probe_primary") and ctx.get("probe_risky"):
-                    # 1.8.4.2 (S1c): it was not busy, it keeps failing - said once, as the start of the reply
-                    _pf, _pn = ctx["probe_risky"]
-                    _kame_event("model_switch", identity,
-                                reason=f"{_kame_model_label(identity)} failed {_pf} of its last {_pn} tries - "
-                                       f"this reply starts on {entry['label']} and asks it beside")
-                elif probe_cross:
-                    _kame_event("model_switch", identity,
-                                reason=f"your best model was busy: asked again beside {entry['label']}, "
-                                       "the first to answer is shown")
-                elif is_busy_cross:
-                    # v1.8.4.3 (A9): said instead of "no first word after 0.0s"
-                    _status = ctx.get("busy_status")
-                    _kame_event("model_switch", identity,
-                                reason=f"{_kame_model_label(identity)} said it is busy"
-                                       f"{f' ({_status})' if _status else ''} - {entry['label']} "
-                                       "(your next model) is asked beside the retry; the first to answer is shown")
-                else:
-                    _kame_event("model_switch", identity,
-                                reason=f"no first word after {_fmt_duration(time.monotonic() - race.started[0])}: "
-                                       f"{entry['label']} (a next model of your list) races it")
-                continue
-            # v1.8.2.8 (Hermes D11): the model is slow right now - no leg shows
-            # any sign of work by its slow bound. The next model answers.
-            if slow and time.monotonic() >= slow_at and \
-                    not any(p.get("first_sign_at") for p in race.progress.values()):
-                now_m = time.monotonic()
-                live = [l for l in race.cross_legs if not race.tasks[l].done()]
-                if live and not slow_extended:
-                    # 1.8.2.9 (E3 B1): a raced model keeps the reply waiting only to ITS late point,
-                    # never past what 1.8.2.8 waited (the last raced start + the whole bound).
-                    slow_extended = True
-                    later = _kame_extended_bound(ctx, identity, reasoning, race, live, slow, slow_at)
-                    if later > now_m:
-                        slow_at = later
-                        continue
-                if (widened < _KAME_WIDEN_MAX and len(race.cross_legs) < _KAME_RACE_MAX_CROSS
-                        and not race.burst and _kame_hedge_mode() != "off" and _kame_cross_allowed(ctx)):
-                    # B2: ONE more model of the list joins at the bound; nothing is cut.
-                    entry = _kame_free_entry_outside(ctx, identity, race)
-                    # 1.8.4.0 round 2 (F1): R1 does not apply to the widen. A widen it turned down
-                    # fell through to the hand-over below, which cuts every running leg.
-                    probe = _kame_claim_entry(entry) if entry is not None else None
-                    if entry is not None and probe is not None:
-                        widened += 1
-                        slow_extended = True
-                        race.start_cross(owner, len(race.tasks), entry, probe, race_leg=False)
-                        _kame_event("model_switch", identity,
-                                    reason=f"no first word after {_fmt_duration(now_m - race.started[0])}: "
-                                           f"{entry['label']} (one more model of your list) joins")
-                        live = [l for l in race.cross_legs if not race.tasks[l].done()]
-                        slow_at = max(now_m, _kame_extended_bound(ctx, identity, reasoning, race, live,
-                                                                 slow, now_m))
-                        continue
-                if _kame_free_entry_outside(ctx, identity, race) is None:
-                    # B3: nothing else could answer - the legs that run are waited for, none is cut,
-                    # nothing is marked slow. The first to show work wins.
-                    if not said_waiting:
-                        said_waiting = True
-                        _kame_event("model_switch", identity,
-                                    reason=f"no first word after {_fmt_duration(now_m - race.started[0])}: "
-                                           "no other model of your list can answer, still waiting")
-                    slow = 0.0
-                    slow_at = None
-                    continue
-                waited = time.monotonic() - race.started[0]
-                await race.cancel_all()
-                _kame_note_busy(identity, first=_KAME_SLOW_FIRST_S, ceiling=_KAME_SLOW_MAX_S, kind="slow",
-                                call_id=call_id)
-                for entry in race.cross_legs.values():   # the models raced in were silent too
-                    _kame_note_busy(entry["identity"], first=_KAME_SLOW_FIRST_S, ceiling=_KAME_SLOW_MAX_S,
-                                    kind="slow", call_id=call_id)
-                raise _KameSlowModel(f"{identity.split(':', 1)[-1]} is slow right now "
-                                     f"(no first word after {_fmt_duration(waited)})")
-            # v1.8.2.7 (Hermes `stream_silence_timeout_seconds`, "wait for the
-            # first token"): every leg silent that long - the key accepted the
-            # request and sends nothing. Drop it as a timeout; the next key is tried.
-            if silence and time.monotonic() >= race.started[0] + silence and \
-                    not any(p.get("first_sign_at") for p in race.progress.values()):
-                await race.cancel_all()
-                exc = TimeoutError(
-                    f"KAME: no first token within {silence:.0f}s on this key "
-                    "(stream_silence_timeout_seconds)")
-                _kame_tag(exc, race.keys[0], time.monotonic() - race.started[0])
-                raise exc
-            if not triggers or (race.watch and race.provisional is not None):
-                continue       # 1.8.4.3 (A4): a leg that is thinking is not "no sign of work": no backup trigger
-            # A trigger passed with no sign of work: maybe start a backup.
-            triggers.pop(0)
-            healthy, _total = _kame_pool_counts(identity, all_keys)
-            if not _KH.HEDGE_TRACKER.may_start_backup(
-                    identity, healthy_count=healthy,
-                    under_pressure=_kame_under_pressure(identity, all_keys),
-                    stream=stream, reasoning=reasoning, est_prompt_tokens=est_tokens):
-                continue
-            more = _kame_pick_more(identity, all_keys, set(race.keys.values()), 1)
-            if not more:
-                continue
-            leg = len(race.tasks)
-            race.start(owner, leg, more[0])
-            _kame_say(ctx, "racing", st)        # 1.8.3.1 (D2): a backup key is asking too
-            _KH.HEDGE_TRACKER.note_hedge(identity)
-            _kame_ledger("backup")
-            with _KAME_LOCK:
-                _KAME_SPEED_STATS["backups"] += 1
-            _kame_event("backup", identity, more[0],
-                        reason=("no first word after %.0fs: backup key started" % (time.monotonic() - race.started[0]))
-                        if stream else ("slower than usual after %.0fs: backup key started" % (time.monotonic() - race.started[0])))
-    except BaseException:
-        await race.cancel_all(except_leg=None if race.winner is None else race.winner)
-        judge_kept()           # 1.8.4.2 (S1e): a probe kept by a claim is judged even when the reply ended here
-        raise
-
-
-def _kame_rescue_late(pool, reasoning, q_bound) -> float:
-    """1.8.4.3 (L5): after this long from its own start a rescue that has shown NOTHING is late - never past twice
-    the bound. One number for rescue 1, rescue 2 and the hand-over's "exhausted" (1.9.0.1)."""
-    stats = _kame_first_word_stats(pool, reasoning)
-    return float(min(2.0 * q_bound, _KAME_CROSS_COLD_S if not stats else max(_KAME_CROSS_MIN_S, 3.0 * stats[0])))
-
-
-def _kame_rescue_exhausted(race, leg, late, now, q_bound) -> bool:
-    """v1.9.0.1 (A11): has this rescue had its turn? It never opened, it ended, it is past its own late point with
-    no sign of work, or it worked and is itself quiet past the bound."""
-    if leg is None or race.tasks[leg].done():
-        return True
-    if leg not in race.first_work:
-        return now - race.started[leg] >= late
-    return now - race.last_work.get(leg, race.first_work[leg]) >= q_bound
-
-
-def _kame_stall_exit_open(ctx, identity, race) -> bool:
-    """v1.9.0.1 (A11): could a reply that stopped mid-thought be handed to a model of the list that is not in this
-    race? The switch is on and allowed for this call (a main chat call, nothing of an ANSWER shown: the thoughts on
-    the screen are not one), the list has a free model, and no hand-over was refused a moment ago."""
-    try:
-        if (not _KAME_FALLBACK_MODELS or not _kame_switch_on() or _KAME_CAROUSEL_DISABLED
-                or _kame_hedge_mode() == "off" or race.burst or not ctx.get("entry_name")
-                or not _kame_main(ctx) or ctx.get("shown") or (ctx.get("progress") or {}).get("any")
-                or time.monotonic() < ctx.get("fallback_next_walk", 0.0)):
-            return False
-        return _kame_free_entry_outside(ctx, identity, race) is not None
+        if _KH is not None and race.pre_visible.get(leg, 0) >= 2 and leg in race.max_gap:
+            gap = race.max_gap[leg]
+            _KH.HEDGE_TRACKER.record_quiet(entry, gap)
+            ctx["quiet_longest"] = gap
     except Exception:
-        return False
-
-
-def _kame_start_rescue_key(owner, ctx, race, identity, all_keys, stream, reasoning, est_tokens, st, quiet,
-                           second=False):
-    """v1.8.4.3 (A4): rescue 1 - the provisional leg went quiet, so ask the same model on another key. It is a
-    backup request: behind ``may_start_backup`` and the pressure gate, never a reserve key. Only when the
-    provisional leg is a leg of the HOME model: a raced-in model's keys belong to its own nested call, so
-    nothing opens beside it (the next model of the list is rescue 2). Returns the new leg or None.
-
-    v1.9.0.1 (A12): when no other key exists (a one-key pool, or every other key is already in the race) the SAME
-    key is asked again - a fresh request is not the stalled one. ``second`` is rescue 2 when no other model may be
-    asked: another key of the model, or that same key again."""
-    try:
-        if race.provisional in race.cross_legs or _KH is None:
-            return None
-        healthy, _total = _kame_pool_counts(identity, all_keys)
-        more = _kame_pick_more(identity, all_keys, set(race.keys.values()), 1)
-        same_key = False
-        if not more:
-            key0 = race.keys.get(race.provisional)
-            if key0 is None:
-                return None
-            if len(set(all_keys)) > 1 and _KAME_KEY_RESERVE and _kame_is_reserve(identity, key0):
-                return None        # a reserve key is never a backup (1.8.4.0, E4)
-            more, same_key = [key0], True
-        if not _KH.HEDGE_TRACKER.may_start_backup(
-                identity, healthy_count=max(healthy, 2) if same_key else healthy,
-                under_pressure=_kame_under_pressure(identity, all_keys),
-                stream=stream, reasoning=reasoning, est_prompt_tokens=est_tokens):
-            return None
-        leg = len(race.tasks)
-        race.start(owner, leg, more[0])
-        race.rescue_legs.add(leg)
-        ctx["rescues_asked"] = len(race.rescue_legs)
-        _kame_say(ctx, "racing", st)
-        _KH.HEDGE_TRACKER.note_hedge(identity)
-        _kame_ledger("rescue")
-        _kame_event("backup", identity, more[0],
-                    reason=f"{_kame_model_label(identity)} stopped mid-thought {quiet:.0f}s ago with nothing "
-                           + ("shown yet - the same key is asked again beside it; the first to answer is shown"
-                              if same_key else "shown yet - another key races it; the first to answer is shown"))
-        return leg
-    except Exception:
-        return None
-
-
-def _kame_start_rescue_model(owner, ctx, race, identity, quiet):
-    """v1.8.4.3 (A4): rescue 2 - the next free model of the list, outside the race, asked as a race leg (a
-    backup request: never a reserve key). Returns the new leg or None."""
-    try:
-        if (_kame_hedge_mode() == "off" or race.burst or not _kame_cross_allowed(ctx)
-                or not _KAME_FALLBACK_MODELS or not _kame_switch_on()):
-            return None            # no list, "Never switch" / "Ignore my fallback list": no other model is asked
-        entry = _kame_free_entry_outside(ctx, identity, race)
-        if entry is None or not _kame_race_ready(entry["identity"]):
-            return None
-        probe = _kame_claim_entry(entry)
-        if probe is None:
-            return None            # another conversation took this model's ask
-        leg = len(race.tasks)
-        quiet_entry = race.cross_legs.get(race.provisional)
-        quiet_model = quiet_entry["identity"] if quiet_entry else identity
-        race.start_cross(owner, leg, entry, probe, race_leg=True, why="stopped mid-thought",
-                         ledger_kind="rescue")
-        race.rescue_legs.add(leg)
-        ctx["rescues_asked"] = len(race.rescue_legs)
-        flight = ctx.get("flight")
-        if isinstance(flight, dict):
-            flight["racing"] = [e["label"] for e in race.cross_legs.values()]
-        _kame_event("model_switch", identity,
-                    reason=f"{_kame_model_label(quiet_model)} stopped mid-thought {quiet:.0f}s ago with nothing "
-                           f"shown yet - {entry['label']} (your list) races it; the first to answer is shown")
-        return leg
-    except Exception:
-        return None
+        pass
 
 
 def _kame_watch_finish(ctx, race, winner, identity, stream, reasoning) -> None:
@@ -8411,50 +6953,6 @@ def _kame_watch_finish(ctx, race, winner, identity, stream, reasoning) -> None:
         pass
 
 
-#: 1.8.4.2 (S1e): how long a start probe that lost the race is heard before it is called silent.
-_KAME_PROBE_JUDGE_S = 30.0
-_KAME_PROBE_JUDGE_STEP_S = 0.2
-_KAME_PROBE_JUDGES = set()       # the judge tasks that are still running (tests and the chaos run read it)
-
-
-def _kame_readmit_leg_busy(ctx, now) -> None:
-    """1.8.4.3 (review 6): a model refused busy in this reply is a candidate again only after ``_KAME_PROBE_EVERY_S``
-    since its refusal (or when its own probe is due), so a circle round cannot hand the reply straight back to it."""
-    try:
-        stamps = ctx.get("leg_busy_at") or {}
-        keep = []
-        for i in (ctx.get("leg_busy") or ()):
-            if now - float(stamps.get(i, 0.0)) >= _KAME_PROBE_EVERY_S:
-                continue
-            busy, stamp = _kame_busy_state(i, now)       # its own probe clock, when it has a busy window
-            if busy and _kame_stamp_is_due(stamp, now):
-                continue
-            keep.append(i)
-    except Exception:
-        keep = []
-    if keep:
-        ctx["leg_busy"] = keep
-    else:
-        ctx.pop("leg_busy", None)
-        ctx.pop("leg_busy_at", None)
-
-
-def _kame_learn_cut_silent(ctx, race, legs, stream, reasoning) -> None:
-    """1.8.4.3 (review 2): silent legs cut because the provisional leg failed teach their lower bound (censored), as
-    a leg cut at a claim does. Home legs only. Never raises."""
-    try:
-        if _KH is None or not stream or race.burst:
-            return
-        now = time.monotonic()
-        for leg in legs:
-            if leg in race.cross_legs or leg in race.first_work:
-                continue
-            _KH.HEDGE_TRACKER.record_latency(ctx["identity"], max(0.0, now - race.started[leg]), stream=True,
-                                             reasoning=reasoning, censored=True)
-    except Exception:
-        pass
-
-
 def _kame_leg_said_busy(race, leg) -> bool:
     """1.9.0.6: did this leg end refused BUSY by the provider (a 5xx, overloaded)? A 429 is not. Never raises."""
     try:
@@ -8471,132 +6969,6 @@ def _kame_leg_said_busy(race, leg) -> bool:
         return bool(_kame_busy_failure("", None, kind, status))
     except Exception:
         return False
-
-
-def _kame_note_leg_busy(ctx, race, leg) -> None:
-    """1.8.4.2 (L1): a list model raced beside this reply whose leg ended refused BUSY is not handed the same
-    reply by a later hand-over (``_kame_ladder_after`` reads ``ctx["leg_busy"]``). Its failure stays its own
-    (D12): nothing is merged into this pool. The model gets one failure in the remembered record, unless its own
-    carousel already opened its window (and noted it). Never raises."""
-    try:
-        task = race.tasks[leg]
-        if task.cancelled():
-            return
-        exc = task.exception()
-        if exc is None:
-            return
-        cause = exc.cause if isinstance(exc, _KameSwitchModel) else exc
-        if cause is None or isinstance(cause, (asyncio.CancelledError, _KameSwitchModel)):
-            return
-        if _KAME_PASSTHROUGH_EXC and isinstance(cause, _KAME_PASSTHROUGH_EXC):
-            return
-        entry = race.cross_legs.get(leg) or {}
-        ident = entry.get("identity")
-        if not ident:
-            return
-        _delay, kind, status = _classify_error(cause)
-        if not _kame_busy_failure(ident, None, kind, status):
-            return
-        listed = ctx.setdefault("leg_busy", [])
-        if not any(_kame_names_match(ident, other) for other in listed):
-            listed.append(ident)
-        ctx.setdefault("leg_busy_at", {})[ident] = time.time()     # 1.8.4.3 (review 6): when it was refused
-        if not _kame_busy_state(ident, time.time())[0]:
-            _kame_health_note(ident, False, ctx.get("kame_call_id"))
-    except Exception:
-        pass
-
-
-def _kame_start_probe_judge(race, leg, ctx, identity, attempt_no, call_id, race_wall, call_started_at, st,
-                            cross=None):
-    """Start the task that hears a kept start probe to its end. It is a task of its own: nothing the reply
-    awaits depends on it, and a stopped reply does not end it. ``cross`` (v1.9.0.2, A11): the model of a kept
-    leg asked beside it for its second look - judged as itself."""
-    try:
-        task = asyncio.ensure_future(_kame_judge_probe(race, leg, ctx, identity, attempt_no, call_id,
-                                                       race_wall, call_started_at, st, cross=cross))
-        _KAME_PROBE_JUDGES.add(task)
-        task.add_done_callback(_KAME_PROBE_JUDGES.discard)
-    except Exception:
-        pass
-
-
-async def _kame_judge_probe(race, leg, ctx, identity, attempt_no, call_id, race_wall, call_started_at, st,
-                            cross=None):
-    """1.8.4.2 (S1e): hear the best model's request, asked beside the reply, until its first WORKING token
-    (text or reasoning), its normal end, its error, or ``_KAME_PROBE_JUDGE_S``; then cut it. A model can open a
-    stream and hang, so a role chunk or an empty delta is no word (the shim only records a non-empty one).
-    ``ok`` clears the model's window and notes a success; ``failed`` is the normal failure path; ``silent``
-    opens the window. Runs on the loop that drives the calls, so the accounting is never concurrent with it."""
-    task = race.tasks[leg]
-    verdict, exc = None, None
-    try:
-        deadline = race.started[leg] + _KAME_PROBE_JUDGE_S
-        while True:
-            if race.word_at.get(leg) is not None:
-                verdict = "ok"
-                break
-            if task.done():
-                if task.cancelled():
-                    verdict = None                       # cut by someone else (the loop closing): no verdict
-                else:
-                    failure = task.exception()
-                    if failure is None:
-                        progress = race.progress.get(leg) or {}
-                        verdict = "ok" if (progress.get("any") or progress.get("reasoning")
-                                           or not _kame_result_is_empty(task.result())) else None
-                    elif (isinstance(failure, (asyncio.CancelledError, _KameSwitchModel))
-                          or (_KAME_PASSTHROUGH_EXC and isinstance(failure, _KAME_PASSTHROUGH_EXC))
-                          or _is_terminal_error(failure)):
-                        verdict = None                   # not this model's trouble
-                    else:
-                        verdict, exc = "failed", failure
-                break
-            left = deadline - time.monotonic()
-            if left <= 0:
-                verdict = "silent"
-                break
-            await asyncio.wait([task], timeout=min(_KAME_PROBE_JUDGE_STEP_S, left))
-    except asyncio.CancelledError:
-        verdict = None
-    except Exception:
-        verdict = None
-    finally:
-        task._kame_seen = True
-        if not task.done():
-            task.cancel()
-        try:
-            await asyncio.gather(task, return_exceptions=True)
-        except BaseException:
-            pass
-    if cross:
-        # v1.9.0.2 (A11): a second look beside the reply. Its failures inside its own call were judged there on its
-        # own keys; here only the record and the window of that model learn the outcome (Hermes: the judged probe).
-        try:
-            if verdict == "ok":
-                _kame_clear_busy(cross)
-                _kame_health_note(cross, True, call_id)
-                _kame_event("recovery", cross,
-                            reason=f"{_kame_model_label(cross)} answered again beside the last reply")
-            elif verdict in ("failed", "silent"):
-                _kame_note_busy(cross, call_id=call_id)
-        except Exception:
-            pass
-        return
-    try:
-        if verdict == "ok":
-            _kame_clear_busy(identity)
-            _kame_health_note(identity, True, call_id)
-            _kame_event("recovery", identity,
-                        reason=f"{_kame_model_label(identity)} answered again beside the last reply - "
-                               "the next reply starts on it")
-        elif verdict == "failed":
-            _kame_judge_leg(identity, race.keys[leg], exc, time.monotonic() - race.started[leg], ctx,
-                            attempt_no, call_id, race_wall, call_started_at, st)
-        elif verdict == "silent":
-            _kame_note_busy(identity, call_id=call_id)
-    except Exception:
-        pass
 
 
 def _kame_cross_won(ctx, identity, race):
@@ -8676,27 +7048,6 @@ def _kame_cross_won(ctx, identity, race):
                        f"{_fmt_duration(time.monotonic() - race.started[0])} after the request")
 
 
-def _kame_race_judge_rest(race, ended, raising_leg, identity, ctx, attempt_no, call_id,
-                          race_wall, call_started_at, st):
-    """Before a stop/intervention leaves the race: judge the other legs that failed."""
-    for leg, exc, elapsed in ended:
-        if leg == raising_leg or exc is None:
-            continue
-        if (_KAME_PASSTHROUGH_EXC and isinstance(exc, _KAME_PASSTHROUGH_EXC)) or \
-                isinstance(exc, (asyncio.CancelledError, _KameSwitchModel)):
-            continue
-        _kame_judge_leg(identity, race.keys[leg], exc, elapsed, ctx, attempt_no, call_id,
-                        race_wall, call_started_at, st)
-
-
-def _kame_tag(exc, key, elapsed):
-    try:
-        exc._kame_leg_key = key
-        exc._kame_leg_elapsed = elapsed
-    except Exception:
-        pass
-
-
 def _kame_race_learn(ctx, race, winner, stream, reasoning):
     """Teach the latency tracker: the winner's time to first sign (stream) or to
     the answer, and every cut leg as a lower bound (censored)."""
@@ -8737,26 +7088,6 @@ def _kame_race_learn(ctx, race, winner, stream, reasoning):
         pass
 
 
-def _kame_learn_lone(ctx, started_mono, stream):
-    """A call that ran alone still teaches its model's usual time."""
-    if _KH is None:
-        return
-    try:
-        reasoning = _kame_reasoning_call(ctx)
-        if stream:
-            first = (ctx.get("progress") or {}).get("first_sign_at")
-            if not first:
-                return
-            took = max(0.0, first - (time.time() - (time.monotonic() - started_mono)))
-        else:
-            took = time.monotonic() - started_mono
-        _KH.HEDGE_TRACKER.record_latency(ctx["identity"], took, stream=stream, reasoning=reasoning)
-        if stream:
-            _kame_remember_first_word(ctx, ctx["identity"], reasoning, took)      # 1.9.0.4 (R1)
-    except Exception:
-        pass
-
-
 def _kame_fallback_model(owner, entry):
     """A model instance for one list entry, built by Agent Zero's own factory."""
     cache_key = (entry["provider"], entry["name"], entry.get("api_base", ""))
@@ -8776,28 +7107,6 @@ def _kame_fallback_model(owner, entry):
     return model
 
 
-def _kame_rest_pool_for_door(identity, keys, seconds):
-    """A closed door rests every key of the pool until it may open, and nothing
-    else: no strike, no ladder, no counter of any key is touched, and the last
-    refusal each key recorded stays its own (review 2026-10-17, M3)."""
-    now = time.time()
-    until = now + min(float(seconds), _KAME_MAX_HOLD_S)
-    with _KAME_LOCK:
-        state = _get_identity_state(identity, keys)
-        for k in keys:
-            kd = state["keys"].get(k)
-            if kd is None:
-                continue
-            if float(kd.get("model_until", 0) or 0) < until:
-                kd["model_until"] = until
-                kd["model_kind"] = "server"
-                kd["model_scope"] = ""
-                if _KJ is not None:
-                    _kame_journal_defer("note_hold", identity, k, until, "server", "")   # 1.9.0.6 (0019 A1)
-            _effective_hold_until(identity, k, kd)
-    _kame_journal_drain()
-
-
 def _kame_identity_of(model) -> str:
     """The pool identity KAME's wrapper gives this model (``provider:model_name``)."""
     conf = getattr(model, "a0_model_conf", None)
@@ -8810,10 +7119,6 @@ def _kame_identity_of(model) -> str:
 _KAME_PROVIDER_TIMEOUT_STATUSES = frozenset({408, 499, 504, 524})
 _KAME_BUSY_FIRST_S = 30.0
 _KAME_BUSY_MAX_S = 300.0
-#: v1.8.2.8 (D11): a slow model stays slow for minutes and each re-check costs its
-#: whole slow bound - 2 minutes, doubling while it stays slow, at most 10.
-_KAME_SLOW_FIRST_S = 120.0
-_KAME_SLOW_MAX_S = 600.0
 _KAME_BUSY_UNTIL = {}
 _KAME_BUSY_WINDOW = {}
 _KAME_BUSY_KIND = {}      # identity -> "busy" (the provider said so) or "slow" (no first word)
@@ -8886,62 +7191,6 @@ def _kame_note_busy(identity, first=None, ceiling=None, kind="busy", call_id=Non
         _KAME_PROBED_AT[identity] = now
 
 
-class _KameAnswerQuiet(ConnectionError):
-    """v1.9.0.1 (A14): KAME cut an answer that had shown text and then said nothing for the quiet limit. A
-    ``ConnectionError`` on purpose: classified as a timeout and continued as a connection the provider dropped."""
-
-
-def _kame_answer_quiet_for(owner, ctx) -> float:
-    """v1.9.0.1 (A14): seconds an answer that has begun may stay silent before KAME cuts it, or 0 - no watch.
-
-    A chat stream only (not a background job, not a request Agent Zero reads as one answer), never a model that
-    runs on this machine (a long prefill or a slow CPU is not a stall), and not inside a model raced beside a
-    reply: the outer call owns the watch, it sees the winner's words. Never raises."""
-    try:
-        if ctx.get("call_type") != "Chat" or ctx.get("aux_task") is not None or _KAME_CAROUSEL_DISABLED:
-            return 0.0
-        hop = _KAME_FALLBACK_HOP.get()
-        if isinstance(hop, dict) and hop.get("race"):
-            return 0.0
-        if _kame_looks_local(_kame_api_base(owner, ctx)):
-            return 0.0
-        return _kame_answer_quiet_s()
-    except Exception:
-        return 0.0
-
-
-async def _kame_with_answer_watch(owner, ctx, make_attempt):
-    """v1.9.0.1 (A14, R4): run one attempt; once its answer has begun (the first visible text) and nothing arrives
-    for the quiet limit, cut the attempt and raise ``_KameAnswerQuiet``, which the carousel judges as a timeout and
-    continues through the mid-answer path (what the user read stays, the next request carries on from it).
-
-    The attempt runs INLINE in the caller's task (the live status line finds its agent on the stack, so a task of
-    its own would lose it): the deadline is ``asyncio.timeout``, moved by every item the host hands to KAME
-    (``_kame_stamp_item``). F1: ANY item stamps the clock - a word, a thought, an empty delta - the watch is for a
-    stream that went silent, not one that is not "working". F2: Agent Zero's model call hands KAME only text and
-    reasoning deltas, so the event of a tool the provider runs on its side cannot reach it; none is tracked.
-    ``make_attempt`` builds the attempt coroutine; without a watch it is simply awaited."""
-    quiet_s = _kame_answer_quiet_for(owner, ctx)
-    if quiet_s <= 0.0 or not hasattr(asyncio, "timeout"):
-        # review (2026-11-14): ``asyncio.timeout`` is Python 3.11+; on an older Python the watch steps aside
-        return await make_attempt()
-    progress = ctx["progress"]
-    progress["visible_at"] = None
-    progress["last_item_at"] = None
-    cm = None
-    try:
-        async with asyncio.timeout(None) as cm:
-            progress["answer_watch"] = (cm, quiet_s, asyncio.get_running_loop())
-            return await make_attempt()
-    except TimeoutError:
-        if cm is not None and cm.expired():
-            raise _KameAnswerQuiet(f"KAME: read timed out - the answer was silent for {quiet_s:.0f}s after it "
-                                   "had begun; cut, to be continued")
-        raise
-    finally:
-        progress.pop("answer_watch", None)
-
-
 def _kame_stamp_item(progress, visible) -> None:
     """v1.9.0.1 (A14): the host handed KAME an item (a delta, even an empty one): the stream is alive. ``visible``
     is text the user can read; the first one arms the answer watch, every item after it moves its deadline."""
@@ -8958,34 +7207,65 @@ def _kame_stamp_item(progress, visible) -> None:
             pass
 
 
-def _kame_busy_need(keys=None) -> int:
-    """v1.9.0.1 (A13, R3): how many busy keys prove the MODEL busy - every key the pool has, at most two. A user
-    with one key whose only key answers 503 is as busy as a 14-key user after two busy keys."""
+class _KameAnswerQuiet(ConnectionError):
+    """v1.9.0.1 (A14): KAME cut an answer that had shown text and then said nothing for the quiet limit. A
+    ``ConnectionError`` on purpose: classified as a timeout and continued as a connection the provider dropped."""
+
+
+def _kame_looks_local(base) -> bool:
+    """A model that runs on this machine (a long prefill or a slow CPU is not a stall)."""
+    base = str(base or "").lower()
+    return any(mark in base for mark in ("localhost", "127.0.0.1", "0.0.0.0", "[::1]", "host.docker.internal"))
+
+
+def _kame_answer_quiet_for(owner, ctx) -> float:
+    """v1.9.0.1 (A14): seconds an answer that has begun may stay silent before KAME cuts it, or 0 - no watch.
+
+    A chat stream only (not a background job, not a request Agent Zero reads as one answer), never a model that
+    runs on this machine. Never raises."""
     try:
-        n = len(set(keys)) if keys else 0
-    except TypeError:
-        n = 0
-    return min(2, n) if n else 2
-
-
-#: 1.9.0.6 (owner's live test, parity with Hermes ``transport._MOVE_ON_KINDS``): failures that, on most keys of one
-#: reply, move the reply to the next model.
-_KAME_MOVE_ON_KINDS = frozenset({"per_minute", "rate_limit", "server"})
-
-
-def _kame_refused_widely(refused, keys=None) -> bool:
-    """1.9.0.6 (owner's live test, 2026-11-23; twin of Hermes ``KameTransport._refused_widely``): did most of this
-    model's keys refuse THIS reply as busy or throttled? Half of a pool of four keys or more, at least three. A
-    smaller pool rests every key within a few refusals and the resting pool already moves the reply; a large one
-    gets its keys back one by one (a 429 rests a key 30 s) and never rests whole, so the reply rotated on one model
-    while the next one of the list was free."""
-    try:
-        pool = set(keys or ())
-        if len(pool) < 4:
-            return False
-        return len(set(refused or ()) & pool) >= max(3, (len(pool) + 1) // 2)
+        if ctx.get("call_type") != "Chat" or ctx.get("aux_task") is not None or _KAME_CAROUSEL_DISABLED:
+            return 0.0
+        if _kame_looks_local(_kame_api_base(owner, ctx)):
+            return 0.0
+        return _kame_answer_quiet_s()
     except Exception:
-        return False
+        return 0.0
+
+
+async def _kame_with_answer_watch(owner, ctx, make_attempt, shown=False):
+    """v1.9.0.1 (A14, R4): run one attempt; once its answer has begun (the first visible text) and nothing arrives
+    for the quiet limit, cut the attempt and raise ``_KameAnswerQuiet``, which the walk judges as a timeout and
+    continues through the mid-answer path (what the user read stays, the next request carries on from it).
+
+    1.9.0.7: the walk reads the winning leg's answer through this watch (``make_attempt`` returns the leg's task),
+    with ``shown`` True: the win was the first visible text, so the deadline is armed at once from the last item.
+    The deadline is ``asyncio.timeout``, moved by every item the host hands to KAME (``_kame_stamp_item``). F1: ANY
+    item stamps the clock - a word, a thought, an empty delta. Without a watch the attempt is simply awaited."""
+    quiet_s = _kame_answer_quiet_for(owner, ctx)
+    if quiet_s <= 0.0 or not hasattr(asyncio, "timeout"):
+        # review (2026-11-14): ``asyncio.timeout`` is Python 3.11+; on an older Python the watch steps aside
+        return await make_attempt()
+    progress = ctx["progress"]
+    if not shown:
+        progress["visible_at"] = None
+        progress["last_item_at"] = None
+    cm = None
+    try:
+        async with asyncio.timeout(None) as cm:
+            loop = asyncio.get_running_loop()
+            progress["answer_watch"] = (cm, quiet_s, loop)
+            if shown and progress.get("visible_at") is not None:
+                last = progress.get("last_item_at") or progress["visible_at"]
+                cm.reschedule(loop.time() + max(0.0, quiet_s - (time.monotonic() - last)))
+            return await make_attempt()
+    except TimeoutError:
+        if cm is not None and cm.expired():
+            raise _KameAnswerQuiet(f"KAME: read timed out - the answer was silent for {quiet_s:.0f}s after it "
+                                   "had begun; cut, to be continued")
+        raise
+    finally:
+        progress.pop("answer_watch", None)
 
 
 #: 1.9.0.6 (Hermes failures/0034, the owner's test of 2026-11-24): the words a provider uses for a refusal of the
@@ -8998,9 +7278,6 @@ _KAME_IDENTICAL_PAYLOAD_WORDS = (
     "identical request payload",
     "duplicate request payload",
 )
-#: Seconds a reply holds one payload after "identical", one step per refusal in a row (twin of Hermes HOLD_STEPS).
-_KAME_PAYLOAD_HOLD_STEPS = (2.0, 4.0, 8.0, 16.0, 30.0)
-_KAME_PAYLOAD_STREAK_KINDS = frozenset({"rate_limit", "per_minute", "payload_repeat"})   # a 503 keeps its own ladder
 
 
 def _kame_is_identical_refusal(exc) -> bool:
@@ -9009,119 +7286,6 @@ def _kame_is_identical_refusal(exc) -> bool:
     except Exception:
         return False
     return any(w in low for w in _KAME_IDENTICAL_PAYLOAD_WORDS)
-
-
-def _kame_payload_gap(streak: int) -> float:
-    """Seconds between two asks of one payload after ``streak`` refusals in a row: the first eight go at once (a lap
-    over the pool; 1.8.2.8: six limited keys and the seventh answers in 0.07 s)."""
-    return 0.0 if streak < 8 else 1.0 if streak < 16 else 2.0 if streak < 32 else 4.0
-
-
-class _KamePayloadPace:
-    """1.9.0.6 (twin of Hermes core/payload_pace.py): one reply never floods a provider with the same request.
-
-    Keyed on the payload (the messages, never the model or the key), so a hop to another model keeps it. The
-    provider's "identical payload" refusal holds the payload 2, 4, 8, 16, 30 s (no key rests, no model record); a
-    streak of refusals spaces the asks (1 s after four, 2 s after eight, 4 s after sixteen). The first word of an
-    answer clears it. Plain dict under a lock; nothing here sends or sleeps."""
-
-    def __init__(self, clock=None):
-        self._clock = clock or (lambda: time.monotonic())   # read late: a test's virtual clock applies
-        self._lock = threading.Lock()
-        self._state = {}
-
-    def _entry(self, fp, now):
-        e = self._state.get(fp)
-        if e is None:
-            if len(self._state) > 256:
-                for n in [n for n, v in self._state.items() if now - v["touched"] > 180.0]:
-                    self._state.pop(n, None)
-            e = {"last_sent": 0.0, "streak": 0, "identical": 0, "hold_until": 0.0, "held_at": -1e9, "touched": now}
-            self._state[fp] = e
-        e["touched"] = now
-        return e
-
-    def note_sent(self, fp):
-        if fp:
-            with self._lock:
-                now = self._clock()
-                self._entry(fp, now)["last_sent"] = now
-
-    def note_refusal(self, fp, kind):
-        if fp and kind in _KAME_PAYLOAD_STREAK_KINDS:
-            with self._lock:
-                self._entry(fp, self._clock())["streak"] += 1
-
-    def note_identical(self, fp):
-        if not fp:
-            return 0.0
-        with self._lock:
-            now = self._clock()
-            e = self._entry(fp, now)
-            if now - e["held_at"] < 1.0:          # two legs refused at the same instant: one step
-                return max(0.0, e["hold_until"] - now)
-            step = _KAME_PAYLOAD_HOLD_STEPS[min(e["identical"], len(_KAME_PAYLOAD_HOLD_STEPS) - 1)]
-            e["identical"] += 1
-            e["held_at"] = now
-            e["hold_until"] = max(e["hold_until"], now + step)
-            return step
-
-    def note_answered(self, fp):
-        if fp:
-            with self._lock:
-                self._state.pop(fp, None)
-
-    def wait_s(self, fp):
-        if not fp:
-            return 0.0
-        with self._lock:
-            e = self._state.get(fp)
-            if e is None:
-                return 0.0
-            now = self._clock()
-            gap = (e["last_sent"] + _kame_payload_gap(e["streak"]) - now) if e["last_sent"] else 0.0
-            return max(0.0, e["hold_until"] - now, gap)
-
-    def held(self, fp):
-        with self._lock:
-            e = self._state.get(fp) if fp else None
-            return bool(e and e["hold_until"] > self._clock())
-
-    def streak(self, fp):
-        with self._lock:
-            e = self._state.get(fp) if fp else None
-            return int(e["streak"]) if e else 0
-
-    def clear(self):
-        with self._lock:
-            self._state.clear()
-
-
-_KAME_PACE = _KamePayloadPace()
-
-
-def _kame_payload_fp(ctx) -> str:
-    """The fingerprint of this reply's payload (its messages), computed once per reply; ``""`` when unknown."""
-    try:
-        fp = ctx.get("payload_fp")
-        if fp is None:
-            parts = []
-            for m in list(ctx.get("messages") or []):
-                parts.append([str(getattr(m, "type", "") or type(m).__name__), repr(getattr(m, "content", m))])
-            fp = hashlib.sha1(repr(parts).encode("utf-8", "replace")).hexdigest()[:16] if parts else ""
-            ctx["payload_fp"] = fp
-        return fp or ""
-    except Exception:
-        return ""
-
-
-def _kame_is_busy(identity, busy_keys, keys=None) -> bool:
-    """Two keys busy in this call (1.9.0.1: every key the pool has, at most two), or one while the provider is
-    known busy: the window and as long again after it (inside the window a call is passed
-    down the list without a request; the first knock after it decides alone)."""
-    if len(busy_keys) >= _kame_busy_need(keys):
-        return True
-    return bool(busy_keys) and time.time() < _KAME_BUSY_UNTIL.get(identity, 0.0) + _KAME_BUSY_FIRST_S
 
 
 def _kame_entry_usable(identity, keys) -> bool:
@@ -9176,12 +7340,6 @@ def _kame_is_main_chat(stream) -> bool:
 
 def _kame_main(ctx) -> bool:
     return bool(ctx.get("main_chat", ctx.get("call_type") == "Chat"))
-
-
-def _kame_nothing_shown(ctx) -> bool:
-    """Nothing of this CALL has reached the screen, on any attempt so far."""
-    progress = ctx.get("progress") or {}
-    return not (ctx.get("shown") or progress.get("any") or progress.get("reasoning"))
 
 
 def _kame_slot_identity(slot) -> str:
@@ -9266,6 +7424,12 @@ def _kame_entry_is_local(entry) -> bool:
         return False
 
 
+def _kame_ladder(ctx, identity=None) -> list:
+    """``[origin] + _kame_ladder_after(...)`` as identities (the twin of Hermes' ``ladder``)."""
+    origin = identity or ctx.get("identity") or ""
+    return ([origin] if origin else []) + [e["identity"] for e in _kame_ladder_after(ctx, origin)]
+
+
 def _kame_ladder_raw(ctx, identity=None) -> list:
     """``_kame_ladder_after`` in the user's own order, before the models remembered as failing are moved back."""
     if not _KAME_FALLBACK_MODELS:
@@ -9293,391 +7457,11 @@ def _kame_ladder_raw(ctx, identity=None) -> list:
         # 1.8.4.2 (L1): a model whose race leg was refused busy in this very reply is not handed the same reply
         if any(_kame_names_match(entry["identity"], b) for b in (ctx.get("leg_busy") or ())):
             continue
+        # 1.9.0.7 (A2): a model that refused this very request (a 400, a 404 ...) is not asked it again
+        if any(_kame_names_match(entry["identity"], b) for b in (ctx.get("refused_here") or ())):
+            continue
         out.append(entry)
     return out
-
-
-def _kame_ladder(ctx, identity=None) -> list:
-    """``[origin] + _kame_ladder_after(...)`` as identities (the twin of Hermes' ``ladder``)."""
-    origin = identity or ctx.get("identity") or ""
-    return ([origin] if origin else []) + [e["identity"] for e in _kame_ladder_after(ctx, origin)]
-
-
-def _kame_can_switch(ctx) -> bool:
-    return bool(_KAME_FALLBACK_MODELS) and _kame_switch_on() \
-        and _kame_main(ctx) and not _KAME_CAROUSEL_DISABLED \
-        and _kame_nothing_shown(ctx) \
-        and ctx.get("entry_name")
-
-
-_KAME_NO_SWITCH = object()
-
-
-def _kame_walk_arm(ctx, tried_any=None) -> None:
-    """The 1.8.2.8 delay before the list is walked again (30 s after a walk that asked a
-    model, 5 s after one that asked none). 1.8.2.9: only for a walk that did NOT end
-    because every model is busy or resting - that wait is the probe clock's."""
-    if tried_any is None:
-        tried_any = bool(ctx.pop("circle_tried", False))
-    ctx.pop("circle", None)
-    ctx["fallback_next_walk"] = time.monotonic() + (_KAME_FALLBACK_RETRY_S if tried_any else 5.0)
-
-
-async def _kame_switch_model(owner, ctx, reason, cause=None, aux=None):
-    """Answer this call with the next model of the list, or ``_KAME_NO_SWITCH``.
-
-    Inside a call that already runs on a list model, raises ``_KameSwitchModel``
-    so the outer call moves on to the entry after it.
-
-    1.8.2.9 (E1): a model known busy is not built, asked or counted unless it is due another
-    look and this call wins the claim (the request IS the probe). A walk that ends only
-    because every model is busy, resting or just failed sets ``ctx["circle"]`` instead of
-    arming the 30 s delay: the carousel then waits on the probe clock. ``aux`` (E7) is a
-    background job that stopped: it walks the list once with what is left of its budget.
-    """
-    ctx.pop("circle", None)
-    ctx.pop("circle_tried", None)
-    if _KAME_FALLBACK_HOP.get() is not None:
-        if aux is None and _kame_main(ctx) and _kame_nothing_shown(ctx):
-            raise _KameSwitchModel(reason, cause)
-        return _KAME_NO_SWITCH
-    if aux is None:
-        if not _kame_can_switch(ctx):
-            return _KAME_NO_SWITCH
-    elif not (_KAME_FALLBACK_MODELS and _kame_switch_on() and not _KAME_CAROUSEL_DISABLED
-              and ctx.get("entry_name")):
-        return _KAME_NO_SWITCH
-    now_m = time.monotonic()
-    if aux is None and now_m < ctx.get("fallback_next_walk", 0.0):
-        return _KAME_NO_SWITCH
-    ctx.pop("walk_transient", None)     # 1.9.0.6 (0019 A3): says what the LAST walk that ran found
-    if aux is None:
-        # 1.9.0.6 (Agent Zero decisions/0019 A3): a list model refused busy in this reply (``leg_busy``) is skipped
-        # by the walk only for one probe clock. Without this, the walk after the first round found an empty list
-        # for the rest of the reply (hours), asked only the busy best model, and a list model that had come back
-        # could never answer.
-        _kame_readmit_leg_busy(ctx, time.time())
-    origin = ctx["identity"]
-    left = [origin]     # 1.8.3.1 (review R7): models this reply has left, handed to the hop that follows
-    tried_any = False
-    blocked = False     # busy, resting or just failed: waiting on the probe clock helps
-    other = False       # could not be built, or an ordinary error: the 1.8.2.8 delay applies
-    for entry in _kame_ladder_after(ctx, origin):      # 1.8.3.1 (D1): main first when another model is in use
-        ident = entry["identity"]
-        now_m = time.monotonic()
-        now_t = time.time()
-        if _kame_skip_left(ident, now_m) > 0:
-            blocked = True
-            continue
-        if not _kame_probe_due(ident, now_t):
-            blocked = True      # known busy and asked a moment ago: no request, no model built
-            continue
-        try:
-            model = _kame_fallback_model(owner, entry)
-        except Exception as exc:
-            _kame_event("surfaced", ident, reason="fallback model could not be built: skipped",
-                        detail=f"{type(exc).__name__}: {exc}", error_type=type(exc).__name__)
-            _KAME_FALLBACK_SKIP[ident] = now_m + 300.0
-            other = True
-            continue
-        ident = _kame_identity_of(model)
-        if ident == origin:
-            continue
-        if _kame_skip_left(ident, now_m) > 0:
-            blocked = True
-            continue
-        try:
-            keys = _get_all_api_keys(model)
-        except Exception:
-            keys = []
-        if not _kame_entry_usable(ident, keys):
-            blocked = True
-            continue
-        method = getattr(model, ctx["entry_name"], None)
-        if method is None:
-            continue
-        probe = False
-        if _kame_busy_state(ident, now_t)[0]:
-            if not _kame_claim_probe(ident, now_t):
-                blocked = True   # another conversation took this model's ask
-                continue
-            probe = True
-            _kame_ledger("circle")
-        tried_any = True
-        kwargs = dict(ctx.get("kwargs") or {})
-        # The previous answer's provider-side state belongs to the configured
-        # model; the fallback model reads the whole conversation instead.
-        kwargs.pop("previous_response_id", None)
-        kwargs.pop("responses_input_items", None)
-        if aux is None:
-            if ctx.get("risky_start"):    # 1.8.4.2 (S1c): said once, as the start of the reply
-                _kame_event("model_switch", origin, reason=f"{reason} - this reply starts on {entry['label']}")
-            else:
-                _kame_event("model_switch", origin, reason=f"{reason}: answering with {entry['label']}")
-        hop = {"origin": origin, "to": ident, "probe": probe, "visited": list(left)}
-        left.append(ident)      # the next entry of this walk finds this one visited
-        if _kame_short_why(reason):
-            hop["why"] = _kame_short_why(reason)     # 1.8.3.1 (D3): the reply row says why
-        if aux is not None:
-            hop["aux"] = dict(aux)
-        else:
-            # 1.8.3.1 (D2): the chat's line says who answers instead of the model the reply started on
-            _kame_say(ctx, "standin", model=_kame_live_name(origin), other=_kame_live_name(entry["identity"]))
-        token = _KAME_FALLBACK_HOP.set(hop)
-        try:
-            result = await method(
-                system_message="", user_message="", messages=list(ctx["messages"]),
-                response_callback=ctx.get("response_callback"),
-                reasoning_callback=ctx.get("reasoning_callback"),
-                tokens_callback=ctx.get("tokens_callback"),
-                rate_limiter_callback=ctx.get("rate_limiter_callback"),
-                explicit_caching=bool(ctx.get("explicit_caching")),
-                **kwargs)
-        except _KameSwitchModel as exc:
-            blocked = True
-            # A model now known busy is on the probe clock; any other reason keeps the 30 s skip.
-            if aux is None and not _kame_busy_state(ident, time.time())[0]:
-                _KAME_FALLBACK_SKIP[ident] = time.monotonic() + _KAME_FALLBACK_RETRY_S
-            _kame_event("model_switch", ident, reason=f"{entry['label']} cannot answer either ({exc.reason}): next")
-            continue
-        except Exception as exc:
-            if _KAME_PASSTHROUGH_EXC and isinstance(exc, _KAME_PASSTHROUGH_EXC):
-                raise
-            if (ctx.get("progress") or {}).get("any") or (ctx.get("progress") or {}).get("reasoning"):
-                raise  # it started answering, then failed: that error is the answer
-            _terminal_list = False
-            try:
-                _terminal_list = bool(_is_terminal_error(exc))
-                if _terminal_list:
-                    _kame_note_terminal(ident, exc)       # 1.9.0.6 (0019 A6)
-            except Exception:
-                pass
-            if aux is None and not _terminal_list:       # a refused REQUEST says nothing of the model's health
-                _KAME_FALLBACK_SKIP[ident] = time.monotonic() + _KAME_FALLBACK_RETRY_S
-                try:
-                    if _classify_error(exc)[1] in ("server", "timeout", "per_minute"):
-                        ctx["walk_transient"] = True      # 1.9.0.6 (0019 A3): busy / slow / throttled, not refused
-                except Exception:
-                    pass
-            other = True
-            _kame_event("surfaced", ident, reason=f"{entry['label']} failed: next model",
-                        code=_evidence_status(exc), detail=str(exc), error_type=type(exc).__name__)
-            continue
-        finally:
-            _KAME_FALLBACK_HOP.reset(token)
-        if aux is not None:
-            _kame_event("model_switch", origin, reason=f"{reason}: answered by {entry['label']}")
-            return result
-        with _KAME_LOCK:
-            _KAME_SPEED_STATS["model_switches"] += 1
-            _KAME_LAST_MODEL_SWITCH.clear()
-            _KAME_LAST_MODEL_SWITCH.update({"from": origin, "to": entry["label"], "reason": reason,
-                                            "at": time.time()})
-        if _lvl_normal():
-            PrintStyle.warning(f"[KAME] Chat|{ctx.get('model_short', '')} ↪ answered by "
-                               f"{entry['label']} ({reason})")
-        return result
-    if aux is not None:
-        return _KAME_NO_SWITCH
-    if blocked and not other:
-        ctx["circle"] = True
-        ctx["circle_tried"] = tried_any
-    else:
-        _kame_walk_arm(ctx, tried_any)
-    return _KAME_NO_SWITCH
-
-
-def _kame_start_probe_allowed(ctx, identity) -> bool:
-    """1.8.2.9 (E2): at the start of a conversation reply, a busy best model that is due another
-    look is asked on its best key AT THE SAME TIME as the first free model of the list: whoever
-    speaks first is shown. True only when everything below holds; then the ask is claimed (one
-    per busy model per 20 s across every conversation) and the race is prepared on ``ctx``."""
-    try:
-        if _kame_is_missing(identity):      # 1.9.0.6 (0019 A6): a model that is not there is not asked beside the list
-            return False
-        if ctx.get("call_type") != "Chat" or not _kame_main(ctx) or not _kame_nothing_shown(ctx):
-            return False
-        if _kame_hedge_mode() == "off" or _KAME_MODEL_SWITCH == "never" or _KAME_CAROUSEL_DISABLED:
-            return False
-        if not _KAME_FALLBACK_MODELS or _KAME_FALLBACK_HOP.get() is not None or not _kame_cross_allowed(ctx):
-            return False
-        now = time.time()
-        # 1.8.4.0 (E8): the tail of the window counts here (this decision only), so the reply of a
-        # storm's tail starts on the next model and asks the best one beside it.
-        _busy_or_tail, _stamp = _kame_busy_window_or_tail(identity, now)
-        # 1.8.4.2 (S1c): a model remembered as failing counts like the window for this decision. It has no
-        # window, so its own last ask (the stamp a risky start leaves) paces it: at most once per 20 s.
-        _risky = False
-        _every = None                  # 1.8.4.3 (A10): a dead (not busy) model is asked on a back-off clock
-        if not _busy_or_tail and _KAME_FALLBACK_HOP.get() is None and _kame_remembered_risky(identity, ctx):
-            _risky = True
-            _stamp = _kame_probed_stamp(identity)
-            _every = _kame_probe_every(identity, now)
-        if not (_busy_or_tail or _risky) or not _kame_stamp_is_due(_stamp, now, _every):
-            return False
-        if not _kame_race_ready(identity):
-            # 1.8.4.0 round 2 (R1): the probe is a race leg, and only a reserve key of this model is
-            # free. No probe: the window hands over as D8 does, the tail knocks as before E8, and
-            # either way the reserve key is spent only on this reply's own request.
-            return False
-        reasoning = _kame_reasoning_call(ctx)
-        slow = _kame_slow_number(ctx, identity, reasoning) or 30.0
-        first = _kame_cross_entry(ctx, identity, reasoning, slow)
-        if not first:
-            return False
-        entry = first[0][0]
-        if _risky:
-            with _KAME_LOCK:      # atomic: the ask of a risky model goes to one conversation per 20 s
-                if not _kame_stamp_is_due(_kame_probed_stamp(identity), now, _every):
-                    return False
-                _KAME_PROBED_AT[identity] = now
-            ctx["probe_risky"] = _KMH.HEALTH.entry_summary(identity, _kame_names_match)
-        elif not _kame_claim_probe(identity, now, tail=True):
-            return False
-        entry_busy = _kame_busy_state(entry["identity"], now)[0]
-        if entry_busy and not _kame_claim_probe(entry["identity"], now):
-            return False
-        ctx["probe_primary"] = True
-        ctx["probe_cross"] = [(entry, 0.0)]
-        ctx["probe_cross_claimed"] = bool(entry_busy)
-        # v1.9.0.2 (A11, Hermes H11): a model above the start that is due its second look goes beside it too
-        _retest = _kame_retest_beside(ctx, identity, entry, now)
-        if _retest is not None:
-            ctx["probe_cross"].append((_retest, 0.0))
-            ctx["probe_retest"] = _retest["identity"]
-        return True
-    except Exception:
-        return False
-
-
-def _kame_claim_entry(entry, now=None):
-    """``False`` when the list model is not busy (just ask it), ``True`` when it is busy and this
-    call won the claim (the request is the probe), ``None`` when another conversation took it."""
-    now = time.time() if now is None else now
-    if not _kame_busy_state(entry["identity"], now)[0]:
-        return False
-    return True if _kame_claim_probe(entry["identity"], now) else None
-
-
-def _kame_free_entry_outside(ctx, identity, race, now=None):
-    """The first list model that could still answer and is not in this race, or None."""
-    now = time.time() if now is None else now
-    now_m = time.monotonic()
-    hop = _KAME_FALLBACK_HOP.get()
-    taken = [e for e in race.cross_legs.values()]
-    for entry in _kame_ladder_after(ctx, identity):      # 1.8.3.1 (D1)
-        if any(_kame_names_match(entry["identity"], t["identity"]) for t in taken):
-            continue
-        if _kame_skip_left(entry["identity"], now_m) > 0:
-            continue
-        if hop and entry["identity"] == hop.get("origin"):
-            continue
-        if not _kame_entry_free(entry["identity"], None, now):
-            continue
-        return entry
-    return None
-
-
-async def _kame_wait_for_list(owner, ctx, identity, exc, kind, reason):
-    """1.9.0.6 (Agent Zero decisions/0019 A3, review R1): the best model refused this request on every key, and the last
-    walk of the list found it busy, resting or throttled (``ctx["circle"]`` / ``ctx["walk_transient"]``), not refusing.
-    Wait on the probe clock, walk the list again, and never ask the refusing model again in this reply. Returns the
-    answering list model's result, or ``_KAME_NO_SWITCH`` when the list cannot help (the caller hands the refusal
-    back, as before). ``max_total_wait_seconds`` still ends the wait, with the provider's words."""
-    if _KAME_FALLBACK_HOP.get() is not None or not _kame_can_switch(ctx):
-        return _KAME_NO_SWITCH
-    since = ctx.setdefault("list_wait_since", time.time())
-    while ctx.get("circle") or ctx.get("walk_transient"):
-        if _KAME_MAX_TOTAL_WAIT_S > 0 and time.time() - since >= _KAME_MAX_TOTAL_WAIT_S:
-            _kame_status_line(ctx, None)
-            _kame_event("surfaced", identity,
-                        reason=f"stopped waiting after {_fmt_duration(_KAME_MAX_TOTAL_WAIT_S)} "
-                               "(max_total_wait_seconds)", detail=str(exc), error_type=type(exc).__name__)
-            raise _kame_with_retry_hint(exc, "denied" if kind == "denied" else kind)
-        ladder = _kame_ladder_after(ctx, identity)
-        label = ladder[0]["label"] if ladder else _kame_model_label(identity)
-        waited = 0.0
-        try:
-            while waited < _KAME_PROBE_EVERY_S:
-                due = _KAME_PROBE_EVERY_S - waited
-                _kame_flight_wait(ctx, since, due)
-                _kame_say(ctx, "waiting", model=label.split("/", 1)[-1], eta_s=due)
-                piece = min(1.0, due)
-                await asyncio.sleep(piece)
-                waited += piece
-                await _kame_honor_intervention()
-        except BaseException:
-            _kame_status_line(ctx, None)
-            raise
-        _kame_status_line(ctx, None)
-        _kame_readmit_leg_busy(ctx, time.time())
-        ctx.pop("fallback_next_walk", None)
-        switched = await _kame_switch_model(owner, ctx, reason, exc)
-        if switched is not _KAME_NO_SWITCH:
-            return switched
-    return _KAME_NO_SWITCH
-
-
-async def _kame_circle_step(owner, ctx, identity, all_keys, last_exc=None, last_kind=""):
-    """1.8.2.9 (E1): every model of ``[best] + the list`` is busy or resting. Instead of asking the
-    best model's next key at once (dozens of asks a minute), wait on the probe clock, say so on the
-    status line, then ask the best model first - one request - and the list after it. Returns a
-    result when a list model answered, or ``None`` when the caller should ask the best model now."""
-    since = ctx.setdefault("circle_since", time.time())
-    while True:
-        if _KAME_MAX_TOTAL_WAIT_S > 0 and time.time() - since >= _KAME_MAX_TOTAL_WAIT_S:
-            _kame_status_line(ctx, None)
-            _kame_event("surfaced", identity,
-                        reason=f"stopped waiting after {_fmt_duration(_KAME_MAX_TOTAL_WAIT_S)} "
-                               "(max_total_wait_seconds)",
-                        detail=str(last_exc) if last_exc is not None else "",
-                        error_type=type(last_exc).__name__ if last_exc is not None else "")
-            if last_exc is not None:
-                raise _kame_with_retry_hint(last_exc, last_kind)
-            raise RuntimeError(
-                f"KAME: every model is busy; stopped waiting after "
-                f"{_fmt_duration(_KAME_MAX_TOTAL_WAIT_S)} (max_total_wait_seconds). "
-                "They come back on their own; retrying later will very likely succeed.")
-        crossing = _kame_cross_allowed(ctx)
-        began = time.monotonic()
-        waited = 0.0
-        due, label = _kame_circle_due_in(ctx, primary_only=not crossing)
-        try:
-            while due > 0 and waited < _KAME_PROBE_EVERY_S:
-                _kame_flight_wait(ctx, since, due)
-                _kame_say(ctx, "waiting", model=(_kame_live_name(identity)
-                                                 if label == _kame_model_label(identity) else label.split("/", 1)[-1]),
-                          eta_s=due)
-                piece = min(1.0, due + 0.05)
-                await asyncio.sleep(piece)
-                waited += piece
-                await _kame_honor_intervention()
-                due, label = _kame_circle_due_in(ctx, primary_only=not crossing)
-        except BaseException:
-            # review M1: a stop or a new message in the middle of the wait gives Agent Zero's words back
-            _kame_status_line(ctx, None)
-            raise
-        _kame_status_line(ctx, None)
-        # v1.8.4.3 (A9): a list model raced at once after a 503 is on this reply's leg_busy list (1.8.4.2, L1: a hand-over
-        # never goes straight back to it). A circle round comes after a wait of its own clock, so that moment has
-        # passed: the list is asked again, as before A9 (otherwise a list model that recovered could never answer).
-        _kame_readmit_leg_busy(ctx, time.time())
-        # The best model first: one ask, one key.
-        if _kame_claim_probe(identity):
-            ctx["circle_probe"] = True
-            _kame_ledger("circle")
-            ctx.pop("circle", None)
-            ctx.pop("circle_tried", None)
-            return None
-        if crossing:
-            switched = await _kame_switch_model(owner, ctx, "your provider is busy", last_exc)
-            if switched is not _KAME_NO_SWITCH:
-                return switched
-            if not ctx.get("circle"):
-                return None        # the walk armed its own delay: the best model's keys go on
-        if time.monotonic() - began < 1.0:
-            await asyncio.sleep(1.0)   # nothing was askable and no time passed: never spin
-            await _kame_honor_intervention()
 
 
 # --- v1.8.2.9 (E7): background jobs get a budget ----------------------------------------
@@ -9690,7 +7474,6 @@ class KameAuxTimeout(TimeoutError):
 _KAB = _kame_optional("kame_aux")
 _KAME_AUX_UNBOUNDED = False            # KAME_AUX_UNBOUNDED=1 brings 1.8.2.8 back
 _KAME_AUX_MEMO = {}                    # (identity, class) -> wall time until which a stopped job answers "stopped"
-_KAME_AUX_ROUND_S = 10.0               # an important job starts a new pass over the keys at most this often
 _KAME_AUX_STOPPED = collections.Counter()   # task -> jobs stopped, for the readout
 
 
@@ -9797,24 +7580,13 @@ def _kame_aux_begin(ctx):
     return aux
 
 
-async def _kame_aux_stop(owner, ctx, aux, identity, memo=True, walk=True, rest=False):
-    """A background job is over budget. An important one goes down KAME's own list once with what
-    is left of its budget (the summary matters more than the wait); a cosmetic one never does.
-    Otherwise say so and raise `KameAuxTimeout`. The stop is remembered for 30 s (the next call of the
-    same class is turned away without a request). An important job writes that memo only when the stop
-    found every key resting past what was left of its budget (``rest``, review N1/H1): a busy provider
-    or a spent request count says nothing about the keys, and the next important job must be asked."""
-    hop = _KAME_FALLBACK_HOP.get()
-    if hop is not None and hop.get("aux"):
-        raise _KameSwitchModel("background job budget spent")
+async def _kame_aux_stop(owner, ctx, aux, identity, memo=True, rest=False):
+    """A background job is over budget: say so and raise `KameAuxTimeout`. 1.9.0.7: an important job walked the
+    list inside its own call already (``_kame_walk_entries``, A5), so the stop is the end. The stop is remembered
+    for 30 s (the next call of the same class is turned away without a request). An important job writes that memo
+    only when the stop found every key resting past what was left of its budget (``rest``, review N1/H1): a busy
+    provider or a spent request count says nothing about the keys, and the next important job must be asked."""
     klass = aux.budget.klass
-    if walk and klass == "important" and aux.budget.may_wait:
-        switched = await _kame_switch_model(
-            owner, ctx, "background job stopped", None,
-            aux={"deadline": time.monotonic() + max(_KAB.FLOOR_S, aux.remaining()),
-                 "requests": max(1, aux.budget.max_requests - aux.requests)})
-        if switched is not _KAME_NO_SWITCH:
-            return switched
     elapsed = aux.elapsed()
     if memo:
         if rest or klass != "important":
@@ -9929,7 +7701,9 @@ def speed_report() -> dict:
     out["fallback_models"] = [dict(e) for e in _KAME_FALLBACK_MODELS]
     out["failover_after_seconds"] = _KAME_FAILOVER_AFTER_S
     # 1.8.2.9 (Hermes `_speed_view`): the mode in force, what it may spend, where Faster is
-    # stepped back, and what the last hour really spent.
+    # stepped back, and what the last hour really spent. 1.9.0.7: `cap_pct` stays in the snapshot as in Hermes, but
+    # nothing on screen shows it (nothing reads the budget), and nothing steps Faster back any more, so
+    # `paused_until` stays empty; the panel shows only what the hour and the session really spent.
     mode = _kame_hedge_mode()
     out["mode"] = mode
     out["cap_pct"] = 0
@@ -9950,804 +7724,1484 @@ def speed_report() -> dict:
     return out
 
 
-async def _kame_carousel(self, ctx):
-    """The eternal carousel: pick the healthiest key, let A0 make the call, learn.
+# --- 1.9.0.7 (A3): the decision core in Agent Zero ----------------------------------------------------------------
+#
+# Every call is walked by ONE decision core, ``kame_decide.py`` (byte-identical to the Hermes port's
+# ``core/decide.py``; PLAN_1.9.0.7.md section 1). Each refusal becomes the one action the owner's logs justify - a
+# key refusal moves the key, a 503 moves the model (no other key of it in this call), the identical-payload lock
+# holds the conversation on its domain, a request fault goes to each other model once - and a ledger keeps what those
+# actions need: the day's quota per key and Google bucket, model states with their probe schedule, the lock ledger
+# per conversation, key rests, slow windows (R1a). Legs are opened by L1-L10 and a silent paid leg is never cut while
+# no leg has won (L7). Each send is ONE request: the call's own model through ``ctx["attempt"]``, a model of the list
+# through its class's own entry point (``_kame_attempt_delegated``, the cache rule of A1 included) - never a nested
+# KAME call, so a list model's refusal comes back to this walk and the core decides what is next (plan 2.2 A3).
+# The pool's own record (key rests for the page, events, refusal rows) is kept as in 1.8.x.
 
-    Every line of health tracking, cooldown maths, storm collapsing and logging in
-    here is the SAME logic KAME has run since 1.0.0. What changed in 1.0.9 is one
-    thing only: the attempt itself (``ctx["attempt"]``) now delegates to A0's own
-    model method instead of KAME re-implementing the call.
-    """
+try:
+    from usr.plugins.api_rotation_by_kame import kame_decide as _KD
+except Exception:
+    try:
+        import kame_decide as _KD  # running from the plugin directory, e.g. in tests
+    except Exception:
+        _KD = None
+_kame_sync_daily_cooldown()
+
+_KAME_MISMATCH_SAID = {"n": 0}
+
+
+def _kame_say_bucket_mismatch() -> None:
+    """1.9.0.7 (B0.6): a daily refusal whose body names another model than the one asked is counted by the core
+    (``BUCKET_MISMATCHES``) and teaches it nothing; the port says so once per process (never a key). Never raises."""
+    try:
+        seen = _KD.BUCKET_MISMATCHES if _KD is not None else None
+        if not seen or int(seen.get("n", 0)) <= 0 or _KAME_MISMATCH_SAID["n"]:
+            return
+        _KAME_MISMATCH_SAID["n"] = 1
+        PrintStyle.warning(f"[KAME] a daily refusal named another model than the one asked ({seen.get('last', '')}); "
+                           "it rests only the key and model that were asked")
+    except Exception:
+        pass
+
+#: Google's endpoint: every Gemini model of the free tier shares its identical-payload lock (plan 1.2).
+_KAME_GOOGLE_HOST = "generativelanguage.googleapis.com"
+_KAME_GOOGLE_PROVIDERS = frozenset({"google", "gemini"})
+_KAME_LEG_ROLE = contextvars.ContextVar("kame_leg_role", default=None)
+_KAME_WALK_TICK_S = 1.0          # the longest the walk sleeps before it looks again (a nudge, the live line)
+_KAME_WALK_MONO = {"last": None}  # the monotonic clock last seen: a clock that went back makes a new ledger
+
+
+def _kame_leg_role():
+    """1.9.0.7 (A4): the role of the request being made in this task (lead, leg, probe, retry), or ``None``."""
+    return _KAME_LEG_ROLE.get()
+
+
+_KAME_LEG_WHY = contextvars.ContextVar("kame_leg_why", default=None)
+
+
+def _kame_leg_why():
+    """The core's reason for the request being made in this task (``stall``, ``trigger``...), or ``None``: the
+    comparator tells a stall leg, due on the retry cap, from a leg (decisions/0008 section 8)."""
+    return _KAME_LEG_WHY.get()
+
+
+def _kame_decide_internal_errors() -> int:
+    """Internal errors the core answered with a short wait (it never raises); 0 without the core."""
+    try:
+        return int(_KD.INTERNAL_ERRORS.get("n", 0)) if _KD is not None else 0
+    except Exception:
+        return 0
+
+
+def _kame_key_fp(key) -> str:
+    """A key as the core and ``ledger.json`` see it: a long hash, never the key."""
+    try:
+        if _KJ is not None:
+            return _KJ._long_hash(str(key))
+    except Exception:
+        pass
+    return hashlib.sha256(("kame:" + str(key or "")).encode("utf-8", errors="replace")).hexdigest()[:16]
+
+
+def _kame_ledger_get():
+    """The process's ledger (``ledger.json``). A monotonic clock that went back (a test's virtual clock starting
+    again) leaves the windows meaningless: a new ledger is made from the file. ``None`` without the core."""
+    if _KD is None:
+        return None
+    try:
+        now = time.monotonic()
+        last = _KAME_WALK_MONO["last"]
+        _KAME_WALK_MONO["last"] = now
+        if _KJ is None:
+            led = _KAME_WALK_MONO.get("ledger")
+            if led is None or (last is not None and now < last - 1.0):
+                led = _KD.Ledger(lambda: time.monotonic(), lambda: time.time())
+                _KAME_WALK_MONO["ledger"] = led
+        else:
+            if last is not None and now < last - 1.0:
+                _KJ.ledger_forget()
+            led = _KJ.ledger_get(lambda: _KD.Ledger(lambda: time.monotonic(), lambda: time.time()))
+        # the pool and KAME's own memory in the ledger (key rests, busy states, slow windows) start again together:
+        # a pool replaced whole is a pool that starts again (the lock and the day are the provider's, kept)
+        pool_id = id(_KAME_KEY_HEALTH)
+        if _KAME_WALK_MONO.get("pool") not in (None, pool_id) and led is not None:
+            led.clear_pool()
+        _KAME_WALK_MONO["pool"] = pool_id
+        return led
+    except Exception:
+        return None
+
+
+def _kame_ledger_touch() -> None:
+    try:
+        if _KJ is not None:
+            _KJ.ledger_touch()
+    except Exception:
+        pass
+
+
+def _kame_ledger_clear_pool() -> None:
+    """Clear pool (``reset_pool``, the page's thread): the ledger's KAME-own memory, written at once so a restart
+    cannot bring the rests back. The lock and the day stay."""
+    try:
+        led = _kame_ledger_get()
+        if led is not None:
+            led.clear_pool()
+            if _KJ is not None:
+                _KJ._ledger_flush()
+    except Exception:
+        pass
+
+
+class _KameStats:
+    """The core's ``Stats`` over ``kame_model_health``: judged outcomes (an answer is a success; a 503, a dead leg and
+    a loser silent past its p95 are failures) and remembered first words of the call's class."""
+
+    def __init__(self, reasoning):
+        self.reasoning = bool(reasoning)
+        self._words = {}
+
+    def answer_rate(self, entry):
+        if _KMH is None:
+            return (0, 0)
+        failed, total = _KMH.HEALTH.summary(str(entry))
+        return (max(0, int(total) - int(failed)), int(total))
+
+    def first_word_q(self, entry, q):
+        words = self._words.get(entry)
+        if words is None:
+            words = _KMH.HEALTH.first_words(str(entry), self.reasoning) if _KMH is not None else []
+            self._words[entry] = words
+        if len(words) < 5:
+            return None
+        return float(words[min(len(words) - 1, int(len(words) * float(q)))])
+
+    def forget(self, entry):
+        self._words.pop(entry, None)
+
+
+def _kame_domain_of(provider, api_base="") -> str:
+    """The lock domain of an entry: the endpoint host (plan 1.2) - Google's for every Gemini model."""
+    try:
+        base = str(api_base or "").strip()
+        if base:
+            host = re.sub(r"^[a-z]+://", "", base, flags=re.I).split("/", 1)[0].split(":", 1)[0].lower()
+            if host:
+                return host
+        name = str(provider or "").strip().lower()
+        return _KAME_GOOGLE_HOST if name in _KAME_GOOGLE_PROVIDERS else name
+    except Exception:
+        return str(provider or "")
+
+
+def _kame_message_dicts(messages) -> list:
+    """Messages as plain dicts for the conversation's fingerprint (role and content; a plain string is a user turn)."""
+    out = []
+    for m in messages or []:
+        if isinstance(m, dict):
+            out.append({"role": m.get("role"), "content": m.get("content")})
+            continue
+        kind = getattr(m, "type", None) or type(m).__name__
+        role = {"human": "user", "ai": "assistant", "system": "system", "tool": "tool",
+                "HumanMessage": "user", "AIMessage": "assistant", "SystemMessage": "system"}.get(str(kind), str(kind))
+        out.append({"role": role, "content": getattr(m, "content", m if isinstance(m, str) else str(m))})
+    return out
+
+
+def _kame_entry_method(model, entry_name):
+    """The model class's OWN entry point (KAME's wrapper unwrapped): one plain request, never a nested KAME call."""
+    fn = getattr(type(model), entry_name, None)
+    binding = getattr(fn, "_kame_binding", None)
+    if isinstance(binding, dict) and binding.get("original") is not None:
+        return binding["original"]
+    return fn
+
+
+#: A list model whose provider has no key KAME can see is still asked, with Agent Zero's own key (1.8.x: "one key or
+#: none: Agent Zero calls it as it is"). It is one entry with this one stand-in key; the pool never records it.
+_KAME_OWN_KEY = ""
+
+
+class _KameWalkEntry:
+    """One candidate of the walk: its model, its keys (fingerprint -> key) and how one request is made on it."""
+
+    def __init__(self, identity, model, keys, domain, run_for_key, label=""):
+        self.identity = identity
+        self.model = model
+        self.keys = list(keys)
+        self.fp = {k: _kame_key_fp(k if k != _KAME_OWN_KEY else f"own:{identity}") for k in self.keys}
+        self.key_of = {fp: k for k, fp in self.fp.items()}
+        self.domain = domain
+        self.run_for_key = run_for_key
+        self.label = label or _kame_model_label(identity)
+
+
+def _kame_walk_entries(owner, ctx, aux):
+    """The call's candidates, in the core's order of input: this call's own model (the lead, R1), then the main model
+    when another one is in use, then KAME's list (the user's order; local main, missing and refused models left out
+    by ``_kame_ladder_raw``). A background job gets its list per A5 (``_kame_aux_entries``)."""
     identity = ctx["identity"]
-    all_keys = ctx["all_keys"]
-    call_type = ctx["call_type"]
-    model_short = ctx["model_short"]
+    home_keys = list(ctx.get("all_keys") or [])
+    base = ""
+    try:
+        base = str(getattr(getattr(owner, "a0_model_conf", None), "api_base", "") or "")
+    except Exception:
+        base = ""
 
-    _ctx = _KAME_CALL_CONTEXT.get()
-    _ctx_label = f" {_ctx}" if _ctx else ""
+    def home_run(key):
+        return lambda leg_ctx: ctx["attempt"](owner, key, leg_ctx)
 
-    # "Calling..." heartbeat - VERBOSE only. It shows KAME is alive during the
-    # gap before a slow call returns; in normal mode we stay quiet until the
-    # result line, which already implies a call happened.
-    if _lvl_verbose():
-        PrintStyle(font_color="#85C1E9").print(
-            f"[KAME] {call_type}|{model_short}{_ctx_label} ➡ Calling..."
-        )
+    entries = [_KameWalkEntry(identity, owner, home_keys, _kame_domain_of(identity.split(":", 1)[0], base),
+                              home_run, _kame_model_label(identity))]
+    if not (_KAME_FALLBACK_MODELS and _kame_switch_on() and not _KAME_CAROUSEL_DISABLED and ctx.get("entry_name")):
+        return entries
+    seen = {identity}
+    for entry in _kame_ladder_raw(ctx, identity):
+        try:
+            model = _kame_fallback_model(owner, entry)
+        except Exception as exc:
+            _kame_event("surfaced", entry.get("identity", ""), reason="fallback model could not be built: skipped",
+                        detail=f"{type(exc).__name__}: {exc}", error_type=type(exc).__name__)
+            continue
+        ident = _kame_identity_of(model)
+        if ident in seen or any(_kame_names_match(ident, s) for s in seen):
+            continue
+        method = _kame_entry_method(model, ctx["entry_name"])
+        if method is None:
+            continue
+        try:
+            keys = list(_get_all_api_keys(model) or [])
+        except Exception:
+            keys = []
+        if not keys:
+            keys = [_KAME_OWN_KEY]      # no key KAME can rotate: one request with Agent Zero's own
+        seen.add(ident)
+        kwargs = dict(ctx.get("kwargs") or {})
+        # the previous answer's provider-side state belongs to the configured model; the list model reads the whole
+        # conversation instead
+        kwargs.pop("previous_response_id", None)
+        kwargs.pop("responses_input_items", None)
+        knobs = _kame_retry_knobs(method)
 
-    _call_started_at = time.perf_counter()
-    ctx.setdefault("kame_started_perf", _call_started_at)   # v1.9.0.2 (Hermes H4): the "gave no time" clock
-    st = _KameSleepState()          # sleep_count + cooldown_overhead_s + log throttles
-    st.ctx = ctx                    # 1.8.2.9: the status line belongs to this call
-    _empty_counts = {}              # v1.0.6: per-key empty-answer count this call
-    _empty_budget = _KAME_EMPTY_RETRY_BUDGET
+        def list_run(key, _model=model, _method=method, _kwargs=kwargs, _knobs=knobs, _ident=ident):
+            async def run(leg_ctx):
+                leg_ctx.update(orig=_method, kwargs=dict(_kwargs), retry_knobs=_knobs, identity=_ident)
+                return await _kame_attempt_delegated(_model, key, leg_ctx)
+            return run
 
-    attempt_no = 0
-    _call_id = secrets.token_hex(8)   # collision-resistant id tying calls.jsonl rows together
-    ctx["kame_call_id"] = _call_id    # 1.8.4.2 (S1b): one remembered outcome per (model, call)
-    _no_clock_fix = set()   # v1.8.1.2: keys whose refusal this call no wait can fix
-    _last_failed_key = None
-    # v1.8.2.7: what the fallback list, the burst and the wait bound read.
-    _last_exc = None        # the last refusal, for "stop waiting" and the fallback walk
-    _last_kind = ""
-    _timeouts = 0           # timeouts in a row on this call
-    _long_rests = 0         # refusals in a row that rested a key a minute or more
-    _burst_round = 0
-    _denied = {}            # key -> status, for keys that refused this model on this call
-    _busy_keys = set()      # v1.8.2.8: keys that failed on the provider's side (busy)
-    _refused_keys = set()   # 1.9.0.6 (owner's live test): keys that answered busy or throttled in this reply
-    _busy_noted = [False]   # the busy window opened once per call
-    _busy_need = _kame_busy_need(all_keys)      # 1.9.0.1 (A13): every key the pool has, at most two
-    _aux_walked = False     # 1.8.2.9 review H1: an important job tried the list once while the model was busy
+        entries.append(_KameWalkEntry(ident, model, keys, _kame_domain_of(entry.get("provider"), entry.get("api_base")),
+                                      list_run, entry.get("label") or _kame_model_label(ident)))
+    return entries
 
-    def _absorb_race(skip=None):
-        """The refusals a race judged on its own legs feed the 'every key refused'
-        rules and the in-flight counter, whatever the attempt ended with (an
-        error, or an empty answer: third review P1/P4)."""
-        judged = ctx.pop("race_judged", None) or []
-        for _rk, _rkind, _rsc, _rexc in judged:
-            if _rk == skip:
-                continue
-            if _rkind == "denied":
-                _denied[_rk] = _rsc
-            else:
-                _denied.pop(_rk, None)
-            if _rkind == "insufficient_quota" and _no_clock_fixes(_rexc):
-                _no_clock_fix.add(_rk)
-            else:
-                _no_clock_fix.discard(_rk)
-            # v1.8.2.8 (Hermes, live 2026-10-17): a raced leg's 503 is the
-            # provider's answer too; a busy model moves after the first round.
-            if _kame_busy_failure(identity, _rk, _rkind, _rsc):
-                _busy_keys.add(_rk)
-        if len(_busy_keys) >= _busy_need and not _busy_noted[0] and not ctx.get("probe_noted"):
-            _busy_noted[0] = True
-            _kame_note_busy(identity, call_id=_call_id)
-        _fl = ctx.get("flight")
-        if judged and isinstance(_fl, dict):
-            _fl["refusals"] = int(_fl.get("refusals") or 0) + len([j for j in judged if j[0] != skip])
 
-    # 1.8.2.9 (E7): a background call (title, memory, compression ...) has a budget; the chat has none.
-    _aux = _kame_aux_begin(ctx)
-    if _aux is not None:
-        _memo_until = _KAME_AUX_MEMO.get((identity, _aux.budget.klass), 0.0)
-        if _memo_until > time.time() and _KAME_FALLBACK_HOP.get() is None:
+#: 1.9.0.7 (A5, plan H10): the models the conversation itself was asked on. Their quota buckets, with those of
+#: KAME's list and of Agent Zero's chat model, are the chat's; a background job keeps off them.
+_KAME_CHAT_IDS = set()
+_KAME_CHAT_IDS_MAX = 64
+#: An important job may use a chat bucket only while half its learned day is left (or nothing is known of it).
+_KAME_AUX_CHAT_SPARE = 0.5
+
+
+def _kame_bucket_name(ledger, identity) -> str:
+    """A quota bucket as one comparable name: Agent Zero names Google ``gemini`` or ``google``, and a model may carry
+    its provider twice (``google:gemini/gemini-3.5-flash``, the list's ``google/gemini-3.5-flash``)."""
+    ident = str(identity or "").strip().lower()
+    provider, _, model = ident.partition(":")
+    if "/" in model:
+        model = model.rsplit("/", 1)[1]
+    if provider == "gemini":
+        provider = "google"
+    ident = f"{provider}:{model}" if model else provider
+    try:
+        name = str(ledger.bucket_of(ident) or ident).strip().lower()
+    except Exception:
+        name = ident
+    if name.startswith("gemini:"):
+        name = "google:" + name.split(":", 1)[1]
+    return name
+
+
+def _kame_chat_buckets(ctx, ledger) -> set:
+    """The chat's quota buckets: the models it was asked on, Agent Zero's chat model, and KAME's list."""
+    ids = set(_KAME_CHAT_IDS)
+    try:
+        agent = _kame_frame_agent()
+        main = _kame_main_model_entry(agent) if agent is not None else None
+        if main:
+            ids.add(main.get("identity", ""))
+    except Exception:
+        pass
+    for entry in list(_KAME_FALLBACK_MODELS):
+        ids.add(entry.get("identity", ""))
+    return {_kame_bucket_name(ledger, i) for i in ids if i}
+
+
+def _kame_note_chat_model(identity) -> None:
+    if identity and len(_KAME_CHAT_IDS) < _KAME_CHAT_IDS_MAX:
+        _KAME_CHAT_IDS.add(identity)
+
+
+def _kame_aux_entries(entries, aux, ledger, ctx):
+    """1.9.0.7 (A5, plan H10, as the Hermes port reads it): what a background job may ask, before the core ranks
+    anything.
+
+    * compression never changes model (0025 D6);
+    * a cosmetic job (the chat's name) asks its own model, plus entries off the chat's buckets. Every entry of
+      KAME's list is a chat bucket, so on Agent Zero that is its own model alone - as in 1.9.0.6, where a cosmetic job
+      never walked the list. Hermes stops such a job before any request only when Hermes' own auxiliary fallback
+      moved it onto a chat model; Agent Zero has no such hop, and a title on Agent Zero's utility model (often the
+      chat's own model) still runs there;
+    * an important job (memory, a document, vision) asks its own model first; another entry only off the chat's
+      buckets, or on one that still has half its day (or nothing is known of it)."""
+    if not entries:
+        return entries
+    if getattr(aux, "task", "") == "compression":
+        return entries[:1]
+    chat = _kame_chat_buckets(ctx, ledger)
+    home, rest = entries[0], entries[1:]
+    klass = getattr(getattr(aux, "budget", None), "klass", "important")
+    if klass == "cosmetic":
+        return [home] + [e for e in rest if _kame_bucket_name(ledger, e.identity) not in chat]
+    kept = [home]
+    for e in rest:
+        if _kame_bucket_name(ledger, e.identity) not in chat:
+            kept.append(e)
+            continue
+        try:
+            spare = ledger.spare(ledger.bucket_of(e.identity), tuple(e.fp[k] for k in e.keys))
+        except Exception:
+            spare = None
+        if spare is None or spare >= _KAME_AUX_CHAT_SPARE:
+            kept.append(e)
+    return kept
+
+
+def _kame_aux_leg(act, cs, ledger, aux, entry, now, stream, reasoning):
+    """Plan H10: a cosmetic job's one leg on its own bucket - another key of its own model - when its request is
+    silent past the model's usual time (learned p90; cold, the class's cold number), within its requests. Returns
+    the core's action, or one that sends this leg, or one that waits for it."""
+    try:
+        if act.do != "wait" or len(cs.legs) != 1 or aux.requests >= aux.budget.max_requests:
+            return act
+        leg = cs.legs[0]
+        if leg.entry != entry.identity or leg.first_sign_at is not None:
+            return act
+        p90 = None
+        if _KH is not None:
+            p90 = _KH.HEDGE_TRACKER.threshold(entry.identity, stream=bool(stream), reasoning=bool(reasoning))
+        p90 = float(p90) if p90 else (_KD.COLD_LEG_REASONING_S if reasoning else _KD.COLD_LEG_S)
+        at = leg.started_at + p90
+        if now < at:
+            until = at if act.until is None else min(act.until, at)
+            return _KD.Action("wait", until=max(until, now + _KD.MIN_WAIT_S), why=act.why)
+        bucket = ledger.bucket_of(entry.identity)
+        busy = {x.key for x in cs.legs}
+        free = tuple(fp for fp in (entry.fp[k] for k in entry.keys)
+                     if fp not in busy and not ledger.spent(fp, bucket) and ledger.rest_until(fp, bucket) <= now
+                     and ("*", fp) not in cs.bad_keys and (entry.identity, fp) not in cs.bad_keys)
+        if not free:
+            return act
+        return _KD.Action("send", entry=entry.identity, key=free[0], role=_KD.LEG, why="aux_same_bucket", keys=free,
+                          domain=entry.domain, bucket=bucket)
+    except Exception:
+        return act
+
+
+def _kame_key_retired(identity, key) -> bool:
+    try:
+        return bool(((_KAME_KEY_HEALTH.get(identity) or {}).get("keys") or {}).get(key, {}).get("retired_at"))
+    except Exception:
+        return False
+
+
+def _kame_walk_candidates(entries, ledger, reasoning, legs_open):
+    """The core's candidates. Keys the pool retired (a refused credential) are left out while another key is not; a
+    leg never takes a reserve key (1.8.4.0 E4/R1), so with legs open the reserve keys are left out."""
+    cands = []
+    for i, e in enumerate(entries):
+        keys = [k for k in e.keys if not _kame_key_retired(e.identity, k)] or list(e.keys)
+        if legs_open and _KAME_KEY_RESERVE:
+            keys = [k for k in keys if not _kame_is_reserve(e.identity, k)]
+        cands.append(_KD.Candidate(e.identity, domain=e.domain, keys=tuple(e.fp[k] for k in keys), main=(i == 0),
+                                   reasoning=bool(reasoning)))
+    return cands
+
+
+def _kame_walk_pool_holds(entries, now):
+    """The keys the pool holds back now (a rest ``_kame_decide_failure`` wrote, an account hold, a hold read back from
+    disk, the page's own rest), as the core's ``(entry, key)`` pairs, and when the first of them comes back
+    (monotonic; 0 when none). Mirrored into the call's view each step, as Hermes' walk does."""
+    held, wake = set(), 0.0
+    wall = time.time()
+    try:
+        with _KAME_LOCK:
+            for e in entries:
+                real = [k for k in e.keys if k != _KAME_OWN_KEY]
+                if not real:
+                    continue
+                pool = (_get_identity_state(e.identity, real) or {}).get("keys") or {}
+                for k in e.keys:
+                    if k == _KAME_OWN_KEY:
+                        continue
+                    until = float((pool.get(k) or {}).get("sick_until") or 0)
+                    if until > wall:
+                        held.add((e.identity, e.fp[k]))
+                        at = now + (until - wall)
+                        wake = at if not wake else min(wake, at)
+    except Exception:
+        return set(), 0.0
+    return held, wake
+
+
+def _kame_walk_pick(entry, fps, role):
+    """The pool's pick among the keys the core allows (its spread and its own record); a leg never a reserve key."""
+    keys = [entry.key_of[fp] for fp in fps if fp in entry.key_of]
+    if not keys:
+        return None
+    if keys == [_KAME_OWN_KEY]:
+        return _KAME_OWN_KEY
+    if role != "lead" and _KAME_KEY_RESERVE:
+        keys = [k for k in keys if not _kame_is_reserve(entry.identity, k)] or []
+        if not keys:
+            return None
+    try:
+        key, status = _get_best_key(entry.identity, keys)
+        if key in keys:
+            return key
+    except Exception:
+        pass
+    return keys[0]
+
+
+_KAME_BUCKET_NAMED = re.compile(r"quota_?dimensions\W+\{?\W*model\W+([A-Za-z0-9_.\-/]+)", re.I)
+
+
+def _kame_kind(exc, entry="", tokens=0):
+    """1.9.0.7 (A3, as H1): one refusal as the core's kind: ``(kind, retry_after_s, bucket_named)``. Reads A0's own
+    readers (``_is_terminal_error``, ``_classify_error``, the identical-payload and cache words). Never raises."""
+    D = _KD
+    try:
+        if isinstance(exc, asyncio.CancelledError):
+            return D.USER_STOP, None, None
+        if _kame_is_identical_refusal(exc):
+            return D.IDENTICAL_LOCK, None, None
+        if _is_terminal_error(exc):
+            status = _evidence_status(exc)
+            text = _evidence_text(exc)
+            if _kame_is_missing(entry):
+                return D.MODEL_MISSING, None, None
+            if status == 413 or "context_length_exceeded" in text or "context length" in text \
+                    or "maximum context" in text or "too many tokens" in text:
+                return D.TOO_BIG, None, None
+            # a cache refusal that came out of the attempt was refused again without the cache (A1 resends once):
+            # the request's own fault on this model
+            return D.REQUEST_FAULT, None, None
+        credential, _ckind, cquirk, auth_like = _kame_credential_verdict(exc)
+        if credential:
+            return D.CREDENTIAL, None, None
+        _delay, kind, status = _classify_error(exc)
+        quirk = None
+        try:
+            # the same reading as ``_kame_rest_for_failure`` (a 503 is never a quirk)
+            quirk = None if status == 503 else _kame_quirk(exc, "auth" if (kind == "other" and auth_like) else kind)
+        except Exception:
+            quirk = None
+        if kind in ("auth", "revoked"):
+            return D.CREDENTIAL, None, None
+        if quirk == "denied" or cquirk == "denied" or kind == "denied":
+            # 1.8.2.7: this key may not use THIS model (a plan, a policy): the walk keeps the key off the model for
+            # the call; the core sees a key rest on the pool's own time, never a dead key for every model
+            return D.MINUTE_SPENT, float(_KAME_REFUSAL_REST_S), None
+        if quirk == "billing" or kind == "insufficient_quota":
+            if _no_clock_fixes(exc):
+                return D.BILLING, None, None
+            # 1.8.1.2: an empty balance may be topped up - the key rests on the pool's own time and is asked again
+            return D.MINUTE_SPENT, float(_KAME_DAILY_COOLDOWN_S), None
+        if kind == "daily":
+            named = None
+            m = _KAME_BUCKET_NAMED.search(_evidence_text(exc))
+            if m:
+                named = m.group(1).strip().strip("'\"")
+            # B0.6: the return time the provider states (a header, "retry in 11h52m") is for display only - the core
+            # rests the key and model for its re-test interval whatever it says
+            stated = None
+            try:
+                value, source = _extract_retry_delay(exc, with_source=True)
+                stated = float(value) if value and source != "default" else None
+            except Exception:
+                stated = None
+            return D.DAY_SPENT, stated, named
+        if kind in ("per_minute", "rate_limit") or quirk == "per_minute":
+            retry = None
+            try:
+                stated = _extract_retry_delay(exc)
+                retry = float(stated) if stated else None
+            except Exception:
+                retry = None
+            return D.MINUTE_SPENT, retry, None
+        if kind == "server" or quirk == "server":
+            return D.MODEL_BUSY, None, None
+        if kind == "timeout":
+            st = status or _evidence_status(exc)
+            if st in _KAME_PROVIDER_TIMEOUT_STATUSES:
+                return D.MODEL_BUSY, None, None
+            return D.DEAD_CONNECTION, None, None
+        if _kame_closed_door(exc):
+            return D.MODEL_BUSY, None, None
+        return D.DEAD_CONNECTION, None, None
+    except Exception:
+        return (D.DEAD_CONNECTION if D is not None else "dead_connection"), None, None
+
+
+class _KameWalked:
+    """One request of the walk: where it went and in which role."""
+
+    def __init__(self, leg_no, entry, key, fp, role, why, domain, started_wall, started_mono, cs_leg, bucket=""):
+        self.leg_no, self.entry, self.key, self.fp = leg_no, entry, key, fp
+        self.role, self.why, self.domain = role, why, domain
+        self.started_wall, self.started_mono = started_wall, started_mono
+        self.cs_leg = cs_leg
+        self.bucket = bucket or ""
+        self.done = False
+
+
+async def _kame_carousel(self, ctx):
+    """1.9.0.7 (A3): the call, walked by the decision core (see the section above). Returns Agent Zero's own result
+    object. Without ``kame_decide.py`` (a half-copied plugin: ``integrity.py`` names it required, so the page says
+    so) the call is one request on the pool's best key, its error handed to Agent Zero as it came."""
+    if _KD is None:
+        key, _status = _get_best_key(ctx["identity"], ctx["all_keys"])
+        return await ctx["attempt"](self, key, ctx)
+    D = _KD
+    identity = ctx["identity"]
+    stream = ctx["call_type"] == "Chat"
+    call_started = time.perf_counter()
+    ctx.setdefault("kame_started_perf", call_started)
+    st = _KameSleepState()
+    st.ctx = ctx
+    call_id = secrets.token_hex(8)
+    ctx["kame_call_id"] = call_id
+    reasoning = _kame_reasoning_call(ctx)
+
+    aux = _kame_aux_begin(ctx)
+    if aux is not None:
+        _memo_until = _KAME_AUX_MEMO.get((identity, aux.budget.klass), 0.0)
+        if _memo_until > time.time():
             # the host's own retry of a job that was just stopped costs no request
-            await _kame_aux_stop(self, ctx, _aux, identity, memo=False, walk=False)
-        _gone = (not _pool_has_ready_key(identity, all_keys)) and _next_recovery_seconds(identity, all_keys) is not None
-        _back_in = _next_recovery_seconds(identity, all_keys) if _gone else 0.0
-        if _gone and (not _aux.budget.may_wait or (_back_in or 0.0) > _aux.remaining()):
-            _stopped = await _kame_aux_stop(self, ctx, _aux, identity, rest=True)
-            return _stopped
+            await _kame_aux_stop(self, ctx, aux, identity, memo=False)
 
-    # v1.8.2.8 (owner, live test on Hermes): every reply starts on the best
-    # model; one KAME still knows busy (inside its busy window) is passed down
-    # the list at once, without spending a request on it.
-    # 1.8.2.9 (E2): when the best model is due another look it is asked beside the first free
-    # model of the list, whoever speaks first is shown; (E1) a list call that IS a probe goes on.
-    _hop_now = _KAME_FALLBACK_HOP.get()
-    # 1.8.4.0 (E8): the TAIL of the window (after it, within max(first, window) more) is raced the same
-    # way where the probe is allowed; where it is not, the tail is today's sequential knock (nothing here).
-    _gate_now = time.time()
-    _in_window = _gate_now < _KAME_BUSY_UNTIL.get(identity, 0.0)
-    # 1.8.4.2 (S1c): outside the window, a model remembered as failing starts a reply like one inside it: the
-    # next model of the list starts it, and the failing one is asked beside it. Only at the top of a reply.
-    _risky = (_hop_now is None and not _in_window and _kame_remembered_risky(identity, ctx))
-    if (_KAME_MODEL_SWITCH != "never" and not (_hop_now and _hop_now.get("probe"))
-            and (_in_window or _risky or _kame_in_tail(identity, _gate_now, exact=True))):
-        if not _kame_start_probe_allowed(ctx, identity) and (_in_window or _risky):
-            if _risky:
-                # ONE event per reply, in place of "busy": it was not busy, it keeps failing
-                _failed, _tried = _KMH.HEALTH.entry_summary(identity, _kame_names_match)
-                ctx["risky_start"] = (f"{_kame_model_label(identity)} does not exist (404)"
-                                      if _kame_is_missing(identity)
-                                      else f"{_kame_model_label(identity)} failed {_failed} of its last {_tried} tries")
-                _walk_before = ctx.get("fallback_next_walk")
+    ledger = _kame_ledger_get()
+    if ledger is None:
+        ledger = D.Ledger(lambda: time.monotonic(), lambda: time.time())
+    stats = _KameStats(reasoning)
+    if aux is None and _kame_main(ctx):
+        _kame_note_chat_model(identity)
+    entries = _kame_walk_entries(self, ctx, aux)
+    if aux is not None:
+        entries = _kame_aux_entries(entries, aux, ledger, ctx)
+    by_id = {e.identity: e for e in entries}
+    conv = D.conversation_fp(_kame_message_dicts(ctx.get("messages")))
+    max_wait = float(_KAME_MAX_TOTAL_WAIT_S) if _KAME_MAX_TOTAL_WAIT_S > 0 else None
+    cs = D.CallState(conv=conv, started_at=time.monotonic(), stream=stream,
+                     aux=(aux.budget.klass if aux is not None else None), max_wait_s=max_wait,
+                     tokens=_kame_est_prompt_tokens(ctx.get("messages")))
+    state = {"empty_budget": _KAME_EMPTY_RETRY_BUDGET, "attempt_no": 0, "first_error": None, "last_exc": None,
+             "last_kind": "", "race": None, "wait_since": None, "failures": 0,
+             "silent_next": time.monotonic() + _KAME_SILENT_LINE_EVERY_S,
+             "call_bad": set(), "held": set(), "wake": 0.0, "last_failed": None, "no_fix": set(), "denied": {},
+             "sends": {}}
+    empty_counts = {}
+    walked = {}                 # leg number -> _KameWalked, of the race in ``state["race"]``
+    said = set()                # what the live line and the events have said (once each)
+
+    def legs_open():
+        return [w for w in walked.values() if not w.done]
+
+    def candidates():
+        # the call's own refusals (a credential, an empty answer) plus, for this step, every key the pool holds back
+        # the call's own marks (a refused credential or billing on any model, an empty answer) plus, for this call, a
+        # key denied THIS model (1.8.2.7: the key skips the model and keeps working on the others)
+        state["call_bad"] = set(cs.bad_keys) - state["held"]
+        for (entry, key) in state["denied"]:
+            e = by_id.get(entry)
+            if e is not None and key in e.fp:
+                state["call_bad"].add((entry, e.fp[key]))
+        state["held"], state["wake"] = _kame_walk_pool_holds(entries, time.monotonic())
+        cs.bad_keys = set(state["call_bad"]) | state["held"]
+        cands = _kame_walk_candidates(entries, ledger, reasoning, bool(cs.legs))
+        if cs.seen and cs.seen_entry:
+            # text on the screen keeps the reply on its model (the core's own pool rule); handing the core only that
+            # model also gives it the one-model retry clock (ONLY_RETRY_S: 15 s, 30 s ...) instead of the list's probe
+            # clock (60 s, 120 s), which no other model of this reply could use
+            cands = [c for c in cands if c.entry == cs.seen_entry] or cands
+        state["cands"] = cands
+        return state["cands"]
+
+    def row(w, outcome, kind="", status=None, rest=None, rest_source="", progress=None):
+        _kame_walk_row(ctx, w, outcome, kind, status, rest, rest_source, call_started, st, call_id,
+                       state["attempt_no"], progress, cs)
+
+    def close_leg(w):
+        w.done = True
+        cs.close(w.entry, w.fp, w.cs_leg)     # its own leg: S1 may open two on one key and model (decisions/0006)
+
+    def judge_refusal(w, exc, elapsed):
+        """A refused leg: the pool's record (rests for the page, events, rows) and the core's (ledger, call). The leg
+        leaves the core's call state in ``cs.refused``, which reads its start: a request refused at the door is not one
+        of the call's copies (L5), as in Hermes' walk. Closed here first, every fast 503 stayed a copy and the next
+        model's leg waited for the 60 s copy window (1.9.0.7 S1 walk test). An error on the way ends the call."""
+        w.done = True
+        state["failures"] += 1
+        kind, retry, named = _kame_kind(exc, w.entry, cs.tokens)
+        terminal = kind in (D.REQUEST_FAULT, D.TOO_BIG, D.MODEL_MISSING)
+        sc = _evidence_status(exc)
+        prog = (state["race"].progress.get(w.leg_no) if state["race"] is not None else None) or {}
+        if terminal:
+            _kame_note_terminal(w.entry, exc)
+            if kind == D.REQUEST_FAULT and _kame_is_missing(w.entry):
+                kind = D.MODEL_MISSING
+            if state["first_error"] is None:
+                state["first_error"] = exc
+            _kame_event("surfaced", w.entry, w.key, reason="request", code=sc, detail=str(exc),
+                        error_type=type(exc).__name__)
+            row(w, "terminal", "", sc, progress=prog)
+            if _KJ is not None:
+                _KJ.record_refusal(identity=w.entry, key=w.key, exc=exc, status=sc, kind="terminal")
+            state["last_kind"] = "request"
+        else:
+            applied, akind, sc2, rung, sized_by = _kame_decide_failure(w.entry, w.key, exc, elapsed=elapsed)
+            _tally_failure(w.entry, akind, sc2, sized_by)
+            _kame_note_unsized(ctx, w.entry, w.key, akind, sized_by)
+            _kame_event(_kame_event_kind(akind), w.entry, w.key, reason=_KAME_EVENT_REASON.get(akind, akind),
+                        code=sc2, seconds=applied, detail=str(exc), sized_by=rung or sized_by)
+            row(w, "refused", akind, sc2, applied, rung or sized_by, progress=prog)
+            if _KJ is not None:
+                _KJ.record_refusal(identity=w.entry, key=w.key, exc=exc, status=sc2, kind=akind,
+                                   rest=applied, sized_by=rung or sized_by)
+            state["last_failed"] = (w.entry, w.key)
+            pair = (w.entry, w.key)
+            if akind == "insufficient_quota" and _no_clock_fixes(exc):
+                state["no_fix"].add(pair)
+            else:
+                state["no_fix"].discard(pair)
+            if akind == "denied":
+                state["denied"][pair] = sc2
+            else:
+                state["denied"].pop(pair, None)
+            _log_failure(ctx["call_type"], ctx.get("model_short", ""), w.key, exc, akind, applied, sc2, w.entry,
+                         by_id[w.entry].keys if w.entry in by_id else [w.key], label=rung)
+            state["last_kind"] = akind
+            if akind in ("auth", "revoked"):
+                PrintStyle.warning(f"[KAME] {ctx['call_type']}|{ctx.get('model_short', '')} "
+                                   f"{_key_display_auth(w.key)} {_friendly_error_msg(akind, applied, sc2, exc)}"
+                                   f"{_retirement_suffix(w.entry, w.key)}")
+        state["last_exc"] = exc
+        fl = ctx.get("flight")
+        if isinstance(fl, dict):
+            fl["refusals"] = int(fl.get("refusals") or 0) + 1
+            fl["last"] = _KAME_EVENT_REASON.get(state["last_kind"], state["last_kind"])
+        r = D.Refusal(kind, w.entry, w.fp, at=time.monotonic(), retry_after_s=retry, bucket=named, tokens=cs.tokens)
+        pool = len(by_id[w.entry].keys) if w.entry in by_id else None
+        ledger.refused(r, cs.conv, w.domain, pool_size=pool)
+        cs.refused(r, leg=w.cs_leg)
+        close_leg(w)            # cs.refused closed it; nothing is left to close unless the core no longer had it
+        if kind in (D.CREDENTIAL, D.BILLING) and not _kame_walk_any_free(cs, entries):
+            # plan 1.1 "today's handling, unchanged": the key rests on the pool's own (escalating) time and is asked
+            # again; the call's mark must never leave a reply with nothing to ask (tools/chaos.py: one key, a 401, a
+            # wait for ever). A key the pool retired ends the reply (_kame_walk_hopeless).
+            cs.bad_keys.discard(("*", w.fp))
+        if kind == D.MODEL_BUSY:
+            _kame_health_note(w.entry, False, call_id)
+            stats.forget(w.entry)
+            if aux is not None and aux.budget.klass != "cosmetic":
+                aux.requests = max(0, aux.requests - 1)    # 1.8.2.9 review H1: a busy answer costs no quota
+        _kame_ledger_touch()
+
+    def close_open(outcome):
+        """Every request still open gets its one row (A4) as it is closed without an answer."""
+        race = state["race"]
+        for w in legs_open():
             try:
-                _switched = await _kame_switch_model(
-                    self, ctx, ctx["risky_start"] if _risky else "your provider is busy", None)
-            finally:
-                ctx.pop("risky_start", None)
-            if _switched is not _KAME_NO_SWITCH:
-                return _switched
-            if _risky:
-                # S1 can never stop a reply: no model of the list could start it, so it goes on the model itself
-                ctx.pop("circle", None)
-                ctx.pop("circle_tried", None)
-                if _walk_before is None:
-                    ctx.pop("fallback_next_walk", None)
-            elif ctx.get("circle"):
-                _switched = await _kame_circle_step(self, ctx, identity, all_keys)
-                if _switched is not None:
-                    return _switched
-
-    _retest_claim = False    # 1.9.0.5 (E1): this call holds the identity's one re-test
-    while True:  # ETERNAL CAROUSEL - all call types use the same robust rotation
-        if _retest_claim:    # a re-test claimed in a pass that left before its attempt's own `finally`
-            _kame_retest_release(identity)
-            _retest_claim = False
-        attempt_no += 1
-        if attempt_no > 1:
-            for _flag in ("probe_primary", "probe_cross", "probe_noted", "probe_risky", "probe_retest"):
-                ctx.pop(_flag, None)             # the start probe is the first attempt only
-        if _aux is not None and _aux.spent():
-            return await _kame_aux_stop(self, ctx, _aux, identity)
-
-        # v1.8.2.7: a call running on a model of the fallback list is bounded.
-        # Without this, a storm of short refusals there (busy server, 1 s each)
-        # rotated for ever and the configured model was never tried again in
-        # this call (review 2026-10-17, M1). Back to the outer call, which tries
-        # the next entry or waits for the configured model.
-        if (_KAME_FALLBACK_HOP.get() is not None and _kame_main(ctx) and _kame_nothing_shown(ctx)
-                and time.perf_counter() - _call_started_at > max(_kame_switch_threshold(identity, ctx),
-                                                                 _KAME_HOP_BOUND_MIN_S)):
-            _kame_wait_notice_finish(st, "stopped")
-            raise _KameSwitchModel("no answer in time on this fallback model", _last_exc)
-
-        # v1.0.2: once past the clean first attempt (i.e. we are rotating or
-        # cooling), honor a queued user message / "nudge" so KAME never sleeps
-        # through an intervention. The happy path (first attempt) is untouched.
-        if attempt_no > 1:
-            await _kame_honor_intervention()
-
-        _select_t0 = time.perf_counter()
-        _hop_pick = _KAME_FALLBACK_HOP.get()
-        _pick_keys = all_keys
-        if isinstance(_hop_pick, dict) and _hop_pick.get("avoid"):
-            # 1.9.0.4 (R4): a replacement for a raced leg that failed asks ANOTHER key of the model
-            _pick_keys = [k for k in all_keys if k not in _hop_pick["avoid"]]
-            if not _pick_keys:
-                _kame_wait_notice_finish(st, "stopped")
-                raise _KameSwitchModel("race replacement: no other key of this model", None)
-        key, status = _get_best_key(identity, _pick_keys)
-        if isinstance(_hop_pick, dict) and status == "SUCCESS" and key:
-            try:
-                _hop_pick["used"].add(key)
-                _hop_pick["key"][0] = key
+                row(w, outcome, progress=(race.progress.get(w.leg_no) if race is not None else None) or {})
             except Exception:
                 pass
-        _select_ms = (time.perf_counter() - _select_t0) * 1000.0
+            close_leg(w)
 
-        # 1.8.4.0 round 2 (F2): a race leg is a backup request, and a cross leg is a whole carousel on
-        # that model; its own pick offers a reserve key when no other key is ready. It ends as its own
-        # failure instead (never judged on this pool). Every key reserved reads the setting as not set.
-        _hop_race = _KAME_FALLBACK_HOP.get()
-        if (_hop_race and _hop_race.get("race") and status == "SUCCESS" and _KAME_KEY_RESERVE
-                and _kame_is_reserve(identity, key)
-                and not all(_kame_is_reserve(identity, _k) for _k in all_keys)):
-            _kame_wait_notice_finish(st, "stopped")
-            raise _KameSwitchModel("race leg: only a reserve key is free", None)
+    def overdue(w):
+        """L7's one exception: a leg silent past its ceiling (or quiet past its bound after a thought) is a dead
+        connection."""
+        race = state["race"]
+        close_leg(w)
+        task = race.tasks.get(w.leg_no) if race is not None else None
+        if task is not None and not task.done():
+            task.cancel()
+        r = D.Refusal(D.DEAD_CONNECTION, w.entry, w.fp, at=time.monotonic())
+        ledger.refused(r, cs.conv, w.domain, pool_size=len(by_id[w.entry].keys) if w.entry in by_id else None)
+        cs.refused(r, leg=w.cs_leg)
+        _kame_health_note(w.entry, False, call_id)
+        row(w, "refused", "timeout", None,
+            progress=(race.progress.get(w.leg_no) if race is not None else None) or {})
+        _kame_event("failure", w.entry, w.key,
+                    reason=f"no answer after {_fmt_duration(time.monotonic() - w.started_mono)} - the connection "
+                           "is taken as dead and another is asked")
+        _kame_ledger_touch()
 
-        if status == "EXHAUSTED_RETRY" and not _KAME_CAROUSEL_DISABLED:
-            # v1.8.2.7: every key resting longer than `failover_after_seconds`
-            # (or resting that long already): the next model of KAME's list
-            # answers, if the list has one that can.
-            # v1.8.2.8: the clock is the user's wait (a 503 rests a key 1 s,
-            # so "every key resting long" never came in an overload storm).
-            _eta_fo = _next_recovery_seconds(identity, all_keys)
-            _thr = _kame_switch_threshold(identity, ctx)
-            _waited = time.perf_counter() - _call_started_at
-            _busy_now = _KAME_MODEL_SWITCH != "never" and _kame_is_busy(identity, _busy_keys, all_keys)
-            if _aux is not None:
-                # 1.8.2.9 (E7): a background job waits for a key only when that fits its budget.
-                if (not _aux.budget.may_wait) or (_eta_fo or 0.0) > _aux.remaining():
-                    return await _kame_aux_stop(self, ctx, _aux, identity, rest=True)
-                if not _aux.paced and not _aux.busy_last:     # busy has its own cadence (N3)
-                    # review N6: a new pass over the keys does not begin sooner than _KAME_AUX_ROUND_S
-                    # after the last one began (the job waits, it does not stop)
-                    _aux.paced = True
-                    _gap = _KAME_AUX_ROUND_S - (time.monotonic() - _aux.round_at)
-                    if _gap > 0:
-                        if _gap >= _aux.remaining():
-                            return await _kame_aux_stop(self, ctx, _aux, identity)
-                        await asyncio.sleep(_gap)
-            if _thr > 0 and (_busy_now or _eta_fo is None or _eta_fo > _thr or _waited + (_eta_fo or 0) > _thr):
-                _switched = await _kame_switch_model(
-                    self, ctx, "your provider is busy" if _busy_now else "every key resting", _last_exc)
-                if _switched is not _KAME_NO_SWITCH:
-                    _kame_wait_notice_finish(st, "resumed")
-                    return _switched
-                if ctx.get("circle"):
-                    if _busy_now:
-                        # 1.8.2.9 (E1): every model is busy: wait on the probe clock, not on the keys
-                        _switched = await _kame_circle_step(self, ctx, identity, all_keys, _last_exc, _last_kind)
-                        if _switched is not None:
-                            _kame_wait_notice_finish(st, "resumed")
-                            return _switched
-                        continue
-                    _kame_walk_arm(ctx)
-            # v1.8.2.7: the bound the user set on waiting (0 = wait for ever).
-            if _KAME_MAX_TOTAL_WAIT_S > 0 and st.cold_since and \
-                    time.time() - st.cold_since >= _KAME_MAX_TOTAL_WAIT_S:
-                _kame_wait_notice_finish(st, "stopped")
-                _kame_event("surfaced", identity,
-                            reason=f"stopped waiting after {_fmt_duration(_KAME_MAX_TOTAL_WAIT_S)} "
-                                   "(max_total_wait_seconds)",
-                            detail=str(_last_exc) if _last_exc is not None else "",
-                            error_type=type(_last_exc).__name__ if _last_exc is not None else "")
-                if _last_exc is not None:
-                    raise _kame_with_retry_hint(_last_exc, _last_kind)
-                raise RuntimeError(
-                    f"KAME: every key of {identity} is resting; stopped waiting after "
-                    f"{_fmt_duration(_KAME_MAX_TOTAL_WAIT_S)} (max_total_wait_seconds). "
-                    "The keys come back on their own; retrying later will very likely succeed.")
-            if st.sleep_count == 0:
-                _eta_now = _next_recovery_seconds(identity, all_keys)
-                _kame_event("wait", identity,
-                            reason="every key resting" + (
-                                f", next back in ~{_fmt_duration(_eta_now)}" if _eta_now else ""),
-                            seconds=_eta_now)
-            # 1.9.0.5 (E1, decisions/0036): every key rests, and the wait is long. Instead of waiting in silence
-            # the pending request is sent to one key that rests on a LABEL, on the schedule 20 / +40 / +80 / +160 /
-            # every +300 s. Only the conversation, only on the configured model (a hop is somebody else's
-            # carousel), never a background job.
-            _retest_go = False
-            st.wake_at = None
-            if _aux is None and _kame_main(ctx) and _KAME_FALLBACK_HOP.get() is None:
-                _rt_now = time.time()
-                if not st.cold_since:
-                    st.cold_since = _rt_now
-                if not st.retest_due_at:
-                    st.retest_due_at = st.cold_since + _KAME_RETEST_FIRST_S
-                _rt_eta = _next_recovery_seconds(identity, all_keys)
-                if _rt_eta is not None and _rt_eta > _KAME_RETEST_FIRST_S:
-                    if _rt_now >= st.retest_due_at - 0.001:
-                        _rt_key = _kame_retest_candidate(identity, all_keys, _rt_now)
-                        if _rt_key is not None:
-                            _retest_go, _retest_claim = True, True
-                            st.retest_n += 1
-                            st.retest_due_at = _rt_now + _kame_retest_interval(st.retest_n)
-                            ctx["kame_retest"] = st.retest_n
-                            ctx["kame_retest_tail"] = f"...{str(_rt_key)[-4:]}"
-                            key, status = _rt_key, "SUCCESS"
-                            _kame_event("retest", identity, key,
-                                        reason="every key resting - asking one again")
-                        else:
-                            st.retest_due_at = _rt_now + _kame_retest_interval(max(st.retest_n, 1))
-                    if not _retest_go:
-                        st.wake_at = st.retest_due_at
-            if not _retest_go:
-                # v0.5.8.0 ETA-driven sleep (v1.0.2: honest logging + interruptible).
-                # All keys sick. Sleep until the SOONEST key recovers (capped) instead
-                # of pulsing the API with sick keys. After the sleep we `continue` so we
-                # re-select - we NEVER call the model with a key we know is cooling.
-                try:
-                    await _kame_sleep_on_exhaustion(identity, all_keys, call_type, model_short, st)
-                except BaseException:
-                    # The user pressed stop / nudged mid-sleep (InterventionException
-                    # comes out of _kame_honor_intervention, not out of the call
-                    # below), so the "waiting" item must not be left standing.
-                    _kame_wait_notice_finish(st, "stopped")
-                    raise
+    async def finish(leg_no, result=None):
+        return await _kame_walk_finish(self, ctx, state["race"], walked, leg_no, cs, ledger, stats, entries,
+                                       identity, st, call_started, call_id, state["attempt_no"], reasoning, stream,
+                                       state["failures"], result=result, sends=state["sends"])
+
+    async def look():
+        """What happened since the last look: first signs, a win, legs that ended, legs past their ceiling. Returns
+        the call's result when it is over, else ``_KAME_WALK_AGAIN``."""
+        race = state["race"]
+        if race is None:
+            return _KAME_WALK_AGAIN
+        now = time.monotonic()
+        for w in legs_open():
+            prog = race.progress.get(w.leg_no) or {}
+            if prog.get("first_sign_at") and w.cs_leg.first_sign_at is None:
+                cs.sign(w.entry, w.fp, now - max(0.0, time.time() - float(prog["first_sign_at"])), leg=w.cs_leg)
+        _kame_hear_lost(race, walked, cs, ledger, stats, by_id, call_id, row)     # R6 (M4): kept at a claim
+        # the winner: its first visible chunk claimed the race
+        if race.winner is not None and race.winner in walked and not walked[race.winner].done:
+            return await finish(race.winner)
+        for leg_no in sorted(walked):
+            w = walked[leg_no]
+            task = race.tasks.get(leg_no)
+            if w.done or task is None or not task.done():
                 continue
-        # 1.8.2.9 (E10): a key is ready - the wait is over, Agent Zero's own words come back
-        # now, not when the first text arrives; and the page learns which key this call uses.
-        _fl_now = ctx.get("flight")
-        if isinstance(_fl_now, dict):
-            _fl_now["attempt"] = attempt_no
-            _fl_now["key"] = _key_short_id(key)
-        if _last_failed_key is not None and key != _last_failed_key:
-            # v1.8.1.0: the half of the story the timeline used to miss —
-            # which key took over.
-            _kame_event("switch", identity, key, reason="took over")
-        if status != "EXHAUSTED_RETRY" and _lvl_verbose():
-            # Additive trace line: which key was picked + selection time.
-            PrintStyle(font_color="#85C1E9").print(
-                f"[KAME] {call_type}|{model_short}{_ctx_label} ➡ "
-                f"{_key_display(key)} picked in {_select_ms:.2f}ms"
-            )
-
-        # v1.0.9: reset the per-attempt progress flag. ctx["progress"] is flipped by
-        # the callback shims the moment A0 streams anything to the UI, which is how
-        # KAME still knows a failure happened MID-stream (it no longer owns the
-        # stream, so it cannot see chunks directly).
-        #
-        # v1.6.0.4: "anything" means the ANSWER. Reasoning is reset alongside it
-        # and recorded apart, because a model that thinks and then says nothing is
-        # the empty answer this loop is here to rotate around.
-        if ctx["progress"].get("any") or ctx["progress"].get("reasoning"):
-            ctx["shown"] = True   # v1.8.2.7: never switch model after anything reached the screen
-        ctx["progress"]["any"] = False
-        ctx["progress"]["reasoning"] = False
-        ctx["progress"]["first_sign_at"] = None
-        ctx["progress"]["first_text_at"] = None
-
-        # v1.8.2.7: two long rests in a row means the pool is running dry: ask
-        # 4, then 8, then 16 ready keys at once (chat only; off with
-        # hedge_mode off). First answer wins; the rest are cancelled.
-        _burst = []
-        if (_long_rests >= 2 and _kame_main(ctx) and _KAME_PROBE_BURST_MAX > 0
-                and _kame_hedge_mode() != "off" and not _KAME_CAROUSEL_DISABLED
-                and _kame_burst_allowed(identity, all_keys, ctx)):
-            _size = min(_KAME_BURST_SIZES[min(_burst_round, len(_KAME_BURST_SIZES) - 1)],
-                        _KAME_PROBE_BURST_MAX)
-            _burst = _kame_pick_more(identity, all_keys, {key}, _size - 1)
-            if _burst:
-                _burst_round += 1
-
-        # 1.9.0.6 (Hermes failures/0034): the same payload is never sent faster than the provider lets it - the hold
-        # it asked for ("identical request payloads"), or the gap after a streak of refusals. No request goes out.
-        # the chat only: a background job (title, summary, utility) keeps its own request budget and is not paced
-        _pace_fp = _kame_payload_fp(ctx) if not ctx["progress"].get("any") and _kame_main(ctx) else ""
-        _pace_left = _KAME_PACE.wait_s(_pace_fp)
-        if _pace_left > 0.0:
-            _pace_left = min(_pace_left, _KAME_PAYLOAD_HOLD_STEPS[-1])
-            _kame_event("wait", identity, key,
-                        reason=(f"the provider limits repeated identical requests - the reply waits {_pace_left:.0f}s, "
-                                "then asks again (no key rests)") if _KAME_PACE.held(_pace_fp) else
-                        (f"{_KAME_PACE.streak(_pace_fp)} refusals in a row - the next ask in {_pace_left:.0f}s, so the "
-                         "provider is not flooded"),
-                        seconds=_pace_left)
-            await asyncio.sleep(_pace_left)
-        _KAME_PACE.note_sent(_pace_fp)
-        _attempt_t0 = time.perf_counter()
-        _attempt_wall = time.time()
-        _circle_probe = bool(ctx.pop("circle_probe", False))   # 1.8.2.9: this attempt IS the probe
-        if _aux is not None:
-            _aux.requests += 1       # 1.8.2.9 (E7): counts toward a cosmetic job's cap only
-            _aux.sent += 1
-            if _aux.paced:           # a new pass over the keys begins (review N6)
-                _aux.paced = False
-                _aux.round_at = time.monotonic()
-            _aux.busy_last = False
-        _absorb_race()   # nothing judged before this attempt may be lost
-        _kame_prepare_continuation(self, ctx, identity)
-        _kame_say_attempt(ctx, st, attempt_no)      # 1.8.3.1 (D2): the live line, from the first attempt
-        try:
-            # v1.9.0.1 (A14): an answer that began and went silent is cut here, whatever shape the attempt has
-            result, key = await _kame_with_answer_watch(self, ctx, lambda: _kame_raced_attempt(
-                self, ctx, key, burst_keys=_burst, attempt_no=attempt_no, call_id=_call_id,
-                call_started_at=_call_started_at, st=st,
-                # v1.8.4.3 (A9): this model said "busy" on a key of this reply. Not for the circle's own probe: the
-                # circle asks the list on its clock, and a raced leg refused there would take the model off this
-                # reply's ladder (leg_busy) and end the circle, so the best model's keys would be hammered
-                busy_first=bool(_busy_keys) and not _circle_probe))
-
-            # v1.0.6 / v1.0.9: an answer with no content at all. Usually a transient
-            # provider hiccup or a safety-filtered completion - the KEY is fine - so
-            # the first empty from a key never penalizes it, we just rotate on. A
-            # SECOND empty from the SAME key this call rests it 3s. The whole thing
-            # is bounded by _empty_budget: once spent, KAME returns the empty answer
-            # exactly like native A0 would, so this can never turn into a loop.
-            #
-            # `not progress["any"]` is what keeps the v1.0.8 early-stop contract
-            # intact: if ANY callback fired, content really did stream and A0
-            # deliberately returned a blank result (a blank early stop). That is a
-            # valid answer from a HEALTHY key - never rotate on it. Only a call
-            # where literally nothing streamed can be a dead-key symptom.
-            _KAME_PACE.note_answered(_kame_payload_fp(ctx))          # 1.9.0.6 (Hermes failures/0034)
-            if ctx.get("stitcher") is not None:
-                # v1.8.2.7: a continued answer is the whole answer the user saw.
-                result = await _kame_finish_continuation(ctx, result)
-            if (_empty_budget > 0 and not ctx["progress"]["any"]
-                    and _kame_result_is_empty(result)):
-                _absorb_race()
-                _empty_budget -= 1
-                _empty_counts[key] = _empty_counts.get(key, 0) + 1
-                _kame_timing(identity, key, attempt_no, "empty", "", None, _attempt_wall,
-                             ctx, _call_started_at, st, None, "", _call_id)
-                if _empty_counts[key] >= 2:
-                    _mark_key_health(identity, key, False, 3, "other")
-                    if _lvl_verbose():
-                        PrintStyle.warning(
-                            f"[KAME] {call_type}|{model_short} {_key_display(key)} "
-                            f"⚠️ empty answer ×{_empty_counts[key]} → rest 3s · next key..."
-                        )
-                elif _lvl_verbose():
-                    PrintStyle.warning(
-                        f"[KAME] {call_type}|{model_short} {_key_display(key)} "
-                        f"⚠️ empty answer → retry (key not penalized)..."
-                    )
-                await asyncio.sleep(0)
+            if task.cancelled():
+                if race.provisional is None and race.winner is None:
+                    # nobody in the race closed it: the request itself was stopped (the host's cancel), and the call
+                    # stops with it (1.8.2.7 N10) - its row says so
+                    row(w, "user_stop", progress=race.progress.get(leg_no) or {})
+                    close_leg(w)
+                    raise asyncio.CancelledError()
+                # closed by the race itself: a leg that thought first closes the silent ones (the provisional
+                # winner); it lost, and its request is written (A4)
+                row(w, "lost", progress=race.progress.get(leg_no) or {})
+                close_leg(w)
                 continue
-
-            # review R4: when the next model won the race, its own call already
-            # recorded the answer; nothing of it is this pool's key's.
-            _by_next = bool(ctx.get("answered_by"))
-            # 1.8.3.1 (D3): what this call went through before it answered, for the reply row
-            ctx["facts"] = {"attempts": attempt_no - st.sleep_count,
-                            "waited_s": (time.time() - st.cold_since) if (st.sleep_count and st.cold_since) else 0.0}
-            if not _by_next:
-                _kame_say_recovered(ctx, st, _call_started_at)      # 1.8.3.1 (review R12)
-            _kame_status_release(st)     # 1.8.2.9: a line KAME wrote (a race) is Agent Zero's again
-            if not _by_next:
-                _mark_key_health(identity, key, True)
-                _kame_learn_key(identity, key, ctx, _attempt_wall)
-            _kame_after_answer(identity, ctx, _call_started_at)
-            if not _by_next:
-                _kame_timing(identity, key, attempt_no, "ok", "", None, _attempt_wall,
-                             ctx, _call_started_at, st, None, "", _call_id)
-            if _last_failed_key is not None:
-                _kame_event("recovery", identity, key,
-                            reason=f"answered on attempt {attempt_no}")
-            # v1.0.3: a success ends any error storm — close it and, in collapse
-            # mode, print a one-line recap so the operator sees how big it was.
-            # (_storm_end always pops the state; it returns a recap only for a
-            # storm of >= _KAME_STORM_MIN_FOR_SUMMARY failures.)
-            _storm_recap = _storm_end(identity) if not _by_next else None
-            if (_storm_recap and _lvl_normal() and not _lvl_verbose()
-                    and _KAME_COLLAPSE_STORM_LOGS and not _KAME_LOG_FULL_ERRORS):
-                _sc_n, _sc_span = _storm_recap
-                PrintStyle.success(
-                    f"[KAME] {call_type}|{model_short} ☀️ storm over — "
-                    f"{_sc_n} failures over {_fmt_duration(_sc_span)} · resuming"
-                )
-            # v1.0.3: if this success ended an outage (we slept on a fully-cold
-            # pool at least once), thaw the other server-cooled keys so the pool
-            # snaps back fast instead of trickling. Scoped to 5xx cooldowns only.
-            if st.sleep_count > 0:
-                _kame_wait_notice_finish(st, "resumed")
-                _thawed = _thaw_server_cooled_keys(identity, key)
-                if _thawed and _lvl_normal():
-                    PrintStyle.success(
-                        f"[KAME] {call_type}|{model_short} ☀️ recovery — thawed "
-                        f"{_thawed} server-cooled key{'s' if _thawed != 1 else ''} for fast pool refill"
-                    )
-            _ctx = _KAME_CALL_CONTEXT.get()
-            _ctx_label = f" {_ctx}" if _ctx else ""
-            _cascade = _cascade_str(attempt_no, st.sleep_count, st.cooldown_overhead_s)
-            if _lvl_verbose():
-                # Verbose success line - key id, full pool snapshot, wall time, cascade.
-                _total_s = time.perf_counter() - _call_started_at
-                _snap = _pool_snapshot(identity, all_keys)
-                _tail = f" | {_cascade}" if _cascade else ""
-                PrintStyle(font_color="#85C1E9").print(
-                    f"[KAME] {call_type}|{model_short}{_ctx_label} ✅ {_key_display(key)} "
-                    f"in {_total_s:.1f}s | {_snap}{_tail}"
-                )
-                # Periodic session summary (every ~100 successful calls).
-                if _KAME_CALL_COUNT > 0 and _KAME_CALL_COUNT % 100 == 0:
-                    PrintStyle(font_color="#85C1E9").print(_session_summary_line())
-            elif _lvl_normal():
-                # Normal success line: clean on the happy path; explicit about a
-                # cascade when one happened; pool count ONLY when degraded.
-                _bits = [b for b in (_cascade, _pool_snapshot_if_degraded(identity, all_keys)) if b]
-                _tail = (" · " + " · ".join(_bits)) if _bits else ""
-                PrintStyle(font_color="#85C1E9").print(
-                    f"[KAME] {call_type}|{model_short}{_ctx_label} ✅ {_key_display(key)}{_tail}"
-                )
-            # silent: print nothing on a successful call.
-            return result
-
-        except asyncio.CancelledError:
-            # v1.8.2.7 (second review N10): the user stopped the call; a waiting
-            # notice from an earlier sleep must not stay on screen.
-            _kame_wait_notice_finish(st, "stopped")
-            raise
-        except Exception as e:
-            # Fix A (v1.0.1): A0 control-flow exceptions must propagate, never be
-            # retried as a failed API call (restores native nudge handling). With
-            # delegation these are raised by A0's own streaming callbacks, exactly
-            # as they are without KAME installed.
-            if _KAME_PASSTHROUGH_EXC and isinstance(e, _KAME_PASSTHROUGH_EXC):
-                _kame_wait_notice_finish(st, "stopped")
-                raise
-            if isinstance(e, _KameSwitchModel):
-                _kame_wait_notice_finish(st, "stopped")
-                raise
-            if isinstance(e, _KameSlowModel):
-                # v1.8.2.8 (D11): inside a fallback model this raises on to the
-                # outer call, which tries the entry after it.
-                _switched = await _kame_switch_model(self, ctx, e.reason, None)
-                if _switched is not _KAME_NO_SWITCH:
-                    _kame_wait_notice_finish(st, "resumed")
-                    return _switched
-                if ctx.get("circle"):
-                    _kame_walk_arm(ctx)   # a slow model is not the busy case: the 1.8.2.8 delay
-                e = TimeoutError(f"KAME: {e.reason}")   # nothing could take it: a timeout
-                _kame_tag(e, key, time.perf_counter() - _call_started_at)
-            # v1.8.2.7 (Hermes stitching): a provider that will not continue
-            # from the model's own turn says so in a 400. That is the shape of
-            # the continuation, not the key and not the request: learn it once
-            # and continue with a trailing user turn instead.
-            if (ctx.get("stitcher") is not None and _KS is not None and identity not in _KAME_NO_PREFILL
-                    and _KS.refuses_prefill(_evidence_text(e))):
-                _KAME_NO_PREFILL.add(identity)
-                _kame_event("recovery", identity, getattr(e, "_kame_leg_key", key),
-                            reason="provider refuses a prefill: continuing with a user turn")
-                await asyncio.sleep(0)
+            exc = task.exception()
+            if exc is None:
+                result = task.result()
+                prog = race.progress.get(leg_no) or {}
+                if prog.get("any") or not _kame_result_is_empty(result):
+                    race.winner = leg_no            # it answered without streaming: still the answer
+                    race.claim_at = time.monotonic()
+                    return await finish(leg_no, result=result)
+                # an empty answer (no content at all): the key is fine, the next one is asked; bounded
+                close_leg(w)
+                if state["empty_budget"] <= 0:
+                    row(w, "empty", progress=prog)
+                    close_open("lost")
+                    await _kame_walk_cancel(race)
+                    return result
+                state["empty_budget"] -= 1
+                empty_counts[w.key] = empty_counts.get(w.key, 0) + 1
+                row(w, "empty", progress=prog)
+                if empty_counts[w.key] >= 2:
+                    _mark_key_health(w.entry, w.key, False, 3, "other")
+                cs.refused(D.Refusal(D.EMPTY, w.entry, w.fp, at=time.monotonic()), leg=w.cs_leg)
+                # 1.0.6 / 1.0.9, unchanged: an empty answer moves to the next key; with no other key this reply may
+                # use (one key; or text on the screen and its model's keys all tried), the same key is asked again
+                # - the budget above bounds it, and its second empty rests it 3 s. Never a wait with nothing to ask.
+                if not _kame_walk_any_free(cs, entries):
+                    cs.bad_keys.discard((w.entry, w.fp))
                 continue
-            # v1.8.2.7: with backups, the leg that failed last is the one judged.
-            key = getattr(e, "_kame_leg_key", key)
-            _leg_elapsed = getattr(e, "_kame_leg_elapsed", None)
-            # Only a genuinely TERMINAL error surfaces — everything else (incl. a
-            # transient mid-stream drop) is cooled + rotated, never re-raised
-            # (the v1.0.4 eternal-carousel promise).
-            if _is_terminal_error(e):
-                _kame_note_terminal(identity, e)
-                if (not ctx.get("terminal_walked") and _KAME_FALLBACK_HOP.get() is None and _kame_can_switch(ctx)):
-                    # 1.9.0.6 (Agent Zero decisions/0019 A6): the request was refused on THIS model; another model of
-                    # the user's list may take it (a retired model, a smaller context, a 404). The list is walked
-                    # once, each model asked at most once in this reply; if every one refuses it too, the FIRST
-                    # model's error is raised below, as before.
-                    ctx["terminal_walked"] = True
-                    ctx.pop("fallback_next_walk", None)
-                    _switched = await _kame_switch_model(self, ctx, "the provider refused the request here", e)
-                    if _switched is not _KAME_NO_SWITCH:
+            if _KAME_PASSTHROUGH_EXC and isinstance(exc, _KAME_PASSTHROUGH_EXC):
+                await _kame_walk_cancel(race)
+                raise exc
+            if isinstance(exc, (asyncio.CancelledError, _KameSwitchModel)):
+                row(w, "lost", progress=race.progress.get(leg_no) or {})
+                close_leg(w)
+                continue
+            if (ctx.get("stitcher") is not None and _KS is not None and w.entry not in _KAME_NO_PREFILL
+                    and _KS.refuses_prefill(_evidence_text(exc))):
+                # a provider that will not continue from the model's own turn: learnt once, continued with a user turn
+                _KAME_NO_PREFILL.add(w.entry)
+                close_leg(w)
+                _kame_event("recovery", w.entry, w.key, reason="provider refuses a prefill: continuing with a user turn")
+                continue
+            judge_refusal(w, exc, time.monotonic() - w.started_mono)
+            if _KAME_CAROUSEL_DISABLED:
+                # 1.8.1.0: the key is sized and rested; what happens next is Agent Zero's own retry
+                await _kame_walk_cancel(race)
+                _kame_wait_notice_finish(st, "stopped")
+                raise _kame_with_retry_hint(exc, state["last_kind"])
+            hopeless = _kame_walk_hopeless(cs, entries, ledger, state["no_fix"], state["denied"])
+            if hopeless is not None:
+                await _kame_walk_cancel(race)
+                _kame_wait_notice_finish(st, "stopped")
+                _kame_event("surfaced", w.entry, w.key, reason=f"{hopeless}; handed to Agent Zero",
+                            code=_evidence_status(exc), detail=str(exc), error_type=type(exc).__name__)
+                raise _kame_with_retry_hint(exc, state["last_kind"])
+        # L7: only a leg silent past its ceiling is ever closed while no leg has won
+        for leg in D.overdue_legs(cs, stats, now):
+            w = next((x for x in legs_open() if x.cs_leg is leg), None)
+            if w is not None:
+                overdue(w)
+        # a leg that showed thoughts and then went quiet past its quiet bound (1.8.4.3) is a dead connection too
+        if race.provisional is not None and race.winner is None and race.provisional in walked \
+                and not walked[race.provisional].done and race.last_work_at is not None:
+            w = walked[race.provisional]
+            bound = _kame_quiet_bound(w.entry, reasoning)
+            bound = D.leg_ceiling_s(w.entry, stats) if bound is None else max(float(bound), 1.0)
+            if now - race.last_work_at >= bound:
+                overdue(w)
+                race.provisional = None
+                # the thoughts that reached the screen are not an answer: the reply may still move on
+                ctx["progress"]["reasoning"] = False
+        if stream and _kame_main(ctx) and aux is None and legs_open() and now >= state["silent_next"] \
+                and race.provisional is None and race.winner is None:
+            state["silent_next"] = now + _KAME_SILENT_LINE_EVERY_S
+            _kame_say(ctx, "silent", st, seconds=max(0.0, time.perf_counter() - call_started),
+                      extras=[f"{_kame_live_name(x.entry)} is asking too" for x in legs_open() if x.entry != identity])
+        return _KAME_WALK_AGAIN
+
+    try:
+        while True:
+            out = await look()
+            if out is not _KAME_WALK_AGAIN:
+                return out
+            if aux is not None and aux.spent() and not cs.legs:
+                await _kame_walk_cancel(state["race"])
+                return await _kame_aux_stop(self, ctx, aux, identity)
+            now = time.monotonic()
+            act = D.next_action(cs, candidates(), ledger, stats, now)
+            if aux is not None and aux.budget.klass == "cosmetic" and entries:
+                act = _kame_aux_leg(act, cs, ledger, aux, entries[0], now, stream, reasoning)
+            act = _kame_walk_filter(act, cs, ledger, stats, now, cross=_kame_cross_allowed(ctx))
+            if act.do == "send":
+                e = by_id.get(act.entry)
+                key = _kame_walk_pick(e, act.keys, act.role) if e is not None else None
+                if key is None:
+                    # the pool could not give a key the core allowed (a leg and only a reserve key): no leg now
+                    await asyncio.sleep(_KAME_WALK_TICK_S)
+                    continue
+                race = state["race"]
+                if race is None or not race.running():
+                    # a new attempt: the answer the user saw is continued, or started clean
+                    if race is not None:
+                        _kame_walk_close_race(race)
+                    state["attempt_no"] += 1
+                    walked.clear()
+                    race = state["race"] = _KameRace(ctx)
+                    race.watch = stream
+                    ctx.pop("quiet_longest", None)
+                    _kame_prepare_continuation(e.model, ctx, e.identity)
+                    if ctx["progress"].get("any") or ctx["progress"].get("reasoning"):
+                        ctx["shown"] = True
+                    ctx["progress"]["any"] = False
+                    ctx["progress"]["reasoning"] = False
+                    ctx["progress"]["first_sign_at"] = None
+                    ctx["progress"]["first_text_at"] = None
+                    if state["attempt_no"] > 1:
+                        await _kame_honor_intervention()
+                    if state["wait_since"] is not None:
                         _kame_wait_notice_finish(st, "resumed")
-                        return _switched
-                    ctx.pop("circle", None)
-                    ctx.pop("circle_tried", None)
-                _kame_wait_notice_finish(st, "stopped")
-                _sc_t = _evidence_status(e)
-                # 1.9.0.3 (C1): the reason is "request" (the page says it in words), the row carries the text and the class
-                _kame_event("surfaced", identity, key, reason="request",
-                            code=_sc_t, detail=str(e), error_type=type(e).__name__)
-                _kame_timing(identity, key, attempt_no, "terminal", "", _sc_t, _attempt_wall,
-                             ctx, _call_started_at, st, None, "", _call_id)
-                if _KJ is not None:
-                    _KJ.record_refusal(identity=identity, key=key, exc=e, status=_sc_t,
-                                       kind="terminal")
+                        state["wait_since"] = None
+                if stream:
+                    _kame_seed_quiet(e.identity)     # 1.8.4.3 (A4): the quiet bound's history, once
+                fp = e.fp[key]
+                lead = cs.legs[0].entry if cs.legs else None
+                at = time.monotonic()
+                ledger.sent(act.entry, fp, cs.conv, act.domain, at=at, role=act.role, bucket=act.bucket, lead=lead)
+                state["sends"][e.identity] = state["sends"].get(e.identity, 0) + 1
+                cs_leg = cs.open(act, fp, at)
+                leg_no = len(race.tasks)
+                w = _KameWalked(leg_no, e.identity, key, fp, act.role, act.why, act.domain, time.time(), at, cs_leg,
+                                bucket=act.bucket or ledger.bucket_of(e.identity))
+                walked[leg_no] = w
+                token, why_token = _KAME_LEG_ROLE.set(act.role), _KAME_LEG_WHY.set(act.why)
                 try:
-                    _kame_with_retry_hint(e, _classify_error(e)[1])
-                except Exception:
-                    pass
-                raise e
-            # v1.6.0.4: "partial output" has to mean output. Until now this line
-            # was printed for any turn where the model had merely thought, which
-            # on a reasoning model is every turn, and it told the reader their
-            # answer had been cut when nothing had been shown at all.
-            if ctx["progress"]["any"]:
+                    race.start_with(leg_no, key, e.run_for_key(key), identity=e.identity, heard=act.role == D.PROBE)
+                finally:
+                    _KAME_LEG_WHY.reset(why_token)
+                    _KAME_LEG_ROLE.reset(token)
+                if aux is not None:
+                    aux.requests += 1
+                    aux.sent += 1
+                if act.role in (D.LEG, D.PROBE):
+                    # 1.9.0.7: only a request sent beside an open one is extra (as Hermes' ``Walk._note_send``); a retry
+                    # of a busy model with nothing else to ask replaces the reply's request, it does not add one
+                    _kame_ledger("race" if e.identity != identity else "backup")
+                lf = state["last_failed"]
+                if lf is not None and lf[0] == e.identity and lf[1] != key:
+                    # v1.8.1.0: the half of the story the timeline used to miss - which key took over
+                    _kame_event("switch", e.identity, key, reason="took over")
+                    state["last_failed"] = None
+                _kame_walk_say_send(ctx, st, w, identity, state["attempt_no"], said, by_id, lead)
+                fl = ctx.get("flight")
+                if isinstance(fl, dict):
+                    fl["attempt"] = state["attempt_no"]
+                    fl["key"] = _key_short_id(key)
+                    fl["racing"] = [by_id[x.entry].label for x in legs_open() if x.entry != identity]
+                _kame_ledger_touch()
+                await asyncio.sleep(0)
+                continue
+            if act.do == "raise":
+                close_open("lost")
+                await _kame_walk_cancel(state["race"])
+                raise _kame_walk_raise(act, ctx, identity, state["first_error"], state["last_exc"],
+                                       state["last_kind"], st)
+            # wait: a leg ends, the race is claimed, or the core's time comes
+            until = act.until if act.until is not None else time.monotonic() + _KAME_WALK_TICK_S
+            if state["wake"] and time.monotonic() < state["wake"] < until:
+                until = state["wake"]           # a key the pool held comes back first
+            if not cs.legs:
+                if state["wait_since"] is None:
+                    state["wait_since"] = time.time()
+                    if not st.cold_since:
+                        st.cold_since = state["wait_since"]
+                    st.sleep_count += 1
+                    st.waited = True
+                blk = None
+                if aux is None and _kame_main(ctx):
+                    blk_cands = state.get("cands") or candidates()
+                    blk = _kame_blocking_view(D.blocking(blk_cands, ledger, cs.conv, time.monotonic()), ledger,
+                                              blk_cands)
+                shown = act
+                if act.why == D.B_RESTS and state["wake"] and state["wake"] > float(act.until or 0.0):
+                    # keys held by the pool (not by the ledger): the line says when the first of them is back
+                    shown = D.Action("wait", until=state["wake"], why=act.why)
+                _kame_walk_say_wait(ctx, st, shown, said, state["wait_since"], blk)
+                back = float(shown.until) if shown.until is not None else until
+                if aux is not None and max(until, back) - time.monotonic() > aux.remaining():
+                    # the memo (the next job of the class turned away) only when keys rest past the budget: a busy
+                    # model or a lock says nothing about the keys (review N1/H1)
+                    return await _kame_aux_stop(self, ctx, aux, identity, rest=(shown.why == D.B_RESTS))
+            slice_s = max(0.0, min(until - time.monotonic(), _KAME_WALK_TICK_S))
+            if 0.0 < slice_s < _kame_clock_tick():
+                slice_s += _kame_clock_tick()
+            race = state["race"]
+            waiters, claim_waiter = [], None
+            if race is not None and cs.legs:
+                waiters = [race.tasks[w.leg_no] for w in legs_open() if not race.tasks[w.leg_no].done()]
+                if race.winner is None:
+                    claim_waiter = asyncio.ensure_future(race.claimed.wait())
+                    waiters.append(claim_waiter)
+            try:
+                if waiters:
+                    await asyncio.wait(waiters, timeout=slice_s, return_when=asyncio.FIRST_COMPLETED)
+                else:
+                    await asyncio.sleep(slice_s)
+            finally:
+                if claim_waiter is not None and not claim_waiter.done():
+                    claim_waiter.cancel()
+            if not cs.legs:
+                await _kame_honor_intervention()
+    except BaseException as stop:
+        # A4: every request still open ends with its row - the user's stop (a cancel, Agent Zero's intervention)
+        # writes ``user_stop``, anything else ``lost``
+        user = isinstance(stop, asyncio.CancelledError) or bool(
+            _KAME_PASSTHROUGH_EXC and isinstance(stop, _KAME_PASSTHROUGH_EXC))
+        close_open("user_stop" if user else "lost")
+        _kame_wait_notice_finish(st, "stopped")
+        await _kame_walk_cancel(state["race"], quiet=True)
+        raise
+    finally:
+        _kame_ledger_touch()
+
+
+#: ``_kame_walk_finish`` says the answer was cut after text and the walk goes on (the stitch).
+_KAME_WALK_AGAIN = object()
+
+
+async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats, entries, identity, st, call_started,
+                            call_id, attempt_no, reasoning, stream, failures, result=None, sends=None):
+    """A leg won (its first visible chunk, or a whole answer). L10: the core judges R1a and notes the answer before
+    the losers are closed; then the winner's stream is read to its end. A stream cut after text is continued by the
+    walk on the same model (``_KAME_WALK_AGAIN``)."""
+    D = _KD
+    w = walked[leg_no]
+    now = time.monotonic()
+    prog = race.progress.get(leg_no) or {}
+    first = prog.get("first_text_at") or prog.get("first_sign_at")
+    first_s = max(0.0, float(first) - w.started_wall) if first else max(0.0, now - w.started_mono)
+    by_id = {e.identity: e for e in entries}
+    cands = _kame_walk_candidates(entries, ledger, reasoning, True)
+    D.note_win(cs, cands, ledger, stats, w.entry, w.fp, now, first_word_s=first_s)
+    _kame_ledger_touch()
+    _kame_learn_quiet(ctx, race, leg_no, w.entry)
+    # the losers: closed at the win (their requests are paid; they lost); a probe is heard, never cut (R6, M4)
+    def heard_row(x, outcome, kind="", status=None, rest=None, rest_source="", progress=None):
+        _kame_walk_row(ctx, x, outcome, kind, status, rest, rest_source, call_started, st, call_id, attempt_no,
+                       progress, cs)
+    _kame_hear_lost(race, walked, cs, ledger, stats, by_id, call_id, heard_row, winner=leg_no)
+    for other in walked.values():
+        if other is w or other.done:
+            continue
+        other.done = True
+        cs.close(other.entry, other.fp, other.cs_leg)
+        otask = race.tasks.get(other.leg_no)
+        if otask is not None and not otask.done():
+            otask.cancel()
+        oprog = race.progress.get(other.leg_no) or {}
+        _kame_walk_row(ctx, other, "lost", "", None, None, "", call_started, st, call_id, attempt_no, oprog, cs)
+        p95 = stats.first_word_q(other.entry, 0.95)
+        silent_for = now - other.started_mono
+        cand = next((c for c in cands if c.entry == other.entry), None)
+        limit = p95 if p95 is not None else (D.trigger_s(cand, stats) if cand is not None else 30.0)
+        if not oprog.get("first_sign_at") and silent_for >= limit:
+            _kame_health_note(other.entry, False, call_id)      # silent past its p95 while another answered
+    await _kame_walk_cancel(race, keep=leg_no, spare=race.heard)
+    task = race.tasks[leg_no]
+    if result is None:
+        try:
+            # v1.9.0.1 (A14): an answer that began and went silent is cut here and continued below
+            result = await _kame_with_answer_watch(owner, ctx, lambda: task, shown=True)
+        except BaseException as exc:
+            if _KAME_PASSTHROUGH_EXC and isinstance(exc, _KAME_PASSTHROUGH_EXC):
+                raise
+            if isinstance(exc, asyncio.CancelledError):
+                # the call itself was stopped while the answer streamed (the user's stop, the host's cancel): never a
+                # cut to continue - the stop goes on as it came, with the answer's own request closed
+                if not task.done():
+                    task.cancel()
+                w.done = True
+                cs.close(w.entry, w.fp, w.cs_leg)
+                _kame_walk_row(ctx, w, "user_stop", "", None, None, "", call_started, st, call_id, attempt_no, prog,
+                               cs)
+                raise
+            # the answer was cut after text: what the user saw is continued on the same model (the stitch)
+            w.done = True
+            cs.close(w.entry, w.fp, w.cs_leg)
+            if ctx["progress"].get("any"):
                 _KAME_COUNTS["stream_drops"] += 1
-                # v1.8.2.7: what the user saw is continued on the next key.
                 ctx["stitch_seen"] = ctx["progress"].get("full_text") or ctx.get("stitch_seen", "")
-            _prev_stitch = ctx.get("stitcher")
-            if _prev_stitch is not None:
-                # Hermes: "continues while the answer makes progress; no-progress
-                # repetition still stops on evidence". A continuation that
-                # streamed and added nothing, twice: start the answer again.
-                if ctx["progress"].get("first_sign_at") and not _prev_stitch.forwarded:
+                cs.seen, cs.seen_entry = True, w.entry
+                ctx["text_shown"] = True
+            stitcher = ctx.get("stitcher")
+            if stitcher is not None:
+                if ctx["progress"].get("first_sign_at") and not stitcher.forwarded:
                     ctx["resume_noprogress"] = int(ctx.get("resume_noprogress") or 0) + 1
                     if ctx["resume_noprogress"] >= 2:
                         ctx.pop("stitch_seen", None)
-                elif _prev_stitch.forwarded:
+                elif stitcher.forwarded:
                     ctx["resume_noprogress"] = 0
-            if ctx["progress"]["any"] and _lvl_normal():
-                PrintStyle.warning(
-                    f"[KAME] {call_type}|{model_short} {_key_display(key)} "
-                    f"⚠️ mid-stream drop after partial output → rotating + retrying"
-                )
+            kind, retry, named = _kame_kind(exc, w.entry, cs.tokens)
+            if kind in (D.REQUEST_FAULT, D.TOO_BIG, D.MODEL_MISSING):
+                kind = D.DEAD_CONNECTION          # text was shown: the same model goes on (no model change)
+            applied, akind, sc, rung, sized_by = _kame_decide_failure(w.entry, w.key, exc,
+                                                                     elapsed=time.monotonic() - w.started_mono)
+            _kame_walk_row(ctx, w, "refused", akind, sc, applied, rung or sized_by, call_started, st, call_id,
+                           attempt_no, prog, cs)
+            r = D.Refusal(kind, w.entry, w.fp, at=time.monotonic(), retry_after_s=retry, bucket=named)
+            ledger.refused(r, cs.conv, w.domain, pool_size=len(by_id[w.entry].keys) if w.entry in by_id else None)
+            cs.refused(r, leg=w.cs_leg)
+            if _lvl_normal():
+                PrintStyle.warning(f"[KAME] {ctx['call_type']}|{ctx.get('model_short', '')} {_key_display(w.key)} "
+                                   "⚠️ mid-stream drop after partial output → rotating + retrying")
+            return _KAME_WALK_AGAIN
+    w.done = True
+    cs.close(w.entry, w.fp, w.cs_leg)
+    if ctx.get("stitcher") is not None:
+        result = await _kame_finish_continuation(ctx, result)
+    # the pool's record of an answer (1.8.x), for the model that answered
+    other = w.entry != identity
+    # the reply row's "answered on the Nth ask": the requests this call sent to the model that answered
+    ctx["facts"] = {"attempts": max(1, int((sends or {}).get(w.entry, 1))),
+                    "waited_s": (time.time() - st.cold_since) if (st.sleep_count and st.cold_since) else 0.0}
+    _kame_say_recovered(ctx, st, call_started)
+    _kame_status_release(st)
+    _mark_key_health(w.entry, w.key, True)
+    _kame_learn_key(w.entry, w.key, dict(ctx, progress=prog), w.started_wall)
+    if _KH is not None:
+        try:
+            _KH.HEDGE_TRACKER.record_latency(w.entry, first_s, stream=stream, reasoning=reasoning)
+        except Exception:
+            pass
+    if stream and first:
+        _kame_remember_first_word(ctx, w.entry, reasoning, first_s)
+    token = None
+    if other:
+        token = _KAME_FALLBACK_HOP.set({"origin": identity, "to": w.entry, "why": _kame_walk_why(cs, identity)})
+    try:
+        _kame_after_answer(w.entry, ctx, call_started)
+    finally:
+        if token is not None:
+            _KAME_FALLBACK_HOP.reset(token)
+    _kame_walk_row(ctx, w, "ok", "", None, None, "", call_started, st, call_id, attempt_no, prog, cs)
+    if other:
+        with _KAME_LOCK:
+            _KAME_SPEED_STATS["model_switches"] += 1
+            _KAME_LAST_MODEL_SWITCH.clear()
+            _KAME_LAST_MODEL_SWITCH.update({"from": identity, "to": _kame_model_label(w.entry),
+                                            "reason": _kame_walk_why(cs, identity) or "faster", "at": time.time()})
+    elif w.role == "leg":
+        ctx["backup_won"] = True
+        with _KAME_LOCK:
+            _KAME_SPEED_STATS["backup_wins"] += 1
+    if failures:
+        _kame_event("recovery", w.entry, w.key, reason=f"answered on attempt {attempt_no}")
+    recap = _storm_end(w.entry)
+    if recap and _lvl_normal() and not _lvl_verbose() and _KAME_COLLAPSE_STORM_LOGS and not _KAME_LOG_FULL_ERRORS:
+        PrintStyle.success(f"[KAME] {ctx['call_type']}|{ctx.get('model_short', '')} ☀️ storm over — "
+                           f"{recap[0]} failures over {_fmt_duration(recap[1])} · resuming")
+    if st.sleep_count > 0:
+        _kame_wait_notice_finish(st, "resumed")
+    if _lvl_verbose():
+        PrintStyle(font_color="#85C1E9").print(
+            f"[KAME] {ctx['call_type']}|{ctx.get('model_short', '')} ✅ {_key_display(w.key)} "
+            f"in {time.perf_counter() - call_started:.1f}s")
+    return result
 
-            # Credential refusals. v1.6.0.1 splits what used to be one bucket,
-            # because the strongest evidence this plugin can gather was being
-            # worked out and then thrown away one line later:
-            #
-            #   revoked — the provider USED THE WORDS. Not a key. Out of
-            #             rotation on the first one.
-            #   auth    — a bare 401, no explanation. Could be a token mid-
-            #             refresh, a proxy, an incident. Twenty seconds,
-            #             offered last, out after three in a row.
-            #
-            # A 403 saying "this key may not use THIS MODEL" is neither: it is
-            # classified as `denied` below, is scoped per provider:model, and is
-            # never allowed to retire anything.
-            # v1.8.1.0: one function decides, rests and names the rung — the
-            # same one the tests and the answer-key gate drive.
-            _pre = getattr(e, "_kame_judged", None)
-            if _pre and _pre[0] != key:
-                _pre = None   # the same exception object on another key: judge this one (third review P2)
-            if _pre:
-                # Judged inside the race (a leg's own verdict): not twice.
-                _k0, applied, kind, sc, _rung, _sized_by = _pre
-            else:
-                applied, kind, sc, _rung, _sized_by = _kame_decide_failure(
-                    identity, key, e,
-                    elapsed=_leg_elapsed if _leg_elapsed is not None else time.perf_counter() - _attempt_t0
-                )
-                _tally_failure(identity, kind, sc, _sized_by)
-            _kame_note_unsized(ctx, identity, key, kind, _sized_by)   # v1.9.0.2 (Hermes H4)
-            if _kame_main(ctx):
-                _KAME_PACE.note_refusal(_kame_payload_fp(ctx), kind)  # 1.9.0.6 (Hermes failures/0034): the chat only
-            if kind == "payload_repeat":
-                _KAME_PACE.note_identical(_kame_payload_fp(ctx))
-            # Second review N1: keys refused inside a race count for the "every
-            # key refused" rules exactly as keys refused one by one.
-            _absorb_race(skip=key)
-            _last_exc = e
-            _flight = ctx.get("flight")
-            if isinstance(_flight, dict):
-                _flight["refusals"] = int(_flight.get("refusals") or 0) + 1
-                _flight["last"] = _KAME_EVENT_REASON.get(kind, kind)
-            _timeouts = _timeouts + 1 if kind == "timeout" else 0
-            try:
-                # A spent daily / account quota, not a per-minute counter: a
-                # 65 s per-minute rest is pressure, and asking more keys at
-                # once would deepen it (review 2026-10-17, H2).
-                _long_rests = _long_rests + 1 if (float(applied or 0) >= _KAME_BURST_LONG_REST_S
-                                                  and kind != "per_minute") else 0
-            except (TypeError, ValueError):
-                _long_rests = 0
-            if kind == "denied":
-                _denied[key] = sc
-            else:
-                _denied.pop(key, None)
-            # v1.8.1.2 (owner decision, same rule as Hermes): a billing refusal
-            # naming a missing entitlement -- `usage_not_included`, or Google's
-            # FAILED_PRECONDITION "location not supported without billing" --
-            # is fixed by no wait. Once every key of this call has said so, the
-            # eternal carousel hands the error to Agent Zero instead of waiting
-            # forever. Credit/spend exhaustion is untouched: time fixes it.
-            if kind == "insufficient_quota" and _no_clock_fixes(e):
-                _no_clock_fix.add(key)
-            else:
-                _no_clock_fix.discard(key)
-            if not _pre:
-                _kame_event(_kame_event_kind(kind), identity, key,
-                            reason=_KAME_EVENT_REASON.get(kind, kind), code=sc,
-                            seconds=applied, detail=str(e), sized_by=_rung or _sized_by)
-                _kame_timing(identity, key, attempt_no, "refused", kind, sc, _attempt_wall,
-                             ctx, _call_started_at, st, applied, _rung or _sized_by, _call_id)
-                if _KJ is not None:
-                    _KJ.record_refusal(identity=identity, key=key, exc=e, status=sc, kind=kind,
-                                       rest=applied, sized_by=_rung or _sized_by)
-            _last_failed_key = key
-            if kind in ("auth", "revoked"):
-                # v1.0.6: a refused credential is an actionable problem — always
-                # shown, even at 'silent' (matches the documented "silent still
-                # shows hard errors" promise).
-                PrintStyle.warning(
-                    f"[KAME] {call_type}|{model_short} {_key_display_auth(key)} "
-                    f"{_friendly_error_msg(kind, applied, sc, e)}"
-                    f"{_retirement_suffix(identity, key)}"
-                )
-                _maybe_log_full_error(call_type, model_short, key, e, kind, applied, sc)
-            else:
-                _log_failure(call_type, model_short, key, e,
-                             kind, applied, sc, identity, all_keys, label=_rung)
 
-            # v1.0.6: rotate to the next key IMMEDIATELY. asyncio.sleep(0) yields to
-            # the event loop (so we never spin the CPU or starve other tasks) without
-            # any wall-clock delay: the failed key is already marked sick, so the next
-            # iteration picks a DIFFERENT key, and once all keys are sick
-            # _get_best_key returns EXHAUSTED_RETRY and the ETA-driven sleep takes
-            # over. Net effect: near-instant failover.
-            _last_kind = kind
-            if kind in _KAME_MOVE_ON_KINDS:
-                _refused_keys.add(key)
-            _is_busy_failure = _kame_busy_failure(identity, key, kind, sc)
-            if _is_busy_failure:
-                _busy_keys.add(key)
-                ctx["busy_status"] = sc      # v1.8.4.3 (A9): the words of the retry's race say what it answered
-                _hop_f = _KAME_FALLBACK_HOP.get()
-                if _KAME_MODEL_SWITCH != "never" and _kame_main(ctx):
-                    if (_circle_probe or ctx.get("probe_primary") or (_hop_f and _hop_f.get("probe"))):
-                        # 1.8.2.9: a probe answered "busy" is proof; the window doubles, once.
-                        if not ctx.get("probe_noted"):
-                            ctx["probe_noted"] = True
-                            _busy_noted[0] = True
-                            _kame_note_busy(identity, call_id=_call_id)
-                    elif (len(_busy_keys) == 1 and not _busy_noted[0] and _hop_f is None
-                          and time.time() >= _KAME_BUSY_UNTIL.get(identity, 0.0)
-                          and _kame_is_busy(identity, _busy_keys, all_keys)):
-                        # the first knock after the window said "busy" again: the window reopens
-                        # (otherwise every reply for the next half minute knocks once more)
-                        _busy_noted[0] = True
-                        _kame_note_busy(identity, call_id=_call_id)
-            if len(_busy_keys) >= _busy_need and not _busy_noted[0]:
-                _busy_noted[0] = True
-                _kame_note_busy(identity, call_id=_call_id)
-            # moves the reply only: a throttle is not written in the model's record (1.8.4.2: a 429 is not busy)
-            _widely = _kame_refused_widely(_refused_keys, all_keys)
-            if _KAME_CAROUSEL_DISABLED:
-                # v1.8.1.0: the key is sized and rested above; what happens
-                # next is Agent Zero's own retry, exactly as without KAME.
-                _kame_wait_notice_finish(st, "stopped")
-                raise _kame_with_retry_hint(e, kind)
-            # v1.8.2.7: the four states where this model cannot answer now.
-            # The fallback list answers when it can; without one, Agent Zero
-            # would end the task on a raised error, so only what no wait can fix
-            # is handed back - everything else keeps rotating as in 1.8.1.8.
-            _all = set(all_keys)
-            _no_fix = bool(_no_clock_fix) and _all <= _no_clock_fix
-            _all_denied = bool(_denied) and _all <= set(_denied) and len(set(_denied.values())) == 1
-            _door = _kame_closed_door(e)
-            _why = ("the provider has no server for this model right now" if _door
-                    else "every key: plan or country does not allow this" if _no_fix
-                    else "every key refused this model" if _all_denied
-                    else "no answer in time, twice in a row" if (_timeouts >= 2 and _kame_main(ctx))
-                    # v1.8.2.8: a busy provider moves at once ("auto"); otherwise
-                    # once the user has waited past the switch time.
-                    else "your provider is busy" if (_KAME_MODEL_SWITCH != "never"
-                                                    and (_kame_is_busy(identity, _busy_keys, all_keys)
-                                                         or (_widely and _kame_main(ctx))))
-                    else "no answer in time" if (0 < _kame_switch_threshold(identity, ctx)
-                                                 < time.perf_counter() - _call_started_at)
-                    else "")
-            if _why:
-                _switched = await _kame_switch_model(self, ctx, _why, e)
-                if _switched is not _KAME_NO_SWITCH:
-                    _kame_wait_notice_finish(st, "resumed")
-                    return _switched
-                if (not ctx.get("circle") and _why == "your provider is busy" and not _no_fix and not _all_denied
-                        and _kame_ladder_after(ctx, identity)
-                        and time.monotonic() < ctx.get("fallback_next_walk", 0.0)):
-                    # 1.9.0.6 (Agent Zero decisions/0019 A3, designer review R1): the walk is on its delay and the
-                    # best model is busy: the reply waits on the probe clock instead of asking the busy model's keys
-                    # again at loop speed until the delay ends.
-                    ctx["circle"] = True
-                if ctx.get("circle"):
-                    if _why == "your provider is busy":
-                        # 1.8.2.9 (E1): every model is busy - the wait is the probe clock's
-                        _switched = await _kame_circle_step(self, ctx, identity, all_keys, e, kind)
-                        if _switched is not None:
-                            _kame_wait_notice_finish(st, "resumed")
-                            return _switched
-                    elif not (_no_fix or _all_denied):
-                        _kame_walk_arm(ctx)
-            if _no_fix or _all_denied:
-                # 1.9.0.6 (0019 A3, review R1): every key of this model refused this request. It is not asked again
-                # in this reply. If the list is only busy, resting or throttled (not refusing), the reply waits for
-                # the LIST on the probe clock; it is handed to Agent Zero only when the list cannot help.
-                _held = await _kame_wait_for_list(self, ctx, identity, e, kind, _why)
-                if _held is not _KAME_NO_SWITCH:
-                    _kame_wait_notice_finish(st, "resumed")
-                    return _held
-            if _no_fix or _all_denied:
-                _kame_wait_notice_finish(st, "stopped")
-                _kame_event("surfaced", identity, key,
-                            reason=f"{_why}; handed to Agent Zero",
-                            code=sc, detail=str(e), error_type=type(e).__name__)
-                raise _kame_with_retry_hint(e, "denied" if _all_denied else kind)
-            if _door:
-                # One closed door for every key: the whole pool waits for it
-                # (the provider's own number when it gave one), instead of each
-                # key knocking once a second.
-                _door_wait = max(_KAME_CLOSED_DOOR_REST_S, float(_stated_server_delay(e) or 0))
-                _kame_rest_pool_for_door(identity, all_keys, _door_wait)
-                _kame_event("wait", identity, reason=f"{_why}: every key waits", seconds=_door_wait)
-            if _aux is not None and _aux.budget.klass == "important":
-                # 1.8.2.9 review H1/N3/N6. An important job is bounded by time, not by a count: the
-                # provider's "busy" and a refusal while another key is ready cost it nothing to go on.
-                if _is_busy_failure:
-                    _aux.busy_last = True
-                    if len(_busy_keys) >= min(2, len(set(all_keys))):
-                        if not _aux_walked:
-                            # with a list of the user's own, the job does not sit out the storm: the list
-                            # is asked while the best model is proven busy (one probe clock at most), and
-                            # again at the stop (Q3)
-                            _aux_walked = True
-                            _early = await _kame_switch_model(
-                                self, ctx, "background job busy", None,
-                                aux={"deadline": time.monotonic() + max(_KAB.FLOOR_S, min(_aux.remaining(), _KAME_PROBE_EVERY_S)),
-                                     "requests": max(1, _aux.budget.max_requests - _aux.requests)})
-                            if _early is not _KAME_NO_SWITCH:
-                                return _early
-                        # N3: the job's first probe clock keeps the 1.8.2.8 cadence (a short blip costs
-                        # seconds); after that it asks on the 20 s clock
-                        if _aux.elapsed() >= _KAME_PROBE_EVERY_S:
-                            if _KAME_PROBE_EVERY_S >= _aux.remaining():
-                                return await _kame_aux_stop(self, ctx, _aux, identity)
-                            _busy_keys.clear()
-                            await asyncio.sleep(_KAME_PROBE_EVERY_S)
-                            continue
-            await asyncio.sleep(0)
+def _kame_walk_why(cs, identity) -> str:
+    """Why the reply is answered by another model than its own, in the reply row's words."""
+    kinds = [r.kind for r in cs.refusals if r.entry == identity]
+    if any(k == _KD.MODEL_BUSY for k in kinds):
+        return "busy"
+    if any(k in (_KD.REQUEST_FAULT, _KD.TOO_BIG, _KD.MODEL_MISSING) for k in kinds):
+        return "refused"
+    if any(k in (_KD.DAY_SPENT, _KD.MINUTE_SPENT) for k in kinds):
+        return "quota"
+    return "slow"
+
+
+def _kame_cross_allowed(ctx) -> bool:
+    """1.8.2.9 (G1): on Agent Zero's Responses transport with native function tools a Gemini function-call turn needs
+    its own signature, so no other model may be asked BESIDE the reply. The sequential walk to the next model (after
+    a refusal) is unchanged."""
+    kwargs = ctx.get("kwargs") or {}
+    if kwargs.get("responses_input_items") or kwargs.get("previous_response_id"):
+        return False
+    if kwargs.get("a0_responses_function_tools"):
+        return False
+    return str(kwargs.get("a0_api_mode") or "").lower() != "responses"
+
+
+def _kame_walk_filter(act, cs, ledger, stats, now, cross=True):
+    """The user's settings over the core's action: ``hedge_mode: off`` opens no leg beside an open one,
+    ``hedge_max_legs`` caps the open legs below the core's own MAX_LEGS (its default, 3, is the core's), and
+    ``model_switch: never`` was applied to the candidates already. ``cross`` False (G1, ``_kame_cross_allowed``):
+    a leg beside an open one stays on a model already open. At the stock cap a stalled call's leg passes, as it
+    passes the core's L8 (S1); a cap the user lowered holds it too."""
+    try:
+        other_model = bool(cs.legs) and all(leg.entry != act.entry for leg in cs.legs)
+        cap = max(1, int(_KAME_HEDGE_MAX_LEGS))
+        over = len(cs.legs) >= cap and not (act.why == _KD.WHY_STALL and cap >= _KD.MAX_LEGS)
+        if act.do == "send" and cs.legs and (_KH is None or _kame_hedge_mode() == "off" or _KAME_CAROUSEL_DISABLED
+                                             or over or (not cross and other_model)):
+            waits = [leg.started_at + _KD.leg_ceiling_s(leg.entry, stats) for leg in cs.legs
+                     if leg.first_sign_at is None]
+            until = min(waits) if waits else now + _KD.IDLE_CHECK_S
+            return _KD.Action("wait", until=max(until, now + _KD.MIN_WAIT_S), why="legs")
+    except Exception:
+        pass
+    return act
+
+
+def _kame_walk_any_free(cs, entries) -> bool:
+    """Is any key of this reply's candidates free of the call's own marks (and of the pool's holds, mirrored into
+    them)? With text on the screen, only its model counts. Never raises."""
+    try:
+        pool = [x for x in entries if not (cs.seen and cs.seen_entry and x.identity != cs.seen_entry)]
+        return any((x.identity, fp) not in cs.bad_keys and ("*", fp) not in cs.bad_keys
+                   for x in pool for fp in x.fp.values())
+    except Exception:
+        return True
+
+
+def _kame_walk_hopeless(cs, entries, ledger, no_fix, denied):
+    """What no wait can fix (1.8.1.2 and 1.8.2.7, unchanged): every key of every model still in this call said its
+    plan or country does not include the service (``usage_not_included``, Google's FAILED_PRECONDITION), or every key
+    was denied this model with one status. A refused credential or an empty balance is not here: the key rests on the
+    pool's own time and is asked again. ``None`` while anything else could still answer."""
+    try:
+        now = time.monotonic()
+        refused = cs.refused_entries()
+        live = [e for e in entries if ledger.missing_until(e.identity) <= now and e.identity not in refused]
+        pairs = [(e.identity, k) for e in live for k in e.keys]
+        if not pairs:
+            return None
+        if all(p in no_fix for p in pairs):
+            return "every key: plan or country does not allow this"
+        # STATE 70 (Hermes 1.8.2.7 H1): a denied key carries the call's "*" mark, so it is never asked on the other
+        # models of the call; its denial counts for every one of them (else a two-model chain waited for ever)
+        by_key = {k: s for (_e, k), s in denied.items()}
+        if all(k in by_key for _e, k in pairs) and len({by_key[k] for _e, k in pairs}) == 1:
+            return "every key refused this model"
+        with _KAME_LOCK:
+            retired = all((((_KAME_KEY_HEALTH.get(e) or {}).get("keys") or {}).get(k) or {}).get("retired_at")
+                          for e, k in pairs)
+        if retired:
+            # 1.8.x, unchanged: a key refused at the door three times (a bad or revoked key) is retired; with every
+            # key retired nothing can answer until a person fixes the keys
+            return "every key was refused at the door (a bad or revoked key)"
+        return None
+    except Exception:
+        return None
+
+
+def _kame_walk_raise(act, ctx, identity, first_error, last_exc, last_kind, st):
+    """The core says raise: every candidate refused the request (the FIRST model's error), or the user's own
+    ``max_total_wait_seconds`` ended the wait (the provider's words)."""
+    _kame_wait_notice_finish(st, "stopped")
+    if act.why == "max_wait":
+        _kame_event("surfaced", identity,
+                    reason=f"stopped waiting after {_fmt_duration(_KAME_MAX_TOTAL_WAIT_S)} (max_total_wait_seconds)",
+                    detail=str(last_exc) if last_exc is not None else "",
+                    error_type=type(last_exc).__name__ if last_exc is not None else "")
+        if last_exc is not None:
+            return _kame_with_retry_hint(last_exc, last_kind)
+        return RuntimeError(f"KAME: no model of {identity} could answer; stopped waiting after "
+                            f"{_fmt_duration(_KAME_MAX_TOTAL_WAIT_S)} (max_total_wait_seconds). "
+                            "They come back on their own; retrying later will very likely succeed.")
+    if first_error is not None:
+        try:
+            _kame_with_retry_hint(first_error, _classify_error(first_error)[1])
+        except Exception:
+            pass
+        return first_error
+    if last_exc is not None:
+        return last_exc
+    return RuntimeError(f"KAME: no model can take this request ({act.why})")
+
+
+#: 1.9.0.7 (R6, MECHANISMS M4): how often a probe heard after it lost is looked at, and the judges alive (a bare task
+#: may be collected before it ends).
+_KAME_HEAR_STEP_S = 0.1
+_KAME_HEARING = set()
+
+
+def _kame_hear_lost(race, walked, cs, ledger, stats, by_id, call_id, row, winner=None) -> None:
+    """R6 (MECHANISMS M4): the walk's probes that lost leave the call and are heard, never cut: at a win every one but
+    the ``winner``; before it, those the race kept at a provisional claim (L7's quiet guard closes the silent legs)."""
+    for w in walked.values():
+        if w.done or w.leg_no == winner or w.leg_no not in race.heard:
             continue
-        finally:
-            # 1.9.0.5 (E1): success, refusal or stop, the identity's one re-test is free again
-            if _retest_claim:
-                _kame_retest_release(identity)
-                _retest_claim = False
-            ctx.pop("kame_retest", None)
-            ctx.pop("kame_retest_tail", None)
+        if winner is None and w.leg_no not in race.kept:
+            continue
+        w.done = True
+        cs.close(w.entry, w.fp, w.cs_leg)
+        _kame_hear(race, w, ledger, stats, cs.conv, by_id, call_id, row)
+
+
+def _kame_hear(race, w, ledger, stats, conv, by_id, call_id, row) -> None:
+    """R6 (MECHANISMS M4; 1.8.4.2 S1e, which the 1.9.0.7 walk lost): a probe that lost the race is heard, never cut. Its
+    first word comes after the reply's own, so cut at the win it could never show that its model serves again: one 503
+    kept the main off the list for good (live A/B 2026-12-04). A task of its own hears it until its first working token
+    (text or reasoning; nothing of it reaches the screen: the race's shim ends it there), its end, its error, or
+    ``hear_s`` of silence; then it is closed and the verdict noted. The reply never waits for it. Never raises."""
+    try:
+        race.kept.add(w.leg_no)     # its shim notes its first working token and ends it (a win without a claim too)
+        pool = len(by_id[w.entry].keys) if w.entry in by_id else None
+        task = asyncio.ensure_future(_kame_heard(race, w, ledger, stats, conv, pool, call_id, row))
+        _KAME_HEARING.add(task)
+        task.add_done_callback(_KAME_HEARING.discard)
+    except Exception:
+        pass
+
+
+def _kame_heard_seen(race, w, task):
+    """R6: what a heard probe has shown: ``("ok", None)`` at its first WORKING token (text or reasoning), before the
+    win (``first_work``) or after it (``word_at``) - a role chunk or an empty delta is no word, a model can open a
+    stream and hang (S1e); ``("failed", exc)`` at its error; ``("end", None)`` at an end with no word or a cut by
+    someone else (a stop): no verdict; ``None`` while it is still silent."""
+    if race.word_at.get(w.leg_no) or race.first_work.get(w.leg_no):
+        return ("ok", None)
+    if task is None or task.cancelled():
+        return ("end", None)
+    if not task.done():
+        return None
+    if task.exception() is not None:
+        return ("failed", task.exception())
+    return ("end", None) if _kame_result_is_empty(task.result()) else ("ok", None)
+
+
+async def _kame_heard(race, w, ledger, stats, conv, pool, call_id, row) -> None:
+    D = _KD
+    task = race.tasks.get(w.leg_no)
+
+    def heard_row(x, *args, **kw):
+        kw.setdefault("progress", race.progress.get(w.leg_no) or {})
+        return row(x, *args, **kw)
+
+    seen = None
+    deadline = w.started_mono + D.hear_s(w.entry, stats)
+    try:
+        while True:
+            seen = _kame_heard_seen(race, w, task)
+            left = deadline - time.monotonic()
+            if seen is not None or left <= 0:
+                break                               # its verdict, or silent past its hearing time (``None``)
+            await asyncio.wait([task], timeout=min(_KAME_HEAR_STEP_S, left))
+    except BaseException:
+        seen = ("end", None)
+    finally:
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await asyncio.gather(task, return_exceptions=True)
+            except BaseException:
+                pass
+    try:
+        if seen is not None and seen[0] == "failed":
+            _kame_heard_failure(w, seen[1], ledger, conv, pool, call_id, heard_row)
+            return
+        verdict = D.HEARD_SILENT if seen is None else (D.HEARD_OK if seen[0] == "ok" else None)
+        D.note_heard(ledger, w.entry, w.fp, verdict, conv, w.domain, at=time.monotonic())
+        if verdict is not None:
+            _kame_health_note(w.entry, verdict == D.HEARD_OK, call_id)
+        if verdict == D.HEARD_OK:
+            _kame_event("recovery", w.entry, w.key,
+                        reason=f"{_kame_model_label(w.entry)} answered again beside the last reply - "
+                               "the next reply starts on it")
+        heard_row(w, "lost")
+        _kame_ledger_touch()
+    except Exception:
+        pass
+
+
+def _kame_heard_failure(w, exc, ledger, conv, pool, call_id, row) -> None:
+    """R6: a heard probe that failed after the win is read as any refusal of its model and key (the pool's rests,
+    the events, its row, the ledger: the walk's ``judge_refusal``); the call, answered already, learns nothing. A
+    refusal of the request itself, or a switch or stop, is not its model's trouble."""
+    D = _KD
+    if isinstance(exc, _KameSwitchModel) or (_KAME_PASSTHROUGH_EXC and isinstance(exc, _KAME_PASSTHROUGH_EXC)):
+        row(w, "lost")
+        return
+    kind, retry, named = _kame_kind(exc, w.entry, 0)
+    if kind in (D.REQUEST_FAULT, D.TOO_BIG, D.MODEL_MISSING):
+        row(w, "terminal", "", _evidence_status(exc))
+        return
+    applied, akind, sc2, rung, sized_by = _kame_decide_failure(w.entry, w.key, exc,
+                                                             elapsed=time.monotonic() - w.started_mono)
+    _tally_failure(w.entry, akind, sc2, sized_by)
+    _kame_event(_kame_event_kind(akind), w.entry, w.key, reason=_KAME_EVENT_REASON.get(akind, akind),
+                code=sc2, seconds=applied, detail=str(exc), sized_by=rung or sized_by)
+    row(w, "refused", akind, sc2, applied, rung or sized_by)
+    if _KJ is not None:
+        _KJ.record_refusal(identity=w.entry, key=w.key, exc=exc, status=sc2, kind=akind,
+                           rest=applied, sized_by=rung or sized_by)
+    ledger.refused(D.Refusal(kind, w.entry, w.fp, at=time.monotonic(), retry_after_s=retry, bucket=named),
+                   conv, w.domain, pool_size=pool)
+    if kind == D.MODEL_BUSY:
+        _kame_health_note(w.entry, False, call_id)
+    _kame_ledger_touch()
+
+
+async def _kame_walk_cancel(race, keep=None, quiet=False, spare=()):
+    """Close every running leg of ``race`` but ``keep`` (a stop, a raise, a win) and ``spare`` (at a win, the probes
+    being heard: R6, M4)."""
+    if race is None:
+        return
+    try:
+        pending = [t for leg, t in race.tasks.items() if leg != keep and leg not in spare and not t.done()]
+        for t in pending:
+            t.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+    except BaseException:
+        if not quiet:
+            raise
+
+
+def _kame_walk_close_race(race, walked=None) -> None:
+    """A race with no leg running any more: every exception retrieved (no 'never retrieved' warning)."""
+    try:
+        for t in race.tasks.values():
+            if t.done() and not t.cancelled():
+                t.exception()
+    except Exception:
+        pass
+
+
+def _kame_walk_row(ctx, w, outcome, kind, status, rest, rest_source, call_started, st, call_id, attempt_no,
+                   progress, cs) -> None:
+    """One row of calls.jsonl for one request of the walk (A4 adds its role, entry, conversation and bucket)."""
+    leg_ctx = dict(ctx)
+    leg_ctx["progress"] = dict(progress or {})
+    _kame_timing(w.entry, w.key, attempt_no, outcome, kind, status, w.started_wall, leg_ctx, call_started, st,
+                 rest, rest_source, call_id, role=(w.role if _kame_main(ctx) else "aux"), entry=w.entry,
+                 conv=(getattr(cs, "conv", "") or "")[:8], bucket=w.bucket)
+    if outcome == "ok":
+        ctx["kame_closed"] = True      # answered: no closing row after it (1.9.0.2, H5 parity)
+
+
+def _kame_walk_say_send(ctx, st, w, identity, attempt_no, said, by_id, lead) -> None:
+    """The live line and the events for one send."""
+    try:
+        if w.role in ("lead", "retry") and w.entry == identity:
+            _kame_say_attempt(ctx, st, attempt_no)
+        elif w.role in ("lead", "retry"):
+            if ("standin", w.entry) not in said:
+                said.add(("standin", w.entry))
+                _kame_event("model_switch", identity, reason=f"answering with {by_id[w.entry].label}")
+            _kame_say(ctx, "standin", model=_kame_live_name(identity), other=_kame_live_name(w.entry))
+        elif w.role == "probe":
+            _kame_event("model_switch", w.entry,
+                        reason=f"{by_id[w.entry].label} is due another look - asked beside the reply; "
+                               "the first to answer is shown")
+        else:
+            if w.entry == (lead or identity):
+                _kame_event("backup", w.entry, w.key, reason="no first word yet: backup key started")
+                with _KAME_LOCK:
+                    _KAME_SPEED_STATS["backups"] += 1
+                _kame_say(ctx, "racing", st)
+            else:
+                _kame_event("model_switch", identity,
+                            reason=f"{by_id[w.entry].label} (your list) is asked beside the reply; "
+                                   "the first to answer is shown")
+    except Exception:
+        pass
+
+
+def _kame_walk_say_wait(ctx, st, act, said, wait_since, blocking=None) -> None:
+    """Nothing can be asked now: say what holds the reply (the core's ``blocking``, A6) and when it is asked again.
+    Only the conversation speaks on its line and on the page; a background job that waits writes its event only."""
+    try:
+        eta = max(0.0, float(act.until) - time.monotonic()) if act.until is not None else None
+        if ("wait", act.why) not in said:
+            said.add(("wait", act.why))
+            _kame_event("wait", ctx["identity"], reason=_kame_walk_wait_reason(act.why), seconds=eta)
+        if not _kame_main(ctx):
+            return
+        fl = ctx.get("flight")
+        if isinstance(fl, dict):
+            if blocking:
+                fl["blocking"] = blocking
+            else:
+                fl.pop("blocking", None)
+        if not st.cold_since:
+            st.cold_since = wait_since or time.time()
+        _kame_wait_notice_tick(st, ctx["identity"], list(ctx.get("all_keys") or []), ctx.get("call_type", ""),
+                               ctx.get("model_short", ""), eta=eta)
+    except Exception:
+        pass
+
+
+def _kame_blocking_view(b, ledger=None, cands=()):
+    """1.9.0.7 (A6, H11): the core's ``Blocking`` as the page reads it (wall-clock end, the model's own name), or
+    ``None``. The words are the page's (``blocking_words_1907.json``). A spent day (B0.6): the core asks again after
+    its re-test interval; when the provider stated a return time, the page's "back at" is that time (``stated``), shown
+    in the viewer's own clock - display only, it never moves a rest."""
+    if b is None:
+        return None
+    try:
+        view = {"kind": str(b.kind), "until": time.time() + max(0.0, float(b.until) - time.monotonic()),
+                "clear_pool_helps": bool(b.clear_pool_helps), "n": int(b.n), "m": int(b.m),
+                "model": _kame_model_label(b.entry) if b.entry else ""}
+        if b.kind == _KD.B_DAY and ledger is not None and b.entry:
+            bucket = ledger.bucket_of(b.entry)
+            stated = [ledger.stated_until(k, bucket) for c in cands if c.entry == b.entry for k in c.keys]
+            stated = [t for t in stated if t > time.time()]
+            if stated:
+                view["until"], view["stated"] = min(stated), True
+        return view
+    except Exception:
+        return None
+
+
+def _kame_walk_wait_reason(why) -> str:
+    return {"lock": "the provider limits repeated identical requests - the reply waits for its own time",
+            "busy": "every model of your list is busy - each is asked again on its own time",
+            "day": "today's free quota is used on every key - waiting for the reset",
+            "rests": "every key is resting on the provider's own time",
+            "copy_gap": "a copy of this conversation just left - the next one waits two seconds",
+            }.get(str(why), "waiting for a model or a key to come back")
 
 
 def _kame_wrap_callbacks(ctx, response_callback, reasoning_callback, tokens_callback):

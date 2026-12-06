@@ -214,7 +214,6 @@ SAME = [
     ('KAME on GitHub (Kame696)', [PANEL]),
     ('Report a problem', [PANEL]),
     ("API Rotation has not served this model yet", [PANEL_STORE]),
-    ("(your model)", [PANEL]),
     # what each key is called, and why (the ring legend and the key table)
     ("not used yet", [VIEW]),
     ("out for today", [VIEW]),
@@ -246,6 +245,9 @@ SAME = [
 
 #: (Hermes text, Agent Zero text, files, reason) - the framework forces a different sentence.
 ADAPTED = [
+    ("(your model)",
+     "(your chat model, from Agent Zero's model settings - not a fallback entry)", [PANEL_STORE],
+     "issue #1 (1.9.0.7): Agent Zero's chat model comes from its own model settings and is never a fallback entry; a local one is never used as a fallback, and the note says which"),
     ("Keys are added or removed with /kame-keys (or in Hermes’ own key settings); this page never touches one.",
      "Keys are added or removed with", [PANEL],
      "Agent Zero keeps its keys in Settings > API keys, one comma-separated field per provider"),
@@ -293,8 +295,8 @@ ADAPTED = [
     (' · reading refreshed every second',
      ' · reading refreshed every ', [PANEL],
      'Agent Zero reads its status every few seconds (the footer says how many), Hermes reads a local file every second'),
-    ("Change this list in Hermes: hermes fallback add / remove. Background jobs are never raced and never switch on their own account; a stopped important job goes down your list once.",
-     "Change this list in the Fallback models tab. Background jobs are never raced and never switch on their own account; a stopped important job goes down your list once.", [PANEL_STORE],
+    ("Change this list in Hermes: hermes fallback add / remove. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.",
+     "Change this list in the Fallback models tab. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.", [PANEL_STORE],
      "Agent Zero edits the list on its own tab; Hermes uses its command line"),
     ("What API Rotation can see", "Agent Zero, as API Rotation found it", [PANEL],
      "the card is the 1.8.2.8 'what the host looks like' card, named for the host"),

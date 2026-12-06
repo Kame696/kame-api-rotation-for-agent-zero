@@ -44,29 +44,33 @@ unsized_backoff_max_seconds: 64
 
 # ---------------------------------------------------------------------------
 # v1.8.2.7. Your model fallback list. Agent Zero has no fallback chain of its
-# own, so KAME keeps one: when your chat model cannot answer (every key resting
-# longer than failover_after_seconds, the provider has no server for it, two
-# timeouts in a row, every key refused it, or no wait can fix it) and nothing
-# has been shown yet, KAME answers with the first of these that can. The next
-# call starts on your model again. One provider/model per line, Agent Zero's
-# provider ids (the same as in the model settings), keys from the same .env:
+# own, so KAME keeps one: one big pool where your model always comes first.
+# While nothing has been shown yet, the next model of this list is asked at
+# once when your model says it is busy, is out of today's quota or has every
+# key resting, and beside a reply that is late; the first to answer is shown.
+# The next call starts on your model again. One provider/model per line, Agent
+# Zero's provider ids (the same as in the model settings), keys from the same
+# .env:
 #   fallback_models: |
 #     openrouter/meta-llama/llama-4-maverick
 #     groq/llama-3.3-70b-versatile
 #     ollama/qwen3 @ http://host.docker.internal:11434
-# Empty (default): nothing ever switches. Chat only; background calls never
-# switch model. Environment override: KAME_FALLBACK_MODELS.
+# Empty (default): nothing ever switches. Background jobs such as memory or
+# vision may move down it too, to models with quota your chat can spare;
+# compression always stays on its own model. Environment: KAME_FALLBACK_MODELS.
 fallback_models: ""
 
 # v1.8.2.8. When the next model of your list answers. auto (default): at once
-# when your provider is busy (two keys in a row overloaded or timing out),
-# otherwise once you have waited about three times your model's usual
-# first-word time (6-20 s, learned). timed: after failover_after_seconds.
-# never: always wait for your keys. Environment override: KAME_MODEL_SWITCH.
+# when your model is busy, out of today's quota or has every key resting, and
+# beside a reply that is late (about twice its usual first word, at most 22 s,
+# 30 s for a model that thinks; learned). timed: since 1.9.0.7 the same as auto,
+# except failover_after_seconds 0, which turns switching off. never: always wait
+# for your keys. Environment override: KAME_MODEL_SWITCH.
 model_switch: auto
 
-# With model_switch: timed - seconds you wait with nothing on screen before the
-# next model answers. Default 60. Range 0-3600. Environment: KAME_FAILOVER_AFTER.
+# With model_switch: timed - since 1.9.0.7 only 0 is read: it keeps every reply
+# on the model you picked. Any other number works as auto. Default 60. Range
+# 0-3600. Environment: KAME_FAILOVER_AFTER.
 failover_after_seconds: 60
 
 # When every key rests, KAME waits for the first one back - as long as it
@@ -75,36 +79,32 @@ failover_after_seconds: 60
 # Environment override: KAME_MAX_TOTAL_WAIT.
 max_total_wait_seconds: 0
 
-# Speed: Balanced = adaptive (default): a reply still silent after twice its model's
-# usual first-word time races a backup key, then a third; the first key that
-# starts working wins and the others are cut (about 10% extra requests, never
-# under 429 pressure, never for a prompt over ~32k tokens). max (shown as
-# "Faster"): the same a notch sooner (first backup at 1.5x the usual first word)
-# with three times the budget; a good reply still sends one request, and it goes
-# back to Balanced for 10 minutes when a key of the model hits a rate limit.
-# off (Saver): one key at a time, and no keys asked together.
+# Speed: Balanced = adaptive (default): a reply that is late is raced on your
+# next model (another key of the same model when no other model can answer);
+# the first to start working wins and the others are cut. max (shown as
+# "Faster"): since 1.9.0.7 the same as Balanced. off (Saver): one request at a
+# time. The panel's counter shows the extra requests really sent.
 # Environment override: KAME_HEDGE_MODE.
 hedge_mode: adaptive
 
-# One reply plus at most this many minus one backups. Default 3. Range 1-3.
+# Requests at once for one reply: 1 = none beside it, 2 = one beside it, 3 = a
+# reply still silent may ask a third (your next models first). Default 3.
+# Range 1-3.
 hedge_max_legs: 3
 
-# When quota runs dry (two refusals in a row that rest a key a minute or
-# more), the next attempts of a chat reply ask 4, then 8, then up to this many
-# ready keys at once instead of one by one. First answer wins. Background calls
-# never do this. Default 16. Range 0-32 (0 = one by one).
+# Not read since 1.9.0.7 (kept so an older configuration still loads).
 # Environment override: KAME_PROBE_BURST.
 probe_burst_max_legs: 16
 
-# v1.8.2.8. Wait for the first token: how long a key may stay silent before the
-# next one is asked. auto (default): learned per model, far past its usual first
-# word (20-120 s; 60-300 s for thinking models); never for a model on this
-# machine. timed: stream_silence_timeout_seconds. off: 120 s.
+# v1.8.2.8. Wait for the first token. auto (default): no silent request is cut
+# on a timer - a second request races it instead (your next model first, at
+# about twice your model's usual first word), and one still silent after 600 s
+# at least is ended as a dead connection; never for a model on this machine.
+# Since 1.9.0.7 timed and off work as auto here.
 # Environment: KAME_FIRST_TOKEN_WAIT.
 first_token_wait: auto
 
-# With first_token_wait: timed - seconds without a first token before the key
-# is dropped (a quarter of it from the third try on). Range 0-3600.
+# Not read here since 1.9.0.7 (kept so an older configuration still loads).
 # Environment: KAME_STREAM_SILENCE_TIMEOUT.
 stream_silence_timeout_seconds: 0
 
@@ -120,7 +120,10 @@ reply_notice: always
 # -1-10. Environment: KAME_STREAM_RESUME_LIMIT.
 stream_resume_limit: -1
 
-# The speed boost's numbers, as on Hermes. Rarely worth changing.
+# The old speed boost's numbers. Since 1.9.0.7 budget, burst and long-prompt
+# limit are not read; quantile and the two cold times are read only when Agent
+# Zero names a chat (one more key for that background job). Rarely worth
+# changing.
 hedge_budget_pct: 10
 hedge_burst: 3
 hedge_quantile: 90
@@ -129,8 +132,8 @@ hedge_cold_reasoning_s: 30
 hedge_max_prompt_tokens: 32000
 
 # v1.8.4.3. How long a reply may stay quiet after it started thinking, with
-# nothing shown yet, before it is asked again on another key (and later on the
-# next model of your list). Its thoughts keep showing live meanwhile. Empty
+# nothing shown yet, before it is asked again: on your next model first, or on
+# another key of the same model. Its thoughts keep showing live meanwhile. Empty
 # (default): learned for each model - 8 to 20 seconds, longer for a model that
 # is quiet by nature, never above 90; 20 before it has learned. A number
 # replaces that; 0 turns the watch off. Range 0-120.
@@ -166,8 +169,9 @@ pacing_rpm_overrides: ""
 # Environment: KAME_KEY_REGION_OVERRIDES.
 key_region_overrides: ""
 
-# Troubleshooting: stop backups and keys asked together (KAME_HEDGING_DISABLED),
-# stop continuing cut answers (KAME_STREAM_STITCH_DISABLED).
+# Troubleshooting: stop every request beside a reply, one at a time as Speed
+# Saver (KAME_HEDGING_DISABLED); stop continuing cut answers
+# (KAME_STREAM_STITCH_DISABLED).
 hedging_disabled: false
 stream_stitch_disabled: false
 

@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.0.6-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.0.7-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](#verified)
 [![Native host tests](https://img.shields.io/badge/remote_native_hosts-3%2F3_passed-brightgreen.svg)](#verified)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -65,7 +65,7 @@ Before you remove the plugin, run `/kame-keys undo`: Agent Zero then keeps one v
 /a0/usr/plugins/api_rotation_by_kame/
 ```
 
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.0.6 — ACTIVE` in the log.
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.0.7 — ACTIVE` in the log.
 
 | | |
 |---|---|
@@ -268,7 +268,7 @@ Rarely, by design: Agent Zero makes the call and KAME only chooses the key. Ever
 <details>
 <summary><b>I only have one key. Does KAME help?</b></summary>
 
-Yes: the right wait for each error, the one-hour ceiling, the chat notice and the unusable-response floor all apply. A reply that stops mid-thought is asked again on the same key, a busy refusal moves the reply to your next model at once, and an answer that goes silent half-way is continued.
+Yes: the right wait for each error, the one-hour ceiling, the chat notice and the unusable-response floor all apply. A reply that says nothing or stops mid-thought is asked again on the same key (your next model first), a busy refusal moves the reply to your next model at once, and an answer that goes silent half-way is continued.
 </details>
 
 <details>
@@ -366,20 +366,20 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 | Setting | Default | What it does |
 |---|---|---|
 | `fallback_models` | empty | Your fallback models, one `provider/model` per line (optional `@ api_base`), edited in rows on the **Fallback models** tab of the API Rotation page (a line written by hand is kept as it is). When your chat model cannot answer and nothing has been shown yet, the first that can answers. Empty = never switch (`KAME_FALLBACK_MODELS`) |
-| `model_switch` | `auto` | *Fallback*: your list is one pool with your chat model first. `auto` falls back at once when your provider is busy or every key rests, otherwise after about three times your model's usual first-word time (6–20 s, learned); every reply starts on your chat model again; `timed` ("Set time") after the number below; `never` (`KAME_MODEL_SWITCH`) |
-| `failover_after_seconds` | `60` | *Fallback after*. With `model_switch: timed`: seconds a reply waits with nothing on screen before the next model answers it (`KAME_FAILOVER_AFTER`) |
+| `model_switch` | `auto` | *Fallback*: your list is one pool with your chat model first. `auto` asks your next model at once when your model is busy, out of today's quota or has every key resting, and beside a reply that is late (about twice your model's usual first word, at most 22 s, 30 s for a thinking model; learned); the first to answer is shown and every reply starts on your chat model again; `timed` ("Set time") works as `auto` since 1.9.0.7, except a time of 0, which turns switching off as `never`; `never` (`KAME_MODEL_SWITCH`) |
+| `failover_after_seconds` | `60` | *Fallback after*. With `model_switch: timed`, only `0` is read since 1.9.0.7: every reply stays on your chat model, as `never`; any other number works as `auto` (`KAME_FAILOVER_AFTER`) |
 | `reply_notice` | `always` | One line when a reply ends: its time and the model of each step; `switches` = only when a fallback model answered; `never` (`KAME_REPLY_NOTICE`) |
 | `max_total_wait_seconds` | `0` | *Give up after* (advanced): `0` = never give up, wait for a key or use the fallback list; a number gives up with the error after that long (`KAME_MAX_TOTAL_WAIT`) |
-| `hedge_mode` | `adaptive` | Speed: Saver · 1x (`off`) one key at a time; Balanced · up to 1.1x (`adaptive`) races a backup key for a slow first word and asks keys together when quota runs dry; Faster · up to 1.3x (`max`) does the same a notch sooner with three times the budget and goes back to Balanced for 10 minutes when one of the model's keys hits a rate limit. A good reply always sends one request; the multipliers follow `hedge_budget_pct` (`KAME_HEDGE_MODE`) |
-| `probe_burst_max_legs` | `16` | Most keys asked together when quota runs dry; `0` = one by one (`KAME_PROBE_BURST`) |
-| `first_token_wait` | `auto` | Wait for the first token: `auto` drops a key silent far past its model's usual first word (20–120 s, 60–300 s for thinking models; never a local model); `timed` the number below; `off` (`KAME_FIRST_TOKEN_WAIT`) |
-| `stream_silence_timeout_seconds` | `0` | With `first_token_wait: timed`: seconds a key may stay silent (`KAME_STREAM_SILENCE_TIMEOUT`) |
+| `hedge_mode` | `adaptive` | Speed: Saver · 1x (`off`) one request at a time; Balanced (`adaptive`) races a late reply on your next model (another key of the same model when no other model can answer); Faster (`max`) is the same as Balanced since 1.9.0.7. A good reply always sends one request; the panel's counter shows the extra requests really sent (`KAME_HEDGE_MODE`) |
+| `probe_burst_max_legs` | `16` | Not read since 1.9.0.7: a model out of quota is walked one key at a time beside your next model, never in a burst (`KAME_PROBE_BURST`) |
+| `first_token_wait` | `auto` | Wait for the first token: `auto` never cuts a silent request on a timer: a second request races it (your next model at about twice your model's usual first word, 6 s before it is measured, 12 s for a thinking model; alone, another key of the same model after 6 s, 30 s for thinking models, then at its slowest usual first word) and a request still silent after 600 s at least ends as a dead connection; never a local model. Since 1.9.0.7 `timed` and `off` work as `auto` in Agent Zero (`KAME_FIRST_TOKEN_WAIT`) |
+| `stream_silence_timeout_seconds` | `0` | Not read in Agent Zero since 1.9.0.7 (Hermes reads it with `first_token_wait: timed`); kept so an older configuration still loads (`KAME_STREAM_SILENCE_TIMEOUT`) |
 | `stream_resume_limit` | `-1` | A reply cut mid-stream is continued on the next key from where it stopped, shown once; `-1` = while it progresses, `0` = start again (`KAME_STREAM_RESUME_LIMIT`) |
 | `pacing_rpm_overrides` | empty | Requests per minute per model, e.g. `google:gemini/gemini-2.5-flash=10`; KAME also learns them from real 429s (`KAME_PACING_RPM_OVERRIDES`) |
 | `key_region_overrides` | empty | Region per key for Vertex / Bedrock behind an endpoint that hides it, `k3f9a1=us-central1` (`KAME_KEY_REGION_OVERRIDES`) |
-| `hedge_budget_pct` · `hedge_burst` · `hedge_quantile` · `hedge_cold_s` · `hedge_cold_reasoning_s` · `hedge_max_prompt_tokens` | `10` · `3` · `90` · `6` · `30` · `32000` | The speed boost's numbers, same as Hermes (`KAME_HEDGE_*`) |
+| `hedge_budget_pct` · `hedge_burst` · `hedge_quantile` · `hedge_cold_s` · `hedge_cold_reasoning_s` · `hedge_max_prompt_tokens` | `10` · `3` · `90` · `6` · `30` · `32000` | The old speed boost's numbers. Since 1.9.0.7 the budget, the burst and the long-prompt limit are not read; the percentile and the two cold times only when Agent Zero names a chat (one more key for that background job) (`KAME_HEDGE_*`) |
 | `answer_quiet_s` | 45 | How long a reply that has already started to show its answer may stay completely silent (the provider sends nothing at all) before KAME cuts it and asks again to continue it, on another key or on the same key when it is the only one. What you already read stays. `0` turns the watch off; a model on your own machine is never cut (`KAME_ANSWER_QUIET_S`) |
-| `thought_quiet_s` | empty (learned) | How long a reply may stay quiet after it started thinking, with nothing shown yet, before it is asked again on another key and later on the next model of your list; its thoughts keep showing live. Empty: learned for each model (8 to 20 s, never above 90; 20 s before it has learned). A number replaces it, `0` turns the watch off (`KAME_THOUGHT_QUIET_S`) |
+| `thought_quiet_s` | empty (learned) | How long a reply may stay quiet after it started thinking, with nothing shown yet, before it is asked again: on your next model first, or on another key of the same model when no other model can answer; its thoughts keep showing live. Empty: learned for each model (8 to 20 s, never above 90; 20 s before it has learned). A number replaces it, `0` turns the watch off (`KAME_THOUGHT_QUIET_S`) |
 | `max_hold_seconds` | `3600` | No key sits out longer than this (`KAME_MAX_HOLD`) |
 | `unsized_throttle_backoff` | on | The 1-2-4-8s ladder for Gemini's bare `RESOURCE_EXHAUSTED` (`KAME_UNSIZED_BACKOFF`) |
 | `unsized_backoff_max_seconds` | `64` | Where that ladder stops growing (`KAME_UNSIZED_BACKOFF_MAX`) |
@@ -395,7 +395,7 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 | `rotation_disabled` | off | Turn KAME off without uninstalling it (`KAME_ROTATION_DISABLED`) |
 | `spread_disabled` | off | First ready key in the order written, not the least loaded (`KAME_SPREAD_DISABLED`) |
 | `carousel_disabled` | off | One attempt per call; the error goes back to Agent Zero (`KAME_CAROUSEL_DISABLED`) |
-| `hedging_disabled` | off | No backups and no keys asked together: one key at a time (`KAME_HEDGING_DISABLED`) |
+| `hedging_disabled` | off | No request beside a reply, everywhere: one request at a time, as Speed Saver (`KAME_HEDGING_DISABLED`) |
 | `stream_stitch_disabled` | off | A cut reply starts again instead of continuing (`KAME_STREAM_STITCH_DISABLED`) |
 
 </details>
@@ -406,6 +406,7 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 
 | Check | Result |
 |---|---|
+| **1.9.0.7** — offline suites | the full suite on a virtual clock, no real Agent Zero, with the tests of the decision core shared with Hermes; the owner's evenings replayed on a fake Google against 1.9.0.6 (`tools/scenario_a0.py`); nothing new read from or patched in Agent Zero (the v2.16 checks of 1.9.0.5 stand) |
 | **1.9.0.6** — offline suites | the full suite (111 files) on a virtual clock, no real Agent Zero; nothing new read from or patched in Agent Zero (the v2.16 checks of 1.9.0.5 stand); CI on 3 OS × Python 3.11–3.14 and native Agent Zero v2.12, v2.13, v2.15, v2.16 |
 | **1.9.0.5** — offline suites | the full suite (104 files) green on a virtual clock, no real Agent Zero; checked against Agent Zero v2.16 (14 of 15 patch points unchanged, 27 of 27 host facts, live harness green) |
 | **1.9.0.3** — offline suites | Run on a virtual clock, no real Agent Zero: the full suite (95 files), 5,000 calls with random refusals, cuts, timeouts and backups (`tools/chaos.py --hedge`) and 200 raced replies (`tools/race_chaos.py`): 0 defects. The same rules were checked live on Hermes 1.9.0.3 |
@@ -447,6 +448,21 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 </details>
 
 <a id="new"></a>
+<details>
+<summary><b>📣 What's new in 1.9.0.7</b></summary>
+
+> **1.9.0.7 — one decision core decides every request.** Kept in step with Hermes 1.9.0.7: both apps ask the same core what to do after every refusal.
+
+- **A model that cannot use the prompt cache is answered anyway:** the same key is asked again at once without the cache, and the model is remembered.
+- **A model-specific error hands the reply to your list and never ends it:** a list model that is only busy or resting is waited for; the first model's error is shown only when every model refused the request itself.
+- **One answer per kind of refusal:** a key's quota moves to the next key at once; a busy model moves to the next model at once (on its first 503 one other key of it is asked once, beside the next model; after a second 503, none); Google's refusal of repeated copies holds this conversation off Google for 40 s while another provider answers. A refusal is recorded on the model and key that got it.
+- **Backups by the same rules:** a backup leaves only when the first request is late for its model, on another model first, within a tenth of the model's requests; a silent paid request is never cut while no other answered.
+- **Every request in `calls.jsonl`** — each backup and probe too — with its role, model, conversation and quota bucket. Never a key, never the text.
+- **Background jobs keep off your chat's quota.**
+- **The page:** settings tooltips stay up ([issue #2](https://github.com/Kame696/kame-api-rotation-for-agent-zero/issues/2)); a waiting reply says what holds it and whether Clear pool can help.
+</details>
+
+<a id="new-1906"></a>
 <details>
 <summary><b>📣 What's new in 1.9.0.6</b></summary>
 
@@ -611,6 +627,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
+| **v1.9.0.7** | One decision core decides every request | The same core as Hermes: one answer per kind of refusal (a key's quota, a busy model, Google's repeated-copy lock, a cache refusal); backups by one set of rules; every request in calls.jsonl; background jobs off the chat's quota; tooltips stay up; the page says what holds a waiting reply |
 | **v1.9.0.6** | A reply is never stopped, many sessions never block each other | A refused best model waits for a busy list; a busy list model is asked again; a refused request walks the list once; a mistyped model is named and skipped; no lock held across disk, sleep or network; the live line shows the running time, a pulsing dot and the end state; ⓘ How to install or configure |
 | **v1.9.0.5** | While every key rests, one is asked again | After 20 s (then 40, 80, 160, every 300 s) the waiting request goes to one resting key, so a healthy provider answers at once; an account-wide hold needs a second model; reset says what it cleared; keys are checked when added; `/kame-keys undo` leaves Agent Zero with one key per provider; verified on Agent Zero v2.16 |
 | **v1.9.0.4** | The race asks the model that answers, when it usually answers | A model that keeps failing is left out of the race and the fastest model of your list goes first, at its own usual first word; first-word times kept on disk; a raced model that fails is replaced by another key; no timer spin on Windows Python 3.11/3.12 |

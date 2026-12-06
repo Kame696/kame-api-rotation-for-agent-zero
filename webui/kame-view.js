@@ -129,6 +129,43 @@ export function fmtLeft(seconds, nowMs = Date.now()) {
   return `back at ${two(at.getHours())}:${two(at.getMinutes())}`;
 }
 
+// -- 1.9.0.7 (A6, plan H11): what holds a waiting reply -----------------------------------------------
+
+/** The words of tests/fixtures/blocking_words_1907.json (a test compares them), with the product named as this page
+ *  names it (1.9.0.3 C4): "API Rotation" where the shared words say "KAME".
+ *  `{s}` a time left, `{time}` a clock time, `{model}` a model, `{n}` of `{m}`. */
+export const BLOCKING_WORDS = {
+  lock: "Google is refusing repeated copies of this conversation for a moment - API Rotation asks again in {s}. Clear pool cannot help.",
+  busy: "Every model of your list is overloaded right now ({n} of {m}) - API Rotation asks again in {s}. Clear pool cannot help.",
+  day: "Today's free quota is used on {n} of {m} keys for {model} (back at {time}). Clear pool cannot help.",
+  rests: "{n} keys are resting on the provider's own time (back in {s}). Clear pool lets API Rotation try them now; the provider may refuse again.",
+};
+
+/** One blocking text from its kind and its fields; "" for a kind with no words. */
+export function blockingText(kind, fields) {
+  const template = BLOCKING_WORDS[kind];
+  if (!template) return "";
+  return template.replace(/\{(\w+)\}/g, (_m, name) => (fields && fields[name] !== undefined && fields[name] !== null ? String(fields[name]) : ""));
+}
+
+/** A short time left for the blocking line: `35 s`, `12 min`, `2 h 05 min`. */
+function leftShort(seconds) {
+  const left = Math.max(0, Number(seconds) || 0);
+  if (left < 59.5) return `${Math.max(1, Math.round(left))} s`;
+  const minutes = Math.round(left / 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${two(minutes % 60)} min`;
+}
+
+/** The page's line for `activity.blocking` (the decision core's `blocking()`): `{kind, text, clearPoolHelps}`,
+ *  or null when nothing holds the reply. */
+export function blockingLine(blocking, nowMs = Date.now()) {
+  if (!blocking || !BLOCKING_WORDS[blocking.kind]) return null;
+  const left = untilEpoch(blocking.until, nowMs) ?? 0;
+  const fields = { s: leftShort(left), n: blocking.n, m: blocking.m, model: blocking.model || "your model", time: clockOf(blocking.until) };
+  return { kind: blocking.kind, text: blockingText(blocking.kind, fields), clearPoolHelps: !!blocking.clear_pool_helps };
+}
+
 /** `back in 12 min` / `back at 15:40`: a time left, ready to follow a name. */
 export function backIn(seconds, nowMs = Date.now()) {
   const text = fmtLeft(seconds, nowMs);
@@ -699,39 +736,38 @@ export function groupMoves(view, limit = 6) {
       count: move.count || 1,
       last_at: move.last_at,
       kind: move.kind,
+      // 1.9.0.7 (A6): a key that stays the same while the row is the same (its count and time may change)
+      id: `${move.kind}|${move.key || move.identity || ""}|${move.reason || ""}|${move.first_at || ""}`,
     }));
 }
 
 // -- speed and quota ---------------------------------------------------------------------------
 
-/** What the speed mode has really cost, against what it may. `{text, over}` or null. */
+/** What the speed mode has really cost. `{text, over}` or null.
+ *
+ * 1.9.0.7 (Hermes `speedCostParts`): Speed holds no budget any more (nothing reads `hedge_budget_pct`; the decision
+ * core keeps the requests it sends for a late reply within a tenth of a model's own, and a reply may need more beside
+ * them), so the line says what was really spent and how many of those requests went to other models of the list;
+ * "Speed allows about +10%" promised a cap nothing enforces. Saver sends none. */
 export function speedCostLine(speed) {
-  if (!speed || !speed.cap_pct || !speed.hour) return null;
+  if (!speed || speed.mode === "off" || !speed.hour) return null;
   const hour = speed.hour;
-  const cap = speed.cap_pct;
-  // 1.9.0.3 (C3): only backup requests draw from the Speed budget, so only they are compared with what Speed allows
-  const limitedPct = hour.limited_pct ?? null;
-  const over = limitedPct !== null && cap > 0 && limitedPct > cap * 1.5;
   const sinceStart = speed.since_start;
-  const burst = Number(hour.burst ?? 0);
   const race = Number(hour.race ?? 0);
   const rescue = Number(hour.rescue ?? 0);
-  const unlimited = [];
-  if (burst > 0) unlimited.push(`${burst} asked together while keys were running dry`);
-  if (race > 0) unlimited.push(`${race} asked of ${race === 1 ? "another model" : "other models"} of your list`);
   const parts = [
     hour.replies
-      ? `Backup requests this hour: +${limitedPct ?? 0}% (${hour.replies} replies). Speed allows about +${cap}%.`
-      : `No replies this hour yet. Speed allows about +${cap}% backup requests.`,
-    unlimited.length ? `Not limited by Speed: ${unlimited.join(", ")}.` : "",
+      ? `Extra requests this hour: +${hour.extra_pct ?? 0}% (${hour.replies} replies).`
+      : "No replies this hour yet.",
+    race > 0 ? `${race} of them asked ${race === 1 ? "another model" : "other models"} of your list.` : "",
     // 1.8.4.3: a re-ask of a reply that stopped mid-thought is told, and how many paid off
     rescue > 0 ? `${rescue} re-asked ${rescue === 1 ? "a reply that stopped" : "replies that stopped"} mid-thought.` : "",
     rescue > 0 && Number(hour.rescue_won ?? 0) > 0 ? `${hour.rescue_won} of the re-asks answered first.` : "",
-    sinceStart?.replies && sinceStart.limited_pct !== null && sinceStart.limited_pct !== undefined
-      ? `Since Agent Zero started: +${sinceStart.limited_pct}% backup requests.`
+    sinceStart?.replies && sinceStart.extra_pct !== null && sinceStart.extra_pct !== undefined
+      ? `Since Agent Zero started: +${sinceStart.extra_pct}% extra requests.`
       : "",
   ];
-  return { text: parts.filter(Boolean).join(" "), over };
+  return { text: parts.filter(Boolean).join(" "), over: false };
 }
 
 /** Requests per model, conversation versus background jobs (titles, summaries...), from `quota_use`. */

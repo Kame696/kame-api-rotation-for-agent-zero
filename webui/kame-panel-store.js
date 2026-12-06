@@ -18,6 +18,7 @@ import {
   REASON_WORDS,
   backIn,
   backgroundUseLines,
+  blockingLine,
   STALE_READING_S,
   clockOf,
   durationWords,
@@ -312,6 +313,15 @@ function eventAgo(secondsAgo) {
   return `${Math.round(s / 86400)}d ago`;
 }
 
+/** Issue #1: the first row of the list is the chat model itself (Agent Zero's own model settings, not KAME's
+ *  config), never a fallback entry; a model on the user's own machine is never used as one either. */
+export function mainChatNote(entry) {
+  if (entry?.local && !entry?.in_list) {
+    return "(your chat model, from Agent Zero's model settings - it runs on your machine, so API Rotation never uses it as a fallback)";
+  }
+  return "(your chat model, from Agent Zero's model settings - not a fallback entry)";
+}
+
 function modelOnly(identity) {
   const text = String(identity ?? "");
   const at = text.indexOf(":");
@@ -351,14 +361,18 @@ const model = {
   providers: [],
   _timer: null,
   _tick: null,
+  // 1.9.0.7 (A6, issue #2): the reading last shown, as text, and whether the pointer rests on a tooltip
+  _dataText: "",
+  hoverHold: false,
 
   async onOpen() {
     this.cleanup();
     this._open = true;
     // The timers first: a panel closed while the first fetch is in flight must
     // not leave a poll running (cleanup clears it).
-    this._timer = setInterval(() => this.refresh(), REFRESH_MS);
-    this._tick = setInterval(() => { this.now = Date.now(); }, 1000);
+    this._timer = setInterval(() => this.refresh(true), REFRESH_MS);
+    // 1.9.0.7 (A6, issue #2): the clock that moves the countdowns stands still while a tooltip is read too
+    this._tick = setInterval(() => { if (!this.hoverHold) this.now = Date.now(); }, 1000);
     await this.refresh();
     await this.prepareSearch();
   },
@@ -403,11 +417,31 @@ const model = {
     this._tick = null;
   },
 
-  async refresh() {
+  /** 1.9.0.7 (A6, issue #2): a tooltip (a `title`) under the pointer, on any tab, holds the timer's reading, so the
+   *  element under it is not drawn again while it is read (a title with a countdown changes every second). */
+  pointerOver(event) {
+    const el = event && event.target;
+    this.hoverHold = !!(el && typeof el.closest === "function" && el.closest("[title]"));
+  },
+  pointerOut(event) {
+    const to = event && event.relatedTarget;
+    this.hoverHold = !!(to && typeof to.closest === "function" && to.closest("[title]"));
+  },
+
+  /** Read the status. `fromTimer`: the once-a-second reading, held while a tooltip is read. 1.9.0.7 (A6):
+   *  a reading equal to the last one (but for its own clock, `generated_at`) keeps the same `data` object, so
+   *  nothing is drawn again. */
+  async refresh(fromTimer = false) {
     if (this.loading) return;
+    if (fromTimer && this.hoverHold) return;
     this.loading = true;
     try {
-      this.data = await callJsonApi(STATUS, { panel: true });
+      const data = await callJsonApi(STATUS, { panel: true });
+      const text = JSON.stringify(data, (name, value) => (name === "generated_at" ? undefined : value));
+      if (text !== this._dataText || !this.data) {
+        this._dataText = text;
+        this.data = data;
+      }
       this.now = Date.now();
       this.fetchedAt = this.now;
       this.error = "";
@@ -560,6 +594,10 @@ const model = {
   },
   details(m) {
     return !m.line || !!this.whyOpen[m.name];
+  },
+  /** 1.9.0.7 (A6, H11): what holds the waiting reply, in the shared words, or null. */
+  get blocking() {
+    return blockingLine(this.activity?.blocking, this.now);
   },
   get moves() {
     return groupMoves(this.view, 6).map((m) => ({ ...m, ago: m.last_at ? ago(this.now / 1000 - m.last_at) : "" }));
@@ -1194,14 +1232,17 @@ const model = {
         const back = pool.soonest_s != null ? Math.max(0, pool.soonest_s - this.readAgeS) : null;
         state = `all ${pool.keys} keys resting${back !== null ? `, back in ${duration(back)}` : ""}`;
       }
-      return { n: index + 1, identity: model.identity, yours: model.entry?.role === "primary", state };
+      const yours = model.entry?.role === "primary";
+      return { n: index + 1, identity: model.identity, yours, note: yours ? mainChatNote(model.entry) : "", state };
     });
     return {
       why: fb.why,
       warning: typeof fb.warning === "string" ? fb.warning : "",
       missing: missingModelLines(this.view),      // 1.9.0.6 (A6b)
       entries,
-      how: "Change this list in the Fallback models tab. Background jobs are never raced and never switch on their own account; a stopped important job goes down your list once.",
+      // 1.9.0.7 (Hermes plugin.js, H10 on the walk): a background job may move down the list where the chat's quota
+      // allows; "never raced and never switch on their own account" described 1.8.x
+      how: "Change this list in the Fallback models tab. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.",
     };
   },
   /** "This Agent Zero process": the counters of this process, the ones that are not zero shown with what they mean. */

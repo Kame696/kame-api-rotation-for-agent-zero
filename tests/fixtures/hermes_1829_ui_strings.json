@@ -117,9 +117,9 @@
       "key": "model_switch",
       "kind": "string",
       "title": "Fallback",
-      "help": "Uses the fallback models you set in Hermes (hermes fallback add), as one big pool where your best model always comes first. Every reply starts on your best model and uses all of its keys. The reply goes to the next model of your list only when that model cannot answer: the provider says it is busy (two keys answer 'overloaded' or time out: at once, whatever the setting), every key is resting, or nothing has come back in time. Automatic: in time is about three times the model's usual first word, 6 to 20 s, learned on this computer. Set time: the seconds below. Never: always wait for this model's keys. The next reply starts on your best model again; one API Rotation knows is still busy or resting is passed down without spending a request. Nothing switches after part of an answer is on screen.",
+      "help": "Uses the fallback models you set in Hermes (hermes fallback add), as one big pool where your best model always comes first. Every reply starts on your best model and uses all of its keys. Your next model is asked at once when your model says it is busy, is out of today's quota or has every key resting, and beside a reply that is late; the first to answer is shown. Automatic: late is about twice the model's usual first word, at most 22 s (30 s for a model that thinks), learned on this computer (6 s before it is measured, 12 s for a model that thinks). Set time: since 1.9.0.7 the same as Automatic, except a time of 0, which turns switching off as Never. Never: always wait for this model's keys. The next reply starts on your best model again; one API Rotation knows is still busy or resting is passed down without spending a request. Nothing switches after part of an answer is on screen.",
       "when": "Leave on Automatic. Never if you would rather always wait for the model you picked.",
-      "detail": "Uses the fallback models you set in Hermes (hermes fallback add), as one big pool where your best model always comes first. Every reply starts on your best model and uses all of its keys. The reply goes to the next model of your list only when that model cannot answer: the provider says it is busy (two keys answer 'overloaded' or time out: at once, whatever the setting), every key is resting, or nothing has come back in time. Automatic: in time is about three times the model's usual first word, 6 to 20 s, learned on this computer. Set time: the seconds below. Never: always wait for this model's keys. The next reply starts on your best model again; one API Rotation knows is still busy or resting is passed down without spending a request. Nothing switches after part of an answer is on screen.",
+      "detail": "Uses the fallback models you set in Hermes (hermes fallback add), as one big pool where your best model always comes first. Every reply starts on your best model and uses all of its keys. Your next model is asked at once when your model says it is busy, is out of today's quota or has every key resting, and beside a reply that is late; the first to answer is shown. Automatic: late is about twice the model's usual first word, at most 22 s (30 s for a model that thinks), learned on this computer (6 s before it is measured, 12 s for a model that thinks). Set time: since 1.9.0.7 the same as Automatic, except a time of 0, which turns switching off as Never. Never: always wait for this model's keys. The next reply starts on your best model again; one API Rotation knows is still busy or resting is passed down without spending a request. Nothing switches after part of an answer is on screen.",
       "impact": "high",
       "advanced": false,
       "units": "",
@@ -148,9 +148,9 @@
       "key": "failover_after_seconds",
       "kind": "number",
       "title": "Fallback after (seconds)",
-      "help": "Only with Fallback set to 'Set time': when a reply has waited this long with nothing on screen (keys resting, failing or slow), it goes to the next model of your list. A busy provider goes at once, whatever this number.",
-      "when": "Only with 'Set time'. Lower to fall back sooner, raise to stay on your best model longer.",
-      "detail": "Works only when you have set fallback models in Hermes (hermes fallback add); with no list nothing ever switches. When every key of the model you picked is resting and the soonest one is more than this many seconds away, API Rotation stops waiting and lets Hermes answer with the next model in your list. Hermes brings you back to the model you picked on the next message once its keys return. Short rests (a minute of rate limit) are waited out on the model you picked. 0 means never hand over. API Rotation itself never chooses a model.",
+      "help": "Only with Fallback set to 'Set time'. Since 1.9.0.7 only 0 is read: it keeps every reply on the model you picked. Any other number works as Automatic.",
+      "when": "Rarely. Since 1.9.0.7 only 0 matters: it turns switching off, as Never.",
+      "detail": "Works only when you have set fallback models in Hermes (hermes fallback add); with no list nothing ever switches. Read only with Fallback set to 'Set time', and since 1.9.0.7 only as 0: a time of 0 keeps every reply on the model you picked, as Never. Any other number works as Automatic: your next model is asked beside a late reply at a time API Rotation learns from the model. API Rotation itself never chooses a model.",
       "impact": "medium",
       "advanced": false,
       "units": "seconds",
@@ -250,7 +250,7 @@
       "title": "Ignore my fallback list",
       "help": "Off (default): the fallback models you set in Hermes take over when your keys are out; on: always wait for your keys.",
       "when": "Only if you keep a fallback list in Hermes but want API Rotation to wait for your keys anyway.",
-      "detail": "API Rotation itself never chooses a model. Off (the default): if you have set fallback models in Hermes (hermes fallback add), they are used automatically when every key of your model is resting for long, and Hermes comes back to your model once its keys return. With no list nothing ever switches. On: your list is ignored and API Rotation waits for your keys however long that takes, and tells Hermes not to fall back on the errors it classifies (Hermes can still move on its own for some errors it sees itself, such as repeated timeouts). Summarisation and titling are routed by Hermes on a lane this cannot reach.",
+      "detail": "API Rotation itself never chooses a model. Off (the default): if you have set fallback models in Hermes (hermes fallback add), they are used automatically when your model is busy, out of today's quota or has every key resting, and beside a reply that is late; the next reply starts on your model again. With no list nothing ever switches. On: your list is ignored and API Rotation waits for your keys however long that takes, and tells Hermes not to fall back on the errors it classifies (Hermes can still move on its own for some errors it sees itself, such as repeated timeouts). Summarisation and titling are routed by Hermes on a lane this cannot reach.",
       "impact": "low",
       "advanced": true,
       "units": "",
@@ -271,9 +271,9 @@
       "key": "hedge_mode",
       "kind": "string",
       "title": "Speed",
-      "help": "How soon API Rotation races a second key when a reply is late. The line under the buttons says what the chosen mode costs in extra requests.",
-      "when": "Leave on Balanced. Saver if every extra request costs you money; Faster if speed matters more than a few extra requests.",
-      "detail": "When a reply is slower than usual, send a backup request on another key and use whichever answers first. Balanced learns each model's usual wait and only races the slow calls; Faster does the same a notch sooner and more often, within a larger budget, and steps back to Balanced for 10 minutes when a key hits a rate limit.",
+      "help": "Whether API Rotation races a late reply with your next model. The line under the buttons says what the chosen mode does.",
+      "when": "Leave on Balanced. Saver if every extra request costs you money. Faster is the same as Balanced since 1.9.0.7.",
+      "detail": "When a reply is late, ask your next model beside it (another key of the same model when no other model can answer) and use whichever answers first. Balanced learns each model's usual first word and races only the late replies. Since 1.9.0.7 Faster does the same as Balanced: one decision sets when, for both. Saver sends one request at a time.",
       "impact": "high",
       "advanced": false,
       "units": "",
@@ -292,23 +292,23 @@
       ],
       "choice_labels": {
         "off": "Saver · 1x",
-        "adaptive": "Balanced · up to 1.1x",
-        "max": "Faster · up to 1.3x"
+        "adaptive": "Balanced",
+        "max": "Faster = Balanced"
       },
       "choice_help": {
-        "off": "One request per reply, never more: the cheapest, and a slow reply simply waits.",
-        "adaptive": "A second key races only a reply that is slower than twice its usual time, so over a day it uses at most about 10% more requests.",
-        "max": "Races a little sooner and more often, at most about 30% more requests, and goes back to Balanced by itself for 10 minutes whenever one of that model's keys hits a rate limit."
+        "off": "One request at a time, never more: the cheapest, and a slow reply simply waits.",
+        "adaptive": "A reply that is late is raced on your next model and the first to answer is shown; the counter below shows what was really spent.",
+        "max": "Since 1.9.0.7 the same as Balanced: one decision sets when a late reply is raced, for both."
       },
-      "choice_footnote": "Balanced and Faster may also race your next model when a reply is already about 3x slower than usual, and ask several keys at once when a model runs out of quota - the counter below shows what was really spent."
+      "choice_footnote": "Balanced and Faster may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time - the counter below shows what was really spent."
     },
     {
       "key": "first_token_wait",
       "kind": "string",
       "title": "Wait for the first token",
-      "help": "How long a key may stay silent before API Rotation drops it and asks the next one. Automatic learns each model's usual first-word time and drops a key only when it is far past it (30 s at least, 120 s for thinking models, one more second for every 2,000 tokens of the prompt, never more than Hermes' own 120 s); never for a model on this computer. Backup keys still race a slow reply much sooner. Set time: the seconds below. Off: Hermes' own 120 s.",
+      "help": "How long a key may stay silent before API Rotation gives up on it. Automatic never cuts a silent request on a timer: a second request races it instead, and the first to answer wins. With another model in your list, that model is asked at about twice your model's usual first word (6 s before it is measured, 12 s for one that thinks; at most 22 s, 30 s thinking), or at its own usual time when it is usually much faster. Alone, another key of the same model is asked after 6 s for a model not measured yet, 30 s for thinking models, then at its slowest usual first word. A request still silent after 600 s at least is ended as a dead connection. Never for a model on this computer. Set time: the seconds below. Off: Hermes' own read timeout.",
       "when": "Leave on Automatic. Set time only if a provider hangs in silence and Automatic is too patient for you.",
-      "detail": "How long a key may stay silent before API Rotation drops it and asks the next one. Automatic learns each model's usual first-word time and drops a key only when it is far past it (30 s at least, 120 s for thinking models, one more second for every 2,000 tokens of the prompt, never more than Hermes' own 120 s); never for a model on this computer. Backup keys still race a slow reply much sooner. Set time: the seconds below. Off: Hermes' own 120 s.",
+      "detail": "How long a key may stay silent before API Rotation gives up on it. Automatic never cuts a silent request on a timer: a second request races it instead, and the first to answer wins. With another model in your list, that model is asked at about twice your model's usual first word (6 s before it is measured, 12 s for one that thinks; at most 22 s, 30 s thinking), or at its own usual time when it is usually much faster. Alone, another key of the same model is asked after 6 s for a model not measured yet, 30 s for thinking models, then at its slowest usual first word. A request still silent after 600 s at least is ended as a dead connection. Never for a model on this computer. Set time: the seconds below. Off: Hermes' own read timeout.",
       "impact": "medium",
       "advanced": false,
       "units": "",
@@ -360,9 +360,9 @@
       "key": "hedge_max_legs",
       "kind": "number",
       "title": "Most parallel requests per call",
-      "help": "1 turns backup requests off. 2 allows one backup per call. 3 lets a chat reply that is still silent after the first backup try a third key (calls that do not stream use one backup at most).",
-      "when": "Lower to 2 to cap a slow call at one backup.",
-      "detail": "1 turns backup requests off. 2 allows one backup per call. 3 lets a chat reply that is still silent after the first backup try a third key (calls that do not stream use one backup at most).",
+      "help": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time.",
+      "when": "Lower to 2 to allow at most one request beside a reply.",
+      "detail": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time.",
       "impact": "medium",
       "advanced": true,
       "units": "legs",
@@ -382,10 +382,10 @@
     {
       "key": "probe_burst_max_legs",
       "kind": "number",
-      "title": "Keys asked at once when quota runs out",
-      "help": "When two keys in a row are refused because their quota is spent, asking the rest one at a time costs almost a second each. API Rotation then asks 4 keys at once, then 8, then 16, and the first that answers wins; in a chat the others are cut (a call that does not stream asks at most 4 at once, and those finish on their own). Keys the provider itself said are still spent are asked all at once, and only they. A key that still had quota and lost the race may have spent one request. 0 or 1 asks one key at a time. Off when backup requests are off; never for background jobs.",
-      "when": "Rarely. Lower it if every request costs you money; 0 asks keys one by one.",
-      "detail": "When two keys in a row are refused because their quota is spent, asking the rest one at a time costs almost a second each. API Rotation then asks 4 keys at once, then 8, then 16, and the first that answers wins; in a chat the others are cut (a call that does not stream asks at most 4 at once, and those finish on their own). Keys the provider itself said are still spent are asked all at once, and only they. A key that still had quota and lost the race may have spent one request. 0 or 1 asks one key at a time. Off when backup requests are off; never for background jobs.",
+      "title": "Quota-run burst (no longer used)",
+      "help": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
+      "when": "Never: nothing reads it since 1.9.0.7.",
+      "detail": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
       "impact": "low",
       "advanced": true,
       "units": "keys",
@@ -405,10 +405,10 @@
     {
       "key": "hedge_budget_pct",
       "kind": "number",
-      "title": "Backup budget (% of calls)",
-      "help": "Roughly what share of calls may carry a backup request. The budget refills as normal calls succeed, so a slow afternoon hedges a few times and then pauses until it is earned back.",
-      "when": "Lower it to spend fewer extra requests on backups; raise it for faster worst cases.",
-      "detail": "Roughly what share of calls may carry a backup request. The budget refills as normal calls succeed, so a slow afternoon hedges a few times and then pauses until it is earned back.",
+      "title": "Backup budget (no longer used)",
+      "help": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
+      "when": "Never: nothing reads it since 1.9.0.7.",
+      "detail": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
       "impact": "medium",
       "advanced": true,
       "units": "% of calls",
@@ -428,10 +428,10 @@
     {
       "key": "hedge_burst",
       "kind": "number",
-      "title": "Backup burst allowance",
-      "help": "How many backups can fire back-to-back after an idle period, before the budget above has been earned back.",
-      "when": "Rarely. How many backups may go out back to back.",
-      "detail": "How many backups can fire back-to-back after an idle period, before the budget above has been earned back.",
+      "title": "Backup burst allowance (no longer used)",
+      "help": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
+      "when": "Never: nothing reads it since 1.9.0.7.",
+      "detail": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
       "impact": "low",
       "advanced": true,
       "units": "backups",
@@ -451,10 +451,10 @@
     {
       "key": "hedge_quantile",
       "kind": "number",
-      "title": "Send backup when slower than usual",
-      "help": "For calls that do not stream: the percentile of learned response times a call must exceed before a backup is sent. 90 means 'slower than 9 calls in 10'. The chat uses its own trigger: twice the model's usual time to the first word.",
-      "when": "Rarely. Lower = backups sooner.",
-      "detail": "For calls that do not stream: the percentile of learned response times a call must exceed before a backup is sent. 90 means 'slower than 9 calls in 10'. The chat uses its own trigger: twice the model's usual time to the first word.",
+      "title": "Backup percentile (no longer used)",
+      "help": "Not read since 1.9.0.7: when a reply is late is learned from each model's own first words (see 'Wait for the first token'); 'Speed' and 'Most parallel requests per call' still turn the requests beside a reply off or cap them. This entry stays only so an older configuration that sets it still loads.",
+      "when": "Never: nothing reads it since 1.9.0.7.",
+      "detail": "Not read since 1.9.0.7: when a reply is late is learned from each model's own first words (see 'Wait for the first token'); 'Speed' and 'Most parallel requests per call' still turn the requests beside a reply off or cap them. This entry stays only so an older configuration that sets it still loads.",
       "impact": "low",
       "advanced": true,
       "units": "percentile",
@@ -474,10 +474,10 @@
     {
       "key": "hedge_cold_s",
       "kind": "number",
-      "title": "First backup while still learning",
-      "help": "Before API Rotation has learned how fast this model usually answers, a call slower than this still gets a backup. Keep it well above the slowest honest first token so a merely normal call is never doubled.",
-      "when": "Rarely. Used only until API Rotation has learned a model's normal speed.",
-      "detail": "Before API Rotation has learned how fast this model usually answers, a call slower than this still gets a backup. Keep it well above the slowest honest first token so a merely normal call is never doubled.",
+      "title": "First backup time (no longer used)",
+      "help": "Not read since 1.9.0.7: when a reply is late is learned from each model's own first words (see 'Wait for the first token'); 'Speed' and 'Most parallel requests per call' still turn the requests beside a reply off or cap them. This entry stays only so an older configuration that sets it still loads.",
+      "when": "Never: nothing reads it since 1.9.0.7.",
+      "detail": "Not read since 1.9.0.7: when a reply is late is learned from each model's own first words (see 'Wait for the first token'); 'Speed' and 'Most parallel requests per call' still turn the requests beside a reply off or cap them. This entry stays only so an older configuration that sets it still loads.",
       "impact": "low",
       "advanced": true,
       "units": "seconds",
@@ -497,10 +497,10 @@
     {
       "key": "hedge_cold_reasoning_s",
       "kind": "number",
-      "title": "First backup while learning (thinking)",
-      "help": "The same threshold, separate for models that think before they answer — a long thinking phase is normal there and must not trigger a backup.",
-      "when": "Rarely. Same as above, for thinking models.",
-      "detail": "The same threshold, separate for models that think before they answer — a long thinking phase is normal there and must not trigger a backup.",
+      "title": "Thinking backup time (no longer used)",
+      "help": "Not read since 1.9.0.7: when a reply is late is learned from each model's own first words (see 'Wait for the first token'); 'Speed' and 'Most parallel requests per call' still turn the requests beside a reply off or cap them. This entry stays only so an older configuration that sets it still loads.",
+      "when": "Never: nothing reads it since 1.9.0.7.",
+      "detail": "Not read since 1.9.0.7: when a reply is late is learned from each model's own first words (see 'Wait for the first token'); 'Speed' and 'Most parallel requests per call' still turn the requests beside a reply off or cap them. This entry stays only so an older configuration that sets it still loads.",
       "impact": "low",
       "advanced": true,
       "units": "seconds",
@@ -521,9 +521,9 @@
       "key": "thought_quiet_s",
       "kind": "number",
       "title": "Quiet limit while thinking",
-      "help": "How long a reply may stay quiet after it started thinking, with nothing shown yet, before API Rotation asks it again on another key (and later on the next model of your list). Its thoughts keep showing live meanwhile. Left alone, API Rotation learns it for each model: 8 to 20 seconds, longer for a model that is quiet by nature, never above 90. A number replaces that; 0 turns the watch off.",
+      "help": "How long a reply may stay quiet after it started thinking, with nothing shown yet, before API Rotation asks it again: on your next model first, or on another key of the same model when no other model can answer. Its thoughts keep showing live meanwhile. Left alone, API Rotation learns it for each model: 8 to 20 seconds, longer for a model that is quiet by nature, never above 90. A number replaces that; 0 turns the watch off.",
       "when": "Rarely. Only to turn the watch off (0) or to set one number for every model.",
-      "detail": "How long a reply may stay quiet after it started thinking, with nothing shown yet, before API Rotation asks it again on another key (and later on the next model of your list). Its thoughts keep showing live meanwhile. Left alone, API Rotation learns it for each model: 8 to 20 seconds, longer for a model that is quiet by nature, never above 90. A number replaces that; 0 turns the watch off.",
+      "detail": "How long a reply may stay quiet after it started thinking, with nothing shown yet, before API Rotation asks it again: on your next model first, or on another key of the same model when no other model can answer. Its thoughts keep showing live meanwhile. Left alone, API Rotation learns it for each model: 8 to 20 seconds, longer for a model that is quiet by nature, never above 90. A number replaces that; 0 turns the watch off.",
       "impact": "low",
       "advanced": true,
       "units": "seconds",
@@ -566,10 +566,10 @@
     {
       "key": "hedge_max_prompt_tokens",
       "kind": "number",
-      "title": "Skip backups for very long prompts",
-      "help": "A backup of a huge prompt spends your token quota twice and never hits a warm cache, so above this size backups are skipped.",
-      "when": "Rarely. Very long prompts are not duplicated, to save quota.",
-      "detail": "A backup of a huge prompt spends your token quota twice and never hits a warm cache, so above this size backups are skipped.",
+      "title": "Long-prompt limit (no longer used)",
+      "help": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
+      "when": "Never: nothing reads it since 1.9.0.7.",
+      "detail": "Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.",
       "impact": "low",
       "advanced": true,
       "units": "tokens",
@@ -659,9 +659,9 @@
       "key": "daily_quota_cooldown_seconds",
       "kind": "number",
       "title": "Daily quota cooldown",
-      "help": "How long a key rests after a daily or account-level refusal — a quota that is genuinely spent. The provider's own retry hint is ignored for these on purpose: it routinely says a minute when the truth is midnight. It does not govern a key the provider *refused* (a 401, a revoked key): that rests twenty seconds and is then offered last, because waiting is not what repairs one — and a key the provider names dead leaves rotation instead of resting.",
+      "help": "How long a key rests after a daily or account-level refusal — a quota that is genuinely spent. The provider's own retry hint is ignored for these on purpose: for a spent daily quota it is often far too short. It does not govern a key the provider *refused* (a 401, a revoked key): that rests twenty seconds and is then offered last, because waiting is not what repairs one — and a key the provider names dead leaves rotation instead of resting.",
       "when": "Only if your provider's daily quota resets at a known time API Rotation cannot read.",
-      "detail": "How long a key rests after a daily or account-level refusal — a quota that is genuinely spent. The provider's own retry hint is ignored for these on purpose: it routinely says a minute when the truth is midnight. It does not govern a key the provider *refused* (a 401, a revoked key): that rests twenty seconds and is then offered last, because waiting is not what repairs one — and a key the provider names dead leaves rotation instead of resting.",
+      "detail": "How long a key rests after a daily or account-level refusal — a quota that is genuinely spent. The provider's own retry hint is ignored for these on purpose: for a spent daily quota it is often far too short. It does not govern a key the provider *refused* (a 401, a revoked key): that rests twenty seconds and is then offered last, because waiting is not what repairs one — and a key the provider names dead leaves rotation instead of resting.",
       "impact": "medium",
       "advanced": true,
       "units": "seconds",
@@ -1027,9 +1027,9 @@
       "key": "hedging_disabled",
       "kind": "flag",
       "title": "Stop adaptive hedging",
-      "help": "When hedging is active and a reply is slower than usual, API Rotation asks a second key (and, if that is slow too, a third) and uses whichever answers first. In the chat the race is decided by the first word: the moment one key starts answering, the others are cut. Each backup is one extra request on a key of another project, held to a budget (about 10% of calls) and stopped by itself when rate limits appear. Turn this on to stop hedging everywhere.",
+      "help": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first: the moment one starts answering, the others are cut. Turn this on to stop every request beside a reply, everywhere: one request at a time, as Speed 'Saver'.",
       "when": "Only to check whether this part of API Rotation is behind a problem.",
-      "detail": "When hedging is active and a reply is slower than usual, API Rotation asks a second key (and, if that is slow too, a third) and uses whichever answers first. In the chat the race is decided by the first word: the moment one key starts answering, the others are cut. Each backup is one extra request on a key of another project, held to a budget (about 10% of calls) and stopped by itself when rate limits appear. Turn this on to stop hedging everywhere.",
+      "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first: the moment one starts answering, the others are cut. Turn this on to stop every request beside a reply, everywhere: one request at a time, as Speed 'Saver'.",
       "impact": "escape",
       "advanced": false,
       "units": "",
@@ -1059,385 +1059,385 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2249
+      "hermes_line": 2280
     },
     {
       "hermes": "What API Rotation did",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2293
+      "hermes_line": 2324
     },
     {
       "hermes": "Quick controls",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2511
+      "hermes_line": 2535
     },
     {
       "hermes": "Getting started",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4437
+      "hermes_line": 4466
     },
     {
       "hermes": "Nothing to report: every reply went straight out.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2361
+      "hermes_line": 2392
     },
     {
       "hermes": "No replies yet.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2354
+      "hermes_line": 2385
     },
     {
       "hermes": "Waiting for your keys. Nothing went wrong on your side.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2358
+      "hermes_line": 2389
     },
     {
       "hermes": "A star helps others find it.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2383
+      "hermes_line": 2414
     },
     {
       "hermes": "Why?",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2653
+      "hermes_line": 2677
     },
     {
       "hermes": "All events →",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2340
+      "hermes_line": 2371
     },
     {
       "hermes": "All settings →",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2517
+      "hermes_line": 2541
     },
     {
       "hermes": "The three you may want to change often. Everything else is in Settings.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2511
+      "hermes_line": 2535
     },
     {
       "hermes": "Wake this model",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2186
+      "hermes_line": 2217
     },
     {
       "hermes": "Try this model now",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2198
+      "hermes_line": 2229
     },
     {
       "hermes": "Wake it",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2179
+      "hermes_line": 2210
     },
     {
       "hermes": "Its keys start again as if never tried; a key that is really spent is refused again. No key is deleted.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2165
+      "hermes_line": 2196
     },
     {
       "hermes": "In the order of your fallback list: API Rotation starts every reply on 1, and goes down the list when a model is busy, slow or out of quota.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2247
+      "hermes_line": 2278
     },
     {
       "hermes": "One ring per provider and model. A key spent on one model keeps its allowance on another.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2248
+      "hermes_line": 2279
     },
     {
       "hermes": "Also used by background jobs",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2254
+      "hermes_line": 2285
     },
     {
       "hermes": "Background jobs and your quota",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2478
+      "hermes_line": 2502
     },
     {
       "hermes": "Titles, summaries and other side jobs spend the same per-model quota as your chats.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2477
+      "hermes_line": 2501
     },
     {
       "hermes": "Nothing wrong.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1756
+      "hermes_line": 1787
     },
     {
       "hermes": "Every model is busy — API Rotation keeps asking, your best first, until one answers.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1772
+      "hermes_line": 1803
     },
     {
       "hermes": "No model can answer right now — API Rotation waits for the first key to come back.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1773
+      "hermes_line": 1804
     },
     {
       "hermes": "Nothing is ready right now — see the models below.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1697
+      "hermes_line": 1728
     },
     {
       "hermes": "Answering now",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1672
+      "hermes_line": 1703
     },
     {
       "hermes": "Everything works without changing anything here. Changes apply on the next message and survive restarts.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3287
+      "hermes_line": 3313
     },
     {
       "hermes": "API Rotation settings · all at their defaults",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3289
+      "hermes_line": 3315
     },
     {
       "hermes": "Reset to defaults",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3311
+      "hermes_line": 3337
     },
     {
       "hermes": "Clear pool",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3316
+      "hermes_line": 3342
     },
     {
       "hermes": "Clear events",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3331
+      "hermes_line": 3357
     },
     {
       "hermes": "Hide advanced settings",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3340
+      "hermes_line": 3366
     },
     {
       "hermes": "Reset everything",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3352
+      "hermes_line": 3381
     },
     {
       "hermes": "Clear the pool",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3365
+      "hermes_line": 3394
     },
     {
       "hermes": "Settings that are already tuned or only one unusual setup needs. Hidden unless you changed them.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3336
+      "hermes_line": 3362
     },
     {
       "hermes": "Hide these switches",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3053
+      "hermes_line": 3077
     },
     {
       "hermes": "Empties the event list on the Events page. Nothing else changes.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3330
+      "hermes_line": 3356
     },
     {
       "hermes": "Only clears rotation and quarantine; it does not delete any key.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3315
+      "hermes_line": 3341
     },
     {
       "hermes": "Last replies",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4158
+      "hermes_line": 4187
     },
     {
       "hermes": "Right now",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4954
+      "hermes_line": 4983
     },
     {
       "hermes": "This Hermes process",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4966
+      "hermes_line": 4995
     },
     {
       "hermes": "Keys asked together",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4979
+      "hermes_line": 5008
     },
     {
       "hermes": "Still waiting",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4059
+      "hermes_line": 4088
     },
     {
       "hermes": "Power: how much this changes what you notice. High = every conversation, Medium = one situation, Low = fine-tuning.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2621
+      "hermes_line": 2645
     },
     {
       "hermes": "When to change it: ",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2670
+      "hermes_line": 2694
     },
     {
       "hermes": "Reset every setting?",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3361
+      "hermes_line": 3390
     },
     {
       "hermes": "Clear the pool?",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3373
+      "hermes_line": 3402
     },
     {
       "hermes": "Every key starts again as if it had never been tried: cooldowns, quarantines and the request history are forgotten. This does not delete any key, and a key that is genuinely spent will simply be refused again.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3368
+      "hermes_line": 3397
     },
     {
       "hermes": "Turn it on",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2755
+      "hermes_line": 2779
     },
     {
       "hermes": "This API Rotation reports no settings.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3064
+      "hermes_line": 3088
     },
     {
       "hermes": "Not sorted into any of the groups above.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3116
+      "hermes_line": 3140
     },
     {
       "hermes": "empty = not used",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3002
+      "hermes_line": 3026
     },
     {
       "hermes": "Saving…",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3278
+      "hermes_line": 3304
     },
     {
       "hermes": "Nothing anywhere mentions this one, so the built-in default is in force.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2555
+      "hermes_line": 2579
     },
     {
       "hermes": "is set in the environment, which outranks everything else.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2552
+      "hermes_line": 2576
     },
     {
       "hermes": "This one counts whole things, so it takes a whole number.",
@@ -1458,927 +1458,929 @@
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2758
+      "hermes_line": 2782
     },
     {
       "hermes": "Show the ",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3053
+      "hermes_line": 3077
     },
     {
       "hermes": "Reading this list",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4280
+      "hermes_line": 4309
     },
     {
       "hermes": "The background calls Hermes makes on its own",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4091
+      "hermes_line": 4120
     },
     {
       "hermes": "Each word on this list, and what it means.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4280
+      "hermes_line": 4309
     },
     {
       "hermes": "API Rotation rotating",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4229
+      "hermes_line": 4258
     },
     {
       "hermes": "providers refusing",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4238
+      "hermes_line": 4267
     },
     {
       "hermes": "Rotations, recoveries, continued answers and waits — the plugin doing its job.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4231
+      "hermes_line": 4260
     },
     {
       "hermes": "What the providers said. A refusal here is not a fault in API Rotation; it is what API Rotation is for.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4240
+      "hermes_line": 4269
     },
     {
       "hermes": "Everything in the buffer, newest first.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4222
+      "hermes_line": 4251
     },
     {
       "hermes": "Every background call in the buffer, newest first.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4107
+      "hermes_line": 4136
     },
     {
       "hermes": "all tasks",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4105
+      "hermes_line": 4134
     },
     {
       "hermes": "What went wrong",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3518
+      "hermes_line": 3547
     },
     {
       "hermes": "What the provider actually sent, with anything key-shaped removed before it was stored.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3904
+      "hermes_line": 3933
     },
     {
       "hermes": "Click to see what the provider actually said.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3716
+      "hermes_line": 3745
     },
     {
       "hermes": "see the error",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3804
+      "hermes_line": 3833
     },
     {
       "hermes": "Keys appear as fingerprints: a hash, never a prefix of the key itself. Provider error text is scrubbed before it is written down, because a provider can quote your own prompt back inside an error.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4206
+      "hermes_line": 4235
     },
     {
       "hermes": "The model that wrote each of the last replies of your conversation (each step of a reply that uses tools is a reply of its own), the time to its first word and in total. A model from your fallback list says which model it answered for.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4155
+      "hermes_line": 4184
     },
     {
       "hermes": "Nothing of that kind yet.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4268
+      "hermes_line": 4297
     },
     {
       "hermes": "Nothing recorded yet. Every rotation, refusal, cut answer and continuation appears here as it happens.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4269
+      "hermes_line": 4298
     },
     {
       "hermes": "API Rotation is running and has not been asked to route a call yet in this process.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3961
+      "hermes_line": 3990
     },
     {
       "hermes": "An empty list above means nothing failed.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3964
+      "hermes_line": 3993
     },
     {
       "hermes": "Everything below is what it last knew, not what is happening now.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3958
+      "hermes_line": 3987
     },
     {
       "hermes": "API Rotation keeps trying, as configured.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4063
+      "hermes_line": 4092
     },
     {
       "hermes": "Auxiliary model calls",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4095
+      "hermes_line": 4124
     },
     {
       "hermes": "Click a task to see only its calls.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4091
+      "hermes_line": 4120
     },
     {
       "hermes": "They share the same keys and the same pools as the chat (one pool per provider and model), so this is only a separate view, never a separate rotation.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4091
+      "hermes_line": 4120
     },
     {
       "hermes": "Naming this chat",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3615
+      "hermes_line": 3644
     },
     {
       "hermes": "Shrinking a long conversation",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3616
+      "hermes_line": 3645
     },
     {
       "hermes": "The key this call went out on answered, first time.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3424
+      "hermes_line": 3453
     },
     {
       "hermes": "The provider refused this key for THIS model only",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3427
+      "hermes_line": 3456
     },
     {
       "hermes": "The provider said this is not a valid credential. Replace it — waiting will not repair one.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3428
+      "hermes_line": 3457
     },
     {
       "hermes": "This key was rested for a minute or more before it will be offered again.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3429
+      "hermes_line": 3458
     },
     {
       "hermes": "A key answered after API Rotation had already rotated at least once. The rotation worked.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3430
+      "hermes_line": 3459
     },
     {
       "hermes": "This key was rested briefly and the next call went somewhere else.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3433
+      "hermes_line": 3462
     },
     {
       "hermes": "An answer that was cut short was continued on another key and joined back up.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3435
+      "hermes_line": 3464
     },
     {
       "hermes": "A lot of keys refused at once, which is usually the provider rather than your keys.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3436
+      "hermes_line": 3465
     },
     {
       "hermes": "The provider stopped in the middle of an answer.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3437
+      "hermes_line": 3466
     },
     {
       "hermes": "Your model could not answer now — its provider said it is busy (overloaded, or timing out on several keys), it was far slower than usual, or every key was resting — so this reply fell back to the next model of your fallback list. The next reply starts on your best model again.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3438
+      "hermes_line": 3467
     },
     {
       "hermes": "The previous key did not answer, so API Rotation asked this one instead — or a slow reply got a backup key racing it.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3440
+      "hermes_line": 3469
     },
     {
       "hermes": "Every key was resting, so API Rotation waited instead of spending a request it knew would be refused.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3441
+      "hermes_line": 3470
     },
     {
       "hermes": "the next request uses another key",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3485
+      "hermes_line": 3514
     },
     {
       "hermes": "the key sits out, the others carry on",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3481
+      "hermes_line": 3510
     },
     {
       "hermes": "out of rotation until you replace it (/kame-keys)",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3480
+      "hermes_line": 3509
     },
     {
       "hermes": "keys keep rotating; repeats are counted, not listed",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3489
+      "hermes_line": 3518
     },
     {
       "hermes": "continuing on another key from where it stopped",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3490
+      "hermes_line": 3519
     },
     {
       "hermes": "shown to you as one answer",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3488
+      "hermes_line": 3517
     },
     {
       "hermes": "no request is sent until a key is back",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3494
+      "hermes_line": 3523
     },
     {
       "hermes": "the next model of your list answers this reply",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3491
+      "hermes_line": 3520
     },
     {
       "hermes": "the provider rejected the request itself",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3604
+      "hermes_line": 3633
     },
     {
       "hermes": "a rate limit with no quota number",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3607
+      "hermes_line": 3636
     },
     {
       "hermes": "The provider said how long. This wait is its number, not ours.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3788
+      "hermes_line": 3817
     },
     {
       "hermes": "Nothing in the response said how long. This wait is a fallback.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3789
+      "hermes_line": 3818
     },
     {
       "hermes": "Fingerprint of the source actually installed. Compare it with the build you deployed.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4794
+      "hermes_line": 4823
     },
     {
       "hermes": "to replace",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1669
+      "hermes_line": 1700
     },
     {
       "hermes": "not rotating",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 935
+      "hermes_line": 949
     },
     {
       "hermes": "reading ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 975
+      "hermes_line": 989
     },
     {
       "hermes": "live",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4345
+      "hermes_line": 4374
     },
     {
       "hermes": "Reading the pool…",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4808
+      "hermes_line": 4837
     },
     {
       "hermes": "This install is incomplete — API Rotation is not rotating.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1760
+      "hermes_line": 1791
     },
     {
       "hermes": "Re-deploy the whole plugin directory. A copy that does not recurse drops core/ ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4859
+      "hermes_line": 4888
     },
     {
       "hermes": "and leaves a plugin that registers, reports itself active, and does nothing.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4859
+      "hermes_line": 4888
     },
     {
       "hermes": "API Rotation is loaded but every call keeps the key Hermes resolved: ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4889
+      "hermes_line": 4918
     },
     {
       "hermes": "The numbers below are the last reading, not the current one — ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4762
+      "hermes_line": 4791
     },
     {
       "hermes": "the backend is probably restarting.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4762
+      "hermes_line": 4791
     },
     {
       "hermes": " left rotation — the provider refused ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4904
+      "hermes_line": 4933
     },
     {
       "hermes": "so API Rotation no longer offers ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4904
+      "hermes_line": 4933
     },
     {
       "hermes": "Nothing was deleted: paste the replacement over ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4904
+      "hermes_line": 4933
     },
     {
       "hermes": "back by itself. Your other keys are carrying every turn meanwhile.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4904
+      "hermes_line": 4933
     },
     {
       "hermes": " just refused and ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4916
+      "hermes_line": 4945
     },
     {
       "hermes": " still being tried. ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4916
+      "hermes_line": 4945
     },
     {
       "hermes": "One refusal is not proof — an expired token a second from refreshing sends the same thing — ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4916
+      "hermes_line": 4945
     },
     {
       "hermes": " in a row, with nothing working in between.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4916
+      "hermes_line": 4945
     },
     {
       "hermes": "Ready — your next reply goes to ",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1694
+      "hermes_line": 1725
     },
     {
       "hermes": " old — Hermes may be restarting.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1763
+      "hermes_line": 1794
     },
     {
       "hermes": "API Rotation is loaded but not rotating — see the note below.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1766
+      "hermes_line": 1797
     },
     {
       "hermes": "Idle. A key is ready, so the next call goes straight out.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1301
+      "hermes_line": 1332
     },
     {
       "hermes": "Idle, and every key is resting. The first one comes back in ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1302
+      "hermes_line": 1333
     },
     {
       "hermes": "Rotated. Attempt ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1311
+      "hermes_line": 1342
     },
     {
       "hermes": " rather than failing the turn — press Esc to stop.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1322
+      "hermes_line": 1353
     },
     {
       "hermes": "Recovered",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4970
+      "hermes_line": 4999
     },
     {
       "hermes": "answered after a rotation",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4970
+      "hermes_line": 4999
     },
     {
       "hermes": "Surfaced",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4971
+      "hermes_line": 5000
     },
     {
       "hermes": "errors API Rotation let through",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4971
+      "hermes_line": 5000
     },
     {
       "hermes": "Rotations",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4231
+      "hermes_line": 4260
     },
     {
       "hermes": "Fallbacks",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4973
+      "hermes_line": 5002
     },
     {
       "hermes": "replies your fallback list answered: the model was busy, resting or too slow",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4973
+      "hermes_line": 5002
     },
     {
       "hermes": "quota ran out, so several keys were tried at once",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4979
+      "hermes_line": 5008
     },
     {
       "hermes": "Waited",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4981
+      "hermes_line": 5010
     },
     {
       "hermes": "Answers cut",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4983
+      "hermes_line": 5012
     },
     {
       "hermes": "the provider stopped mid-sentence",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4983
+      "hermes_line": 5012
     },
     {
       "hermes": "Continued",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4985
+      "hermes_line": 5014
     },
     {
       "hermes": "finished on another key, as one reply",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4985
+      "hermes_line": 5014
     },
     {
       "hermes": "Backend process ",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5023
+      "hermes_line": 5052
     },
     {
       "hermes": "/kame for the same picture in the chat, /kame-quota per key and model, /kame-keys to add keys in bulk",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5027
+      "hermes_line": 5056
     },
     {
       "hermes": "KAME API Rotation is made by ",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5073
+      "hermes_line": 5102
     },
     {
       "hermes": "github.com/Kame696",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5039
+      "hermes_line": 5068
     },
     {
       "hermes": "⭐ Star it on GitHub",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5076
+      "hermes_line": 5105
     },
     {
       "hermes": "Made by KAME",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5086
+      "hermes_line": 5115
     },
     {
       "hermes": "KAME API Rotation is designed and built by ",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5084
+      "hermes_line": 5113
     },
     {
       "hermes": ". Free and MIT-licensed. If it saves your conversations from rate limits, a star on GitHub helps other people find it — it costs nothing.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5084
+      "hermes_line": 5113
     },
     {
       "hermes": "⭐ Star on GitHub",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5091
+      "hermes_line": 5120
     },
     {
       "hermes": "KAME on GitHub (Kame696)",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5092
+      "hermes_line": 5121
     },
     {
       "hermes": "Report a problem",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5093
+      "hermes_line": 5122
     },
     {
       "hermes": "API Rotation has not served this model yet",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3186
-    },
-    {
-      "hermes": "(your model)",
-      "files": [
-        "kame-panel.html"
-      ],
-      "hermes_line": 3184
+      "hermes_line": 3210
     },
     {
       "hermes": "not used yet",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1618
+      "hermes_line": 1649
     },
     {
       "hermes": "out for today",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1439
+      "hermes_line": 1470
     },
     {
       "hermes": "overloaded (the provider said so) — asked again soon",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1633
+      "hermes_line": 1664
     },
     {
       "hermes": "no key used yet",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1666
+      "hermes_line": 1697
     },
     {
       "hermes": "out of credit",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1452
+      "hermes_line": 1483
     },
     {
       "hermes": "daily quota spent",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1453
+      "hermes_line": 1484
     },
     {
       "hermes": "per-minute limit",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1458
+      "hermes_line": 1489
     },
     {
       "hermes": "key revoked",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1460
+      "hermes_line": 1491
     },
     {
       "hermes": "refused as a credential",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1451
+      "hermes_line": 1482
     },
     {
       "hermes": "out of rotation — replace it",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1441
+      "hermes_line": 1472
     },
     {
       "hermes": "refused — still being tried",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1266
+      "hermes_line": 1297
     },
     {
       "hermes": "resting (thin)",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2097
+      "hermes_line": 2128
     },
     {
       "hermes": "out for today (dotted)",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2098
+      "hermes_line": 2129
     },
     {
       "hermes": "Not for this model",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3397
+      "hermes_line": 3426
     },
     {
       "hermes": "Bad key",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3399
+      "hermes_line": 3428
     },
     {
       "hermes": "Key benched",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3400
+      "hermes_line": 3429
     },
     {
       "hermes": "Answered on retry",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3401
+      "hermes_line": 3430
     },
     {
       "hermes": "Key rests",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3404
+      "hermes_line": 3433
     },
     {
       "hermes": "Setting changed",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3406
+      "hermes_line": 3435
     },
     {
       "hermes": "Provider outage",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3408
+      "hermes_line": 3437
     },
     {
       "hermes": "Answer cut",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3409
+      "hermes_line": 3438
     },
     {
       "hermes": "Next key",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3412
+      "hermes_line": 3441
     },
     {
       "hermes": "All keys resting",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3413
+      "hermes_line": 3442
     },
     {
       "hermes": "Passed to Hermes",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3411
+      "hermes_line": 3440
     },
     {
       "hermes": "just now",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 3538
+      "hermes_line": 3567
     }
   ],
   "adapted": [
+    {
+      "hermes": "(your model)",
+      "agent_zero": "(your chat model, from Agent Zero's model settings - not a fallback entry)",
+      "files": [
+        "kame-panel-store.js"
+      ],
+      "hermes_line": 3208,
+      "reason": "issue #1 (1.9.0.7): Agent Zero's chat model comes from its own model settings and is never a fallback entry; a local one is never used as a fallback, and the note says which"
+    },
     {
       "hermes": "Keys are added or removed with /kame-keys (or in Hermes’ own key settings); this page never touches one.",
       "agent_zero": "Keys are added or removed with",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2205,
+      "hermes_line": 2236,
       "reason": "Agent Zero keeps its keys in Settings > API keys, one comma-separated field per provider"
     },
     {
@@ -2387,7 +2389,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2477,
+      "hermes_line": 2501,
       "reason": "Agent Zero has no profiles; the sentence stops before the Hermes-only clause"
     },
     {
@@ -2396,7 +2398,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4453,
+      "hermes_line": 4482,
       "reason": "same advice, pointing at Agent Zero's own Settings > API keys"
     },
     {
@@ -2405,7 +2407,7 @@
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2554,
+      "hermes_line": 2578,
       "reason": "Agent Zero keeps its plugin settings in its own settings store, not in config.yaml"
     },
     {
@@ -2423,7 +2425,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3299,
+      "hermes_line": 3325,
       "reason": "Agent Zero has no .env of its own for this: the sentence names the settings it reads"
     },
     {
@@ -2432,7 +2434,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3310,
+      "hermes_line": 3336,
       "reason": "Hermes stores the settings in .env lines; Agent Zero stores them in its plugin settings"
     },
     {
@@ -2441,7 +2443,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3354,
+      "hermes_line": 3383,
       "reason": "same promise without the .env clause; Agent Zero's fallback list is part of its settings and is kept"
     },
     {
@@ -2450,7 +2452,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4206,
+      "hermes_line": 4235,
       "reason": "Agent Zero's list records the decisions and the failures, not one row per call (the Last replies card carries the answers)"
     },
     {
@@ -2459,7 +2461,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4133,
+      "hermes_line": 4162,
       "reason": "Agent Zero's jobs are not Hermes' auxiliary tasks"
     },
     {
@@ -2468,7 +2470,7 @@
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4248,
+      "hermes_line": 4277,
       "reason": "Agent Zero's tab is called Background jobs"
     },
     {
@@ -2477,7 +2479,7 @@
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4762,
+      "hermes_line": 4791,
       "reason": "Agent Zero's page reads the status on demand; Hermes' reads a file the backend writes"
     },
     {
@@ -2486,7 +2488,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4812,
+      "hermes_line": 4841,
       "reason": "there is no snapshot file on Agent Zero: the page asks the plugin directly"
     },
     {
@@ -2495,7 +2497,7 @@
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1254,
+      "hermes_line": 1285,
       "reason": "Agent Zero keeps the keys in Settings > API keys, one field per provider"
     },
     {
@@ -2504,7 +2506,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4965,
+      "hermes_line": 4994,
       "reason": "Agent Zero's side calls are its background jobs, not an auxiliary lane"
     },
     {
@@ -2513,16 +2515,16 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5023,
+      "hermes_line": 5052,
       "reason": "Agent Zero reads its status every few seconds (the footer says how many), Hermes reads a local file every second"
     },
     {
-      "hermes": "Change this list in Hermes: hermes fallback add / remove. Background jobs are never raced and never switch on their own account; a stopped important job goes down your list once.",
-      "agent_zero": "Change this list in the Fallback models tab. Background jobs are never raced and never switch on their own account; a stopped important job goes down your list once.",
+      "hermes": "Change this list in Hermes: hermes fallback add / remove. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.",
+      "agent_zero": "Change this list in the Fallback models tab. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3203,
+      "hermes_line": 3229,
       "reason": "Agent Zero edits the list on its own tab; Hermes uses its command line"
     },
     {
@@ -2531,14 +2533,14 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4609,
+      "hermes_line": 4638,
       "reason": "the card is the 1.8.2.8 'what the host looks like' card, named for the host"
     }
   ],
   "not_ported": [
     {
       "hermes": "Waiting for the first snapshot…",
-      "hermes_line": 5113,
+      "hermes_line": 5142,
       "reason": "Hermes' second entry of the form, under Settings > Plugins, has no Agent Zero twin: the form lives only on this page"
     }
   ]

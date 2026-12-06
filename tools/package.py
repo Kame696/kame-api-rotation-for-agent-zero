@@ -34,6 +34,8 @@ INCLUDE_FILES = (
     "plugin.yaml",
     "kame_engine.py",
     "kame_activation.py",
+    # 1.9.0.7: the decision core (REQUIRED by integrity.py), byte-identical to Hermes' core/decide.py.
+    "kame_decide.py",
     # v1.8.1.0. kame_evidence.py is REQUIRED by integrity.py; the other three
     # are optional modules. The first build of the republished 1.8.1.0 left
     # all four out, which is why `collect()` is now checked against

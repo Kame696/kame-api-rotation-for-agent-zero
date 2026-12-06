@@ -13,12 +13,25 @@ import pytest  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
-def _kame_payload_pace_starts_empty():
-    """1.9.0.6 (Hermes failures/0034): the payload pace remembers refusals per payload, and most suites send the same
-    messages: each test starts with no memory of the one before (in a real process that memory is the point)."""
+def _kame_ledger_starts_empty():
+    """1.9.0.7 (A3): the decision core's ledger (``ledger.json``) is the process's memory of locks, rests and busy
+    models, and most suites send the same messages: each test starts with none of the one before (in a real process
+    that memory is the point). It replaces 1.9.0.6's payload pace, which the core's lock ledger took over."""
     import sys
-    engine = sys.modules.get("kame_engine")
-    pace = getattr(engine, "_KAME_PACE", None)
-    if pace is not None:
-        pace.clear()
+    journal = sys.modules.get("kame_journal")
+    forget = getattr(journal, "ledger_forget", None)
+    if callable(forget):
+        forget()
     yield
+
+
+# 1.9.0.7: tests whose subject the decision core replaced are skipped with the reason and the test that keeps the
+# same promise (tests/retired_v1_9_0_7.py, tests/RETIRED_v1_9_0_7.md). A failing test not listed there is real.
+import retired_v1_9_0_7 as _retired_1907  # noqa: E402
+
+
+def pytest_collection_modifyitems(config, items):
+    for item in items:
+        why = _retired_1907.reason_for(item.nodeid)
+        if why:
+            item.add_marker(pytest.mark.skip(reason=why))

@@ -195,7 +195,9 @@ def test_the_wait_between_two_asks_is_said_on_the_status_line(world, monkeypatch
     waiting = [t for t in said if t and "next key in" in t]
     assert waiting, said
     assert all(t.startswith("⏳ Every key of ") for t in waiting)
-    assert said[-1] is None or "next key in" in said[-1]      # cleared when the wait ends
+    # cleared when the wait ends; since 1.9.0.7 STATE 73 (busy models asked again within 30 s) the next ask may
+    # already be on the line inside the 45 s
+    assert said[-1] is None or "next key in" in said[-1] or said[-1].startswith("⏳ Waiting on ")
 
 
 # --- guards: 1.8.2.8 stays where the SPEC says "unchanged" ----------------------------

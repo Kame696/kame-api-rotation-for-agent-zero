@@ -107,7 +107,10 @@ def _fresh():
     K._KAME_NO_ANSWER_SINCE.clear()
     J._reset_for_tests()
     for name in os.listdir(DATA):
-        os.unlink(os.path.join(DATA, name))
+        try:
+            os.unlink(os.path.join(DATA, name))
+        except FileNotFoundError:
+            pass        # 2026-12-03: a background save renamed its .tmp between the listing and the unlink
     K._get_identity_state(ID, KEYS)
 
 

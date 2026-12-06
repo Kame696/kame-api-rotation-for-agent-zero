@@ -83,7 +83,14 @@ K.set_log_level("silent")
 _failures = []
 
 
+from retired_v1_9_0_7 import check_reason as _retired_check  # noqa: E402  (1.9.0.7)
+
+
 def check(name, cond, detail=""):
+    _retired = _retired_check(__file__, name)   # 1.9.0.7: tests/RETIRED_v1_9_0_7.md
+    if _retired:
+        print("RETIRED " + name + " - " + _retired)
+        return
     print(("PASS  " if cond else "FAIL  ") + name + ((" - " + detail) if detail and not cond else ""))
     if not cond:
         _failures.append(name)
@@ -305,7 +312,8 @@ survives(_bad, "E5 an item whose update() explodes: safe")
 # ==========================================================================
 _engine_src = open(os.path.join(ROOT, "kame_engine.py"), encoding="utf-8").read()
 _carousel_src = inspect.getsource(K._kame_carousel)
-_sleep_src = inspect.getsource(K._kame_sleep_on_exhaustion)
+_sleep_src = (inspect.getsource(K._kame_sleep_on_exhaustion)   # 1.9.0.7: retired with F1 (SLEEP)
+              if hasattr(K, "_kame_sleep_on_exhaustion") else "")
 
 check("F1 the notice is refreshed from inside the sleep slices (a live countdown)",
       "_kame_wait_notice_tick(" in _sleep_src)

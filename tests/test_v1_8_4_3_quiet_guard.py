@@ -104,7 +104,9 @@ def test_a2_the_setting_is_in_the_table_with_its_environment_name_and_range():
     kind, default, low, high, _choices, env, title, sentence = S.SETTINGS["thought_quiet_s"]
     assert (kind, low, high, env) == ("number", 0, 120, "KAME_THOUGHT_QUIET_S")
     assert default == ""                                      # unset = learned; a reset must not fix a number
-    assert "live" in sentence and "another key" in sentence and "next model of your list" in sentence
+    # 1.9.0.7: the Hermes sentence names the next model first ("on your next model first, or on another key of the
+    # same model when no other model can answer"), as the core sends a late leg; it no longer says "of your list"
+    assert "live" in sentence and "another key" in sentence and "your next model first" in sentence
     assert "when the answer starts" not in sentence
     assert S.parse("thought_quiet_s", "0")[:2] == (True, 0)
     assert S.parse("thought_quiet_s", "7.5")[:2] == (True, 7.5)

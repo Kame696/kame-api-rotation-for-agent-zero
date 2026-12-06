@@ -36,9 +36,22 @@ ADAPTED = {
     ("never_fall_back_to_another_model", "help"): "names the Fallback models tab instead of Hermes",
     ("never_fall_back_to_another_model", "when"): "no Hermes",
     ("never_fall_back_to_another_model", "detail"): "no `hermes fallback add`, no Hermes classification hook",
-    ("first_token_wait", "help"): "1.8.3.1: Off is 120 s in both, but here it is KAME's own constant, not the host's wait",
-    ("stream_silence_timeout_seconds", "help"): "same",
+    ("first_token_wait", "help"): ("1.9.0.7: Set time and Off work as Automatic here (nothing cuts a silent request "
+                                   "on a timer); the other host still honours Set time as its client read timeout"),
+    ("stream_silence_timeout_seconds", "help"): "1.9.0.7: nothing reads it here; the other host still reads it for Set time",
     ("stream_silence_timeout_seconds", "detail"): "same",
+    ("stream_silence_timeout_seconds", "title"): "same: '(no longer used)' here",
+    ("stream_silence_timeout_seconds", "when"): "same: never to change here",
+    ("hedge_quantile", "title"): ("1.9.0.7: read here only when Agent Zero names a chat (one more key for that "
+                                  "background job, `_kame_aux_leg`); the other host reads it nowhere"),
+    ("hedge_quantile", "help"): "same",
+    ("hedge_quantile", "when"): "same",
+    ("hedge_cold_s", "title"): "same as hedge_quantile: read only when Agent Zero names a chat",
+    ("hedge_cold_s", "help"): "same",
+    ("hedge_cold_s", "when"): "same",
+    ("hedge_cold_reasoning_s", "title"): "same as hedge_quantile: read only when Agent Zero names a chat",
+    ("hedge_cold_reasoning_s", "help"): "same",
+    ("hedge_cold_reasoning_s", "when"): "same",
     ("share_pool_health", "title"): "Agent Zero has no profiles; the switch keeps holds across restarts and processes",
     ("share_pool_health", "help"): "same",
     ("share_pool_health", "when"): "same",
@@ -247,7 +260,9 @@ def test_the_panel_report_carries_everything_the_hermes_row_shows():
     meta = {m["name"]: m for m in out["settings_meta"]}
     row = meta["hedge_max_legs"]
     assert row["impact"] == "medium" and row["advanced"] is True and row["units"] == "legs" and row["integral"] is True
-    assert row["when"] == "Lower to 2 to cap a slow call at one backup."
+    # 1.9.0.7: the Hermes words changed ("cap a slow call at one backup" became "allow at most one request beside a
+    # reply"); the input is unchanged, the expected words are read from the Hermes fixture instead of copied
+    assert row["when"] == HERMES["hedge_max_legs"]["when"] == "Lower to 2 to allow at most one request beside a reply."
     assert meta["stream_silence_timeout_seconds"]["off_or_at_least"] == 5
     assert meta["rotation_disabled"]["consequential"] is True and meta["rotation_disabled"]["impact"] == "escape"
     assert meta["model_switch"]["detail"] == "" or meta["model_switch"]["detail"] != "x"

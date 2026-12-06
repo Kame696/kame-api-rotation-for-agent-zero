@@ -680,6 +680,20 @@ class ModelHealth:
         except Exception:
             return None
 
+    def first_words(self, identity: str, reasoning: bool, now: Optional[float] = None) -> List[float]:
+        """1.9.0.7 (A3): the remembered first words of ``identity`` for its class within ``MAX_AGE_S``, sorted (the
+        decision core reads its quantiles); ``[]`` when nothing is known. Never raises."""
+        try:
+            if disabled() or not identity:
+                return []
+            stamp = time.time() if now is None else float(now)
+            with self._lock:
+                self.ensure_loaded()
+                rows = self._words.get(f"{identity}|{1 if reasoning else 0}", [])
+                return sorted(float(sec) for at, sec in rows if stamp - at <= MAX_AGE_S)
+        except Exception:
+            return []
+
     def forget(self, match: Callable[[str], bool]) -> int:
         """Drop every identity ``match`` is True for, here and (by a tombstone) in the file."""
         try:

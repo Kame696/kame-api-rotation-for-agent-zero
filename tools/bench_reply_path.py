@@ -68,11 +68,17 @@ def _build(K):
     entry = K._kame_make_entry_wrapper("unified_call", original, None)
     host = types.SimpleNamespace(a0_model_conf=types.SimpleNamespace(provider=PROVIDER), model_name=MODEL)
 
+    turn = {"n": 0}
+
     async def call_chat_model():
         # The frame name is how the engine tells the conversation from a background job.
         async def sink(delta, full):
             return None
-        return await entry(host, messages=["hello"], response_callback=sink)
+        # 1.9.0.7: each reply is the next turn of the conversation (a real turn adds messages). One payload sent again
+        # and again is a copy the decision core spaces by MIN_COPY_GAP_S on purpose (Google's identical-payload
+        # limit), and that wait is not KAME's own time per reply.
+        turn["n"] += 1
+        return await entry(host, messages=["hello", f"turn {turn['n']}"], response_callback=sink)
 
     return call_chat_model, spent
 

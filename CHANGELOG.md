@@ -1,5 +1,76 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.0.7 - One decision core decides every request; the cache refusal no longer ends a reply (2026-12-06)
+
+Kept in step with Hermes 1.9.0.7: both ports now ask the same decision core (`kame_decide.py`, byte-identical to the
+Hermes `core/decide.py`) what to do with every request. The old carousel, its race and the rules only it used are gone.
+
+- **A model that cannot use the prompt cache is answered anyway** (the owner's Agent Zero, 15 of 15 replies on a
+  thinking model ended with "Explicit caching is not supported"). That refusal is now read as a cache refusal: the
+  same key is asked again at once without the cache, and the model is remembered. Thoughts already on the page no
+  longer stop it.
+- **A model-specific error on your main model hands the reply to your list and never ends it.** The request goes to
+  every model of your list before anything is shown; a list model that is only busy, resting or throttled is waited
+  for; only when every model refused the request itself is the first model's error shown, once.
+- **When every model is busy and the one asked stays silent, the next model due for its re-test is asked beside
+  it.** A model's overloaded mark also ends for good when it answers, when a re-test hears it or when you press
+  Clear pool, even across a restart (the same decision core as Hermes). A mark past its re-test no longer keeps a
+  model of your list out of the reply either: when the reply needs another request, that model is asked in its
+  place in your list (after a storm, while the main model answered again, the rest of the list stayed marked, and a
+  main model that then said nothing held the reply up to 10 minutes).
+- **A reply that says nothing is asked again, one key included.** When every request of a reply is still silent at
+  twice its model's late point (24 s for a model not measured yet), one more request goes out as a new reply's would:
+  your next model, on a free key, or the next model due for its re-test (a busy model is due 10 s after its last
+  try here, not on its long re-test step). While every request stays silent, up to
+  three such requests, each once the newest is silent that long too (with one, a reply on 2026-12-06 sent nothing for
+  79 s). On your only key the first goes out at the late point itself (12 s), since nothing else can help, and one
+  refused at once there passes its turn to the model after it. Never into Google's refusal of repeated copies; the
+  silent requests are not cut, and the first to answer is shown. Before, a reply on one key that said nothing at all
+  waited up to 10 minutes.
+- **One decision core for every request.** Each refusal is read as one kind - the day's quota, the minute's quota, a
+  busy model, Google's refusal of repeated copies, a dead connection, a cache refusal, a request too big, a missing
+  model, a request fault, a credential - and each kind has one answer: the next key at once for a key's quota (that
+  key is not asked again on that model until its quota is back), the next model at once for a busy model (on its
+  first 503 one other key of it is asked once, beside the next model: a lone 503 is often not a storm, and on
+  2026-12-06 that key answered in seconds while the next models hung; after a second 503 no other key of it is asked
+  until it is asked again on its own clock), and nothing sent to Google for 40 s after it refused a
+  repeated copy of this conversation (another provider answers meanwhile). Copies of one conversation leave at least
+  2 s apart.
+- **A refusal belongs to the model and key that got it.** A backup's or a probe's refusal is recorded, and rests a
+  key, on that backup's own model and key - never on the reply's own model (1.9.0.6 filed a probe's daily refusal on
+  3.6-flash under the reply's 3.5-flash and rested a 3.5 key for an hour).
+- **Backups follow the same rules everywhere:** a silent paid request is never cut while no other answered; a backup
+  leaves only when the first is late for its model, on another model first, and backups stay within a tenth of the
+  model's requests. The winner is noted before the others are closed. Your own settings still rule them: Speed boost
+  off opens no backup, "most requests at once" caps them, "Never switch" and the per-chat flag keep every request on
+  your model, and on Agent Zero's Responses transport with native tools no other model is asked beside a reply.
+- **Kept from before, on the new walk:** an answer that showed text and then went silent is cut after
+  `answer_quiet_s` and continued (1.9.0.1); a reply that thought and went quiet is a dropped connection after its
+  learned quiet bound, and that bound is learned again after a restart; once text is on the screen a busy answer is
+  retried on the same model at 15 s, then 30 s.
+- **Every request is in calls.jsonl** - the lead, each backup and probe - with its role, model, conversation and quota
+  bucket. Never a key, never a word of the text.
+- **Background jobs keep off your chat's quota.** A chat title runs on its own model and on models outside your
+  chat's quota buckets; a summary of the conversation never changes model. A memory or document job asks your chat's
+  models only while their day has half its quota left.
+- **The page:** tooltips on the settings tab stay up (issue #2); when a reply waits, the page says what holds it and
+  whether Clear pool can help. Clear pool clears KAME's own rests and busy marks, never Google's lock or the day's
+  quota.
+- Settings that no longer decide anything: the first-token wait and the stream silence timeout (a silent paid request
+  is never cut while no other answered), the number of seconds in "after my time" (0 still means never; any other time
+  lets the list in, and the ranked list decides when), the backup budget and the burst (backups are the core's). They
+  stay on the page so a saved config still loads.
+- **Speed says what it does and what it spent.** Balanced races a late reply on your next model (another key of the
+  same model when no other model can answer); Faster does the same since 1.9.0.7, one decision sets when for both, and
+  a daily refusal no longer pauses it. So the buttons read Saver · 1x, Balanced and Faster = Balanced, without the
+  old "up to 1.1x / 1.3x", which promised a cap nothing enforces. The line under them counts the requests sent beside
+  a reply (a retry of a refused request is not one), this hour and since Agent Zero started, and says how many asked
+  another model of your list. The settings page, `default_config.yaml` and every setting's help say what the code
+  reads: the backup percentile and the two cold times only when Agent Zero names a chat; the first-token wait's Set
+  time and Off work as Automatic; the stream silence timeout and the quota-run burst are not read. The Fallback
+  models tab says background jobs such as memory or vision may move down your list too, while compression stays on
+  its own model.
+
 ## 1.9.0.6 - A reply is never stopped, many sessions never block each other (2026-11-23)
 
 Kept in step with the Hermes 1.9.0.6 changes that apply here. Agent Zero's KAME walks the whole model list itself, so the

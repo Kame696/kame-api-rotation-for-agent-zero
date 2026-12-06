@@ -73,9 +73,16 @@ def test_other_providers_request_shape_errors_read_the_same_way(message, body):
 
 
 def test_a_400_that_names_the_key_is_still_a_key_fault():
+    """The promise: a bad key is the key's fault, so the next key is tried and the key rests (a request-shape 400
+    goes back after ONE key). 1.9.0.7 (958a15b, 1.8.x's own escape hatch): when every key was refused at the door
+    and no other model can answer, the provider's error comes back instead of a wait with nothing to ask; 1.8.3.0's
+    "kept rotating" asked the same three dead keys for ever (decided 2026-12-03: P1 ends nothing another key or
+    model could answer; P13 holds because every later reply asks a key again before this check, so a fixed key
+    answers and is back)."""
     ended, asked, resting = ask(Refusal("API key not valid. Please pass a valid API key. INVALID_ARGUMENT", 400, {}))
-    assert ended == "kept rotating", "a bad key is the key's fault: the next key is tried"
-    assert len(asked) >= 2 and resting, "and it rests"
+    assert len(asked) == len(THREE), "a bad key is the key's fault: every key is tried, not only the first"
+    assert set(resting) == set(THREE), "and each rests"
+    assert ended == "handed back", "with every key refused at the door and nothing else to ask, the error comes back"
 
 
 # -- the 402 -------------------------------------------------------------------------------------------

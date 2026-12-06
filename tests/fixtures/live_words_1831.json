@@ -48,5 +48,27 @@
      "line": "↻ gemini-3.8-flash's answer was cut off and finished on another key"},
     {"reply": {"kind": "failed", "reason": "every key was refused"},
      "line": "✕ no answer: every key was refused"}
+  ],
+  "live_1907": [
+    {"kind": "overloaded", "template": "{main} is overloaded - {model} is answering",
+     "activity": {"kind": "overloaded", "main": "gemini-4-hydrogen", "model": "gemini-3.6-flash"},
+     "fields": {"main": "gemini-4-hydrogen", "model": "gemini-3.6-flash"},
+     "line": "gemini-4-hydrogen is overloaded - gemini-3.6-flash is answering"},
+    {"kind": "locked", "template": "waiting: Google is refusing repeated copies of this conversation - asking again in {s}",
+     "activity": {"kind": "locked", "eta_s": 35},
+     "fields": {"s": "35s"},
+     "line": "waiting: Google is refusing repeated copies of this conversation - asking again in 35s"},
+    {"kind": "out_of_day", "template": "{model} is out of today's quota - {next} is answering",
+     "activity": {"kind": "out_of_day", "model": "gemini-3.6-flash", "next": "gemini-4-hydrogen"},
+     "fields": {"model": "gemini-3.6-flash", "next": "gemini-4-hydrogen"},
+     "line": "gemini-3.6-flash is out of today's quota - gemini-4-hydrogen is answering"},
+    {"kind": "beside", "template": "asking {model} beside {main}",
+     "activity": {"kind": "beside", "model": "gemini-3.6-flash", "main": "gemini-4-hydrogen"},
+     "fields": {"model": "gemini-3.6-flash", "main": "gemini-4-hydrogen"},
+     "line": "asking gemini-3.6-flash beside gemini-4-hydrogen"},
+    {"kind": "slower", "template": "{main} is slower than {model} right now - {model} is answering",
+     "activity": {"kind": "slower", "main": "gemini-4-hydrogen", "model": "gemini-3.6-flash"},
+     "fields": {"main": "gemini-4-hydrogen", "model": "gemini-3.6-flash"},
+     "line": "gemini-4-hydrogen is slower than gemini-3.6-flash right now - gemini-3.6-flash is answering"}
   ]
 }

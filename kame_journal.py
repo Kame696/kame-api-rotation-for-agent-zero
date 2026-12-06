@@ -53,7 +53,7 @@ import threading
 import time
 from collections import deque
 from pathlib import Path
-from typing import Any, Deque, Dict, List, Optional, Tuple
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 PLUGIN_NAME = "api_rotation_by_kame"
 REFUSALS_FILE = "refusals.jsonl"
@@ -619,11 +619,18 @@ def record_call(*, identity: str = "", key: str = "", attempt: int = 0,
                 rest_s: Optional[float] = None, rest_source: str = "",
                 call_id: str = "", channel: str = "main", task: str = "chat",
                 longest_quiet_s: Optional[float] = None, rescued: bool = False,
-                rescues_asked: int = 0, record_type: str = "") -> None:
+                rescues_asked: int = 0, record_type: str = "", role: str = "", entry: str = "",
+                conv: str = "", bucket: str = "") -> None:
     """One attempt, as durations. Never a key, a prompt or an answer.
 
     1.8.2.9: ``channel`` is ``main`` (the conversation) or ``secondary`` (a background job of Agent
-    Zero), and ``task`` names the job (``chat`` for the conversation)."""
+    Zero), and ``task`` names the job (``chat`` for the conversation).
+
+    1.9.0.7 (A4 = Hermes H9): every request of a call writes one row when it ends - the lead, each leg, a probe, a
+    retry. Additive fields, written only when known: ``role`` (lead, leg, probe, retry; ``aux`` for a background
+    job), ``entry`` (the model asked), ``conv`` (8 hex of the conversation) and ``bucket`` (its quota bucket). The
+    fields every row had keep their values; a leg that lost is ``lost``, one closed by the user's stop
+    ``user_stop``."""
     try:
         if not TIMINGS_ON:
             return
@@ -661,6 +668,14 @@ def record_call(*, identity: str = "", key: str = "", attempt: int = 0,
         if record_type:
             # 1.9.0.2 (H5 parity): ``close`` - the one row of a call that ended without an answer.
             row["record_type"] = str(record_type)[:24]
+        if role:
+            row["role"] = str(role)[:12]
+        if entry:
+            row["entry"] = str(entry)[:120]
+        if conv:
+            row["conv"] = str(conv)[:8]
+        if bucket:
+            row["bucket"] = str(bucket)[:120]
         _append(CALLS_FILE, CALLS_CEILING, row)
     except Exception:
         pass
@@ -1002,8 +1017,102 @@ def cache_refusals_save(table: Dict[str, float]) -> None:
         pass
 
 
+# ---------------------------------------------------------------------------
+# 1.9.0.7 (A3): the decision core's ledger (``kame_decide.Ledger``), one per process, persisted beside the other
+# files as ``ledger.json``: the day's quota per key and Google bucket, the buckets learned, model states, slow
+# windows, live identical-payload locks, key rests. Keys are long hashes, never the key. Written on a timer thread,
+# at most every LEDGER_SAVE_EVERY_S (the request's thread never writes). An unreadable file is an empty ledger.
+# ``share_pool_health`` off (SHARE_HEALTH_ON False) keeps it in memory only, as it does the pool's holds.
+# ---------------------------------------------------------------------------
+LEDGER_FILE = "ledger.json"
+LEDGER_SAVE_EVERY_S = 2.0
+_LEDGER: Dict[str, Any] = {"obj": None, "dir": None, "timer": None, "last": 0.0}
+_LEDGER_LOCK = threading.Lock()
+
+
+def ledger_load() -> Dict[str, Any]:
+    """The saved ledger document, or ``{}`` (also with ``share_pool_health`` off). Never raises."""
+    try:
+        if not SHARE_HEALTH_ON:
+            return {}
+        path = _path(LEDGER_FILE)
+        if path is None or not path.exists():
+            return {}
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        return raw if isinstance(raw, dict) else {}
+    except Exception:
+        return {}
+
+
+def ledger_get(factory: Callable[[], Any]) -> Any:
+    """The process's one ledger: built by ``factory()`` and filled from ``ledger.json`` the first time (and again when
+    the data folder changed, a test's). Never raises: a ledger that cannot be built is ``None``."""
+    try:
+        folder = str(data_dir() or "")
+        with _LEDGER_LOCK:
+            if _LEDGER["obj"] is not None and _LEDGER["dir"] == folder:
+                return _LEDGER["obj"]
+        obj = factory()
+        doc = ledger_load()
+        if doc:
+            obj.from_json(doc)
+        with _LEDGER_LOCK:
+            if _LEDGER["obj"] is None or _LEDGER["dir"] != folder:
+                _LEDGER["obj"], _LEDGER["dir"] = obj, folder
+            return _LEDGER["obj"]
+    except Exception:
+        return None
+
+
+def ledger_forget() -> None:
+    """Drop the in-memory ledger (the next ``ledger_get`` builds a new one from the file)."""
+    with _LEDGER_LOCK:
+        _LEDGER["obj"], _LEDGER["dir"] = None, None
+        timer = _LEDGER["timer"]
+        _LEDGER["timer"] = None
+    if timer is not None:
+        try:
+            timer.cancel()
+        except Exception:
+            pass
+
+
+def ledger_touch() -> None:
+    """Something in the ledger changed: write ``ledger.json`` within LEDGER_SAVE_EVERY_S, on a timer thread."""
+    try:
+        with _LEDGER_LOCK:
+            if _LEDGER["obj"] is None or _LEDGER["timer"] is not None:
+                return
+            wait = min(LEDGER_SAVE_EVERY_S, max(0.05, LEDGER_SAVE_EVERY_S - (time.monotonic() - _LEDGER["last"])))
+            timer = threading.Timer(wait, _ledger_flush)
+            timer.daemon = True
+            _LEDGER["timer"] = timer
+        timer.start()
+    except Exception:
+        with _LEDGER_LOCK:
+            _LEDGER["timer"] = None
+
+
+def _ledger_flush() -> None:
+    try:
+        with _LEDGER_LOCK:
+            _LEDGER["timer"] = None
+            _LEDGER["last"] = time.monotonic()
+            obj, folder = _LEDGER["obj"], _LEDGER["dir"]
+        if obj is None or not folder or not SHARE_HEALTH_ON:
+            return
+        doc = obj.to_json()
+        path = Path(folder) / LEDGER_FILE
+        temporary = path.with_name(path.name + ".tmp")
+        temporary.write_text(json.dumps(doc, separators=(",", ":"), sort_keys=True), encoding="utf-8")
+        os.replace(temporary, path)
+    except Exception:
+        pass
+
+
 def _reset_for_tests() -> None:
     global _HEALTH_LOADED, _HEALTH_DIRTY, _HEALTH_LAST_WRITE
+    ledger_forget()          # 1.9.0.7 (A3): the decision ledger is the process's state too
     with _HEALTH_LOCK:
         _HEALTH.clear()
         _ACCOUNT_HEALTH.clear()

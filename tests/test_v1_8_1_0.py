@@ -105,7 +105,14 @@ OVERLOADED = gemini('    "message": "The model is overloaded.",\n    "status": "
 _failures = []
 
 
+from retired_v1_9_0_7 import check_reason as _retired_check  # noqa: E402  (1.9.0.7)
+
+
 def check(name, cond):
+    _retired = _retired_check(__file__, name)   # 1.9.0.7: tests/RETIRED_v1_9_0_7.md
+    if _retired:
+        print("RETIRED " + name + " - " + _retired)
+        return
     print(("PASS  " if cond else "FAIL  ") + name)
     if not cond:
         _failures.append(name)
@@ -390,8 +397,8 @@ check("'try again in 5.2s.' next to a 429 code is 5.2s, not 434.2 (%s)" % (K._ex
 
 print("\n--- 7. one version everywhere ---")
 manifest = open(os.path.join(HERE, "plugin.yaml"), encoding="utf-8").read()
-check("engine says 1.9.0.6", K.KAME_VERSION == "1.9.0.6")
-check("manifest says 1.9.0.6", 'version: 1.9.0.6' in manifest or 'version: "1.9.0.6"' in manifest)
+check("engine says 1.9.0.7", K.KAME_VERSION == "1.9.0.7")
+check("manifest says 1.9.0.7", 'version: 1.9.0.7' in manifest or 'version: "1.9.0.7"' in manifest)
 
 print()
 if _failures:

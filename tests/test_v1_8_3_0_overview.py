@@ -112,7 +112,11 @@ def test_the_third_sentence_about_switching_is_the_hermes_sentence_with_the_host
     assert K.status_view()["fallback"]["why"] == "Fallback: off - 'Fallback' is set to Never."
     K.set_model_switch("timed")
     K.set_failover_after(60)
-    assert K.status_view()["fallback"]["why"].startswith("Switching: after your time - once you have waited 60 s with nothing on screen, Agent Zero answers")
+    # 1.9.0.7: a set time other than 0 works as Automatic (Hermes ``state._fallback_view``, the same words); the
+    # input is unchanged, the old "once you have waited 60 s" sentence promised a hand-over the core does not make
+    why = K.status_view()["fallback"]["why"]
+    assert why.startswith("Switching: automatic - when your provider is busy, Agent Zero answers") and \
+        why.endswith(" A set time other than 0 works as Automatic since 1.9.0.7."), why
     K.set_model_switch("auto")
     K.set_no_model_fallback(True)
     try:
@@ -195,5 +199,9 @@ def test_the_fallback_list_is_shown_inside_its_shelf_with_how_each_model_is_doin
     assert [e["n"] for e in out["entries"]] == [1, 2]
     assert out["entries"][0]["yours"] is True and out["entries"][1]["yours"] is False
     assert out["entries"][1]["state"] == "API Rotation has not served this model yet"
-    assert out["how"] == "Change this list in the Fallback models tab. Background jobs are never raced and never switch on their own account; a stopped important job goes down your list once."
+    # 1.9.0.7: background jobs walk the list too (H10: to entries off the chat's quota buckets; compression never
+    # moves), so the Hermes "how" line changed; the input is unchanged
+    assert out["how"] == ("Change this list in the Fallback models tab. Background jobs such as memory or vision may "
+                          "move down it too, to models with quota your chat can spare; compression always stays on "
+                          "its own model.")
     assert PANEL.count("fallbackList.why") == 2             # the Settings tab and the Fallback tab

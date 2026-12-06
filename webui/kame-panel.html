@@ -57,7 +57,7 @@
       </template>
 
       <!-- ===== How to install or configure (1.9.0.6) ===== -->
-      <div class="kame-stack" x-show="$store.kamePanel.tab === 'guide'">
+      <div class="kame-stack" x-show="$store.kamePanel.tab === 'guide'" @mouseover="$store.kamePanel.pointerOver($event)" @mouseout="$store.kamePanel.pointerOut($event)">
         <div class="kame-card">
           <div class="kame-card-title">How to install or configure</div>
           <p class="kame-dim kame-small">Five steps; only the first two are needed. Keys are never shown, logged or sent anywhere but your provider.</p>
@@ -84,7 +84,7 @@
       </div>
 
       <!-- ===== Overview ===== -->
-      <div class="kame-stack" x-show="$store.kamePanel.tab === 'overview'">
+      <div class="kame-stack" x-show="$store.kamePanel.tab === 'overview'" @mouseover="$store.kamePanel.pointerOver($event)" @mouseout="$store.kamePanel.pointerOut($event)">
 
         <div class="kame-card" x-show="$store.kamePanel.first">
           <div class="kame-card-title">Getting started</div>
@@ -192,7 +192,7 @@
           <div class="kame-card-title">What API Rotation did</div>
           <p class="kame-dim" x-show="!$store.kamePanel.moves.length" x-text="$store.kamePanel.movesEmpty"></p>
           <ul class="kame-moves" x-show="$store.kamePanel.moves.length">
-            <template x-for="(mv, i) in $store.kamePanel.moves" :key="i">
+            <template x-for="mv in $store.kamePanel.moves" :key="mv.id">
               <li><span><span class="kame-dim" aria-hidden="true" x-text="mv.icon"></span> <span x-text="mv.text"></span></span>
                 <span class="kame-dim kame-small" x-text="mv.ago"></span></li>
             </template>
@@ -295,13 +295,14 @@
             <div class="kame-card">
               <div class="kame-card-title">Right now</div>
               <div x-text="$store.kamePanel.rightNow"></div>
+              <div class="kame-small" x-show="$store.kamePanel.blocking" x-text="$store.kamePanel.blocking && $store.kamePanel.blocking.text"></div>
               <div class="kame-dim kame-small" x-show="$store.kamePanel.waitingSince" x-text="'waiting since ' + $store.kamePanel.waitingSince"></div>
             </div>
 
             <div class="kame-card" x-show="$store.kamePanel.backgroundLines.length">
               <div class="kame-card-title">Background jobs and your quota</div>
               <div class="kame-dim kame-small">Titles, summaries and other side jobs spend the same per-model quota as your chats.</div>
-              <template x-for="(line, i) in $store.kamePanel.backgroundLines" :key="i">
+              <template x-for="line in $store.kamePanel.backgroundLines" :key="line">
                 <p x-text="line"></p>
               </template>
             </div>
@@ -312,7 +313,7 @@
               <template x-for="prov in $store.kamePanel.keyGroups" :key="prov.provider">
                 <div class="kame-keygroup">
                   <div class="kame-mono" x-text="prov.provider"></div>
-                  <template x-for="row in prov.rows" :key="row.fingerprint + row.code + row.words">
+                  <template x-for="row in prov.rows" :key="row.fingerprint + row.code">
                     <div class="kame-keyrow">
                       <div><span class="kame-mono"><span class="kame-glyph" :style="'color:' + row.colour" x-text="row.glyph"></span><span x-text="row.fingerprint"></span></span>
                         <span class="kame-dim" x-text="row.words"></span></div>
@@ -361,7 +362,8 @@
       </div>
 
       <!-- ===== Settings ===== -->
-      <div class="kame-stack" x-show="$store.kamePanel.tab === 'settings'">
+      <div class="kame-stack" x-show="$store.kamePanel.tab === 'settings'"
+           @mouseover="$store.kamePanel.pointerOver($event)" @mouseout="$store.kamePanel.pointerOut($event)">
         <p class="kame-dim kame-small" x-show="$store.kamePanel.saving">Saving…</p>
         <div class="kame-card">
           <div class="kame-card-title" x-text="$store.kamePanel.toolbarTitle"></div>
@@ -370,6 +372,7 @@
             <button class="btn" title="Reads Agent Zero's settings again and rebuilds this page on the spot. Use it after changing a setting somewhere else, or after adding a key somewhere else, instead of restarting." :disabled="$store.kamePanel.busy" @click="$store.kamePanel.refresh()">Refresh</button>
             <button class="btn" title="Every API Rotation setting goes back to its built-in default." :disabled="$store.kamePanel.busy" @click="$store.kamePanel.confirming = 'reset_all'">Reset to defaults</button>
             <button class="btn" title="Only clears rotation and quarantine; it does not delete any key." :disabled="$store.kamePanel.busy" @click="$store.kamePanel.confirming = 'clear_pool_all'">Clear pool</button>
+            <p class="kame-dim kame-small" x-show="$store.kamePanel.blocking" x-text="$store.kamePanel.blocking && $store.kamePanel.blocking.text"></p>
             <button class="btn" title="Empties the event list on the Events page. Nothing else changes." :disabled="$store.kamePanel.busy" @click="$store.kamePanel.act('clear_events')">Clear events</button>
             <button class="btn" title="Before you remove the plugin: keeps only the first key of every key line in usr/.env, so Agent Zero reads one valid key per provider. A backup is made first." :disabled="$store.kamePanel.busy" @click="$store.kamePanel.confirming = 'undo_keys'">Remove API Rotation's keys</button>
             <button class="btn" x-show="$store.kamePanel.advancedCount || $store.kamePanel.showAdvanced"
@@ -426,7 +429,7 @@
                 <ol class="kame-small">
                   <template x-for="e in $store.kamePanel.fallbackList.entries" :key="e.identity">
                     <li><span class="kame-mono" x-text="e.identity"></span>
-                      <span class="kame-dim" x-show="e.yours">(your model)</span>
+                      <span class="kame-dim" x-show="e.yours" x-text="e.note"></span>
                       <span class="kame-dim" x-text="e.state"></span></li>
                   </template>
                 </ol>
@@ -524,7 +527,7 @@
       </div>
 
       <!-- ===== Fallback models ===== -->
-      <div class="kame-stack" x-show="$store.kamePanel.tab === 'fallback'">
+      <div class="kame-stack" x-show="$store.kamePanel.tab === 'fallback'" @mouseover="$store.kamePanel.pointerOver($event)" @mouseout="$store.kamePanel.pointerOut($event)">
         <template x-for="card in $store.kamePanel.fallbackCards" :key="card.id">
           <div class="kame-card">
             <div class="kame-card-title" x-text="card.title"></div>
@@ -549,7 +552,7 @@
                 <ol class="kame-small">
                   <template x-for="e in $store.kamePanel.fallbackList.entries" :key="e.identity">
                     <li><span class="kame-mono" x-text="e.identity"></span>
-                      <span class="kame-dim" x-show="e.yours">(your model)</span>
+                      <span class="kame-dim" x-show="e.yours" x-text="e.note"></span>
                       <span class="kame-dim" x-text="e.state"></span></li>
                   </template>
                 </ol>
@@ -643,8 +646,8 @@
         <div class="kame-card">
           <div class="kame-card-title">Fallback models</div>
           <div class="kame-dim kame-small">
-            These models answer when the model in use cannot. If a chat runs on another model, your
-            main model is tried first, then this list in order. A local main model (Ollama, llama.cpp, LM Studio) is tried only if it is in this list. Background jobs are never raced and never switch on their own account; a stopped important job goes down your list once.
+            These models answer when the model in use cannot or is late. If a chat runs on another model, your
+            main model is tried first, then this list in order. A local main model (Ollama, llama.cpp, LM Studio) is tried only if it is in this list. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.
             Empty list: nothing ever switches.
           </div>
 
@@ -712,7 +715,7 @@
       </div>
 
       <!-- ===== Events ===== -->
-      <div class="kame-stack" x-show="$store.kamePanel.tab === 'events'">
+      <div class="kame-stack" x-show="$store.kamePanel.tab === 'events'" @mouseover="$store.kamePanel.pointerOver($event)" @mouseout="$store.kamePanel.pointerOut($event)">
 
         <div class="kame-card" x-show="$store.kamePanel.replies.length">
           <div class="kame-card-title">Last replies</div>
@@ -794,7 +797,7 @@
       </div>
 
       <!-- ===== Background jobs ===== -->
-      <div class="kame-stack" x-show="$store.kamePanel.tab === 'background'">
+      <div class="kame-stack" x-show="$store.kamePanel.tab === 'background'" @mouseover="$store.kamePanel.pointerOver($event)" @mouseout="$store.kamePanel.pointerOut($event)">
         <div class="kame-card">
           <div class="kame-card-title">Auxiliary model calls</div>
           <div class="kame-dim kame-small">The background calls Agent Zero makes on its own — chat titles, compression, memory, document questions and the rest — kept apart from your conversation. They share the same keys and the same pools as the chat (one pool per provider and model), so this is only a separate view, never a separate rotation. Click a task to see only its calls.</div>

@@ -35,21 +35,21 @@
       <div class="field">
         <div class="field-label">
           <div class="field-title">Fallback models <span style="opacity:.55;font-size:.8em">●●● High</span></div>
-          <div class="field-description">When your chat model cannot answer and nothing has been shown yet, API Rotation answers with the first of these that can. One <code>provider/model</code> per line (Agent Zero's provider ids), optional <code>@ api_base</code>. Empty: nothing ever switches. Background jobs are never raced and never switch on their own account; a stopped important job goes down your list once.</div>
+          <div class="field-description">When your chat model cannot answer and nothing has been shown yet, API Rotation answers with the first of these that can. One <code>provider/model</code> per line (Agent Zero's provider ids), optional <code>@ api_base</code>. Empty: nothing ever switches. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.</div>
         </div>
         <div class="field-control"><textarea rows="4" style="width:100%;font-family:monospace" placeholder="openrouter/meta-llama/llama-4-maverick&#10;groq/llama-3.3-70b-versatile" x-model="config.fallback_models" x-init="if (config.fallback_models === undefined || config.fallback_models === null) config.fallback_models = ''"></textarea></div>
       </div>
       <div class="field">
         <div class="field-label">
           <div class="field-title">Fallback <span style="opacity:.55;font-size:.8em">●●● High</span></div>
-          <div class="field-description">Uses the fallback models in the Fallback models tab, as one big pool where your best model always comes first. Every reply starts on your best model and uses all of its keys. The reply goes to the next model of your list only when that model cannot answer: the provider says it is busy (two keys answer 'overloaded' or time out: at once, whatever the setting), every key is resting, or nothing has come back in time. Automatic: in time is about three times the model's usual first word, 6 to 20 s, learned on this computer. Set time: the seconds below. Never: always wait for this model's keys. The next reply starts on your best model again; one API Rotation knows is still busy or resting is passed down without spending a request. Nothing switches after part of an answer is on screen.<br><i>When to change it: Leave on Automatic. Never if you would rather always wait for the model you picked.</i></div>
+          <div class="field-description">Uses the fallback models in the Fallback models tab, as one big pool where your best model always comes first. Every reply starts on your best model and uses all of its keys. Your next model is asked at once when your model says it is busy, is out of today's quota or has every key resting, and beside a reply that is late; the first to answer is shown. Automatic: late is about twice the model's usual first word, at most 22 s (30 s for a model that thinks), learned on this computer (6 s before it is measured, 12 s for a model that thinks). Set time: since 1.9.0.7 the same as Automatic, except a time of 0, which turns switching off as Never. Never: always wait for this model's keys. The next reply starts on your best model again; one API Rotation knows is still busy or resting is passed down without spending a request. Nothing switches after part of an answer is on screen.<br><i>When to change it: Leave on Automatic. Never if you would rather always wait for the model you picked.</i></div>
         </div>
         <div class="field-control"><select x-model="config.model_switch" x-init="if (config.model_switch === undefined || config.model_switch === null) config.model_switch = (config.failover_after_seconds === undefined || config.failover_after_seconds === null || Number(config.failover_after_seconds) === 60) ? 'auto' : (Number(config.failover_after_seconds) <= 0 ? 'never' : 'timed')"><option value="auto">Automatic</option><option value="timed">Set time</option><option value="never">Never</option></select></div>
       </div>
       <div class="field" x-show="(config.model_switch === 'timed')">
         <div class="field-label">
           <div class="field-title">Fallback after (seconds) <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
-          <div class="field-description">Only with Fallback set to 'Set time': when a reply has waited this long with nothing on screen (keys resting, failing or slow), it goes to the next model of your list. A busy provider goes at once, whatever this number.<br><i>When to change it: Only with 'Set time'. Lower to fall back sooner, raise to stay on your best model longer.</i></div>
+          <div class="field-description">Only with Fallback set to 'Set time'. Since 1.9.0.7 only 0 is read: it keeps every reply on the model you picked. Any other number works as Automatic.<br><i>When to change it: Rarely. Since 1.9.0.7 only 0 matters: it turns switching off, as Never.</i></div>
         </div>
         <div class="field-control"><input type="number" step="any" min="0" max="3600" x-model.number="config.failover_after_seconds" x-init="if (config.failover_after_seconds === undefined || config.failover_after_seconds === null) config.failover_after_seconds = 60" /></div>
       </div>
@@ -79,81 +79,81 @@
       <div class="field">
         <div class="field-label">
           <div class="field-title">Speed <span style="opacity:.55;font-size:.8em">●●● High</span></div>
-          <div class="field-description">How soon API Rotation races a second key when a reply is late. The line under the buttons says what the chosen mode costs in extra requests.<br><i>When to change it: Leave on Balanced. Saver if every extra request costs you money; Faster if speed matters more than a few extra requests.</i></div>
+          <div class="field-description">Whether API Rotation races a late reply with your next model. The line under the buttons says what the chosen mode does.<br><i>When to change it: Leave on Balanced. Saver if every extra request costs you money. Faster is the same as Balanced since 1.9.0.7.</i></div>
         </div>
-        <div class="field-control"><select x-model="config.hedge_mode" x-init="if (config.hedge_mode === undefined || config.hedge_mode === null) config.hedge_mode = 'adaptive'"><option value="off">Saver · 1x</option><option value="adaptive">Balanced · up to 1.1x</option><option value="max">Faster · up to 1.3x</option></select>
-          <div class="field-description" x-show="config.hedge_mode === 'off'">One request per reply, never more: the cheapest, and a slow reply simply waits.</div>
-          <div class="field-description" x-show="config.hedge_mode === 'adaptive'">A second key races only a reply that is slower than twice its usual time, so over a day it uses at most about 10% more requests.</div>
-          <div class="field-description" x-show="config.hedge_mode === 'max'">Races a little sooner and more often, at most about 30% more requests, and goes back to Balanced by itself for 10 minutes whenever one of that model's keys hits a rate limit.</div>
-          <div class="field-description" x-show="config.hedge_mode !== 'off'">Balanced and Faster may also race your next model when a reply is already about 3x slower than usual, and ask several keys at once when a model runs out of quota - the counter below shows what was really spent.</div></div>
+        <div class="field-control"><select x-model="config.hedge_mode" x-init="if (config.hedge_mode === undefined || config.hedge_mode === null) config.hedge_mode = 'adaptive'"><option value="off">Saver · 1x</option><option value="adaptive">Balanced</option><option value="max">Faster = Balanced</option></select>
+          <div class="field-description" x-show="config.hedge_mode === 'off'">One request at a time, never more: the cheapest, and a slow reply simply waits.</div>
+          <div class="field-description" x-show="config.hedge_mode === 'adaptive'">A reply that is late is raced on your next model and the first to answer is shown; the counter below shows what was really spent.</div>
+          <div class="field-description" x-show="config.hedge_mode === 'max'">Since 1.9.0.7 the same as Balanced: one decision sets when a late reply is raced, for both.</div>
+          <div class="field-description" x-show="config.hedge_mode !== 'off'">Balanced and Faster may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time - the counter below shows what was really spent.</div></div>
       </div>
       <div class="field">
         <div class="field-label">
           <div class="field-title">Wait for the first token <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
-          <div class="field-description">How long a key may stay silent before API Rotation drops it and asks the next one. Automatic learns each model's usual first-word time and drops a key only when it is far past it (30 s at least, 120 s for thinking models, one more second for every 2,000 tokens of the prompt, never more than 120 s); never for a model on this computer. Backup keys still race a slow reply much sooner. Set time: the seconds below. Off: 120 s.<br><i>When to change it: Leave on Automatic. Set time only if a provider hangs in silence and Automatic is too patient for you.</i></div>
+          <div class="field-description">How long a key may stay silent before API Rotation gives up on it. Automatic never cuts a silent request on a timer: a second request races it instead, and the first to answer wins. With another model in your list, that model is asked at about twice your model's usual first word (6 s before it is measured, 12 s for one that thinks; at most 22 s, 30 s thinking), or at its own usual time when it is usually much faster. Alone, another key of the same model is asked after 6 s for a model not measured yet, 30 s for thinking models, then at its slowest usual first word. A request still silent after 600 s at least is ended as a dead connection. Never for a model on this computer. Since 1.9.0.7 Set time and Off work as Automatic here: no silent request is cut on a timer.<br><i>When to change it: Leave on Automatic. Set time only if a provider hangs in silence and Automatic is too patient for you.</i></div>
         </div>
         <div class="field-control"><select x-model="config.first_token_wait" x-init="if (config.first_token_wait === undefined || config.first_token_wait === null) config.first_token_wait = (config.stream_silence_timeout_seconds === undefined || config.stream_silence_timeout_seconds === null || Number(config.stream_silence_timeout_seconds) === 0) ? 'auto' : 'timed'"><option value="auto">Automatic</option><option value="timed">Set time</option><option value="off">Off</option></select></div>
       </div>
       <div class="field" x-show="(config.first_token_wait === 'timed')">
         <div class="field-label">
-          <div class="field-title">First-token wait (seconds) <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">Only with 'Wait for the first token' set to 'Set time': how many seconds a key may stay silent before API Rotation asks the next one; 60 suits most providers. 0 (default) leaves the wait at 120 s.<br><i>When to change it: Only with 'Set time'. 60 is a safe number for most providers.</i></div>
+          <div class="field-title">First-token wait (no longer used) <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
+          <div class="field-description">Not read here since 1.9.0.7: no silent request is cut on a timer, whatever 'Wait for the first token' says (a second request races it instead). This entry stays only so an older configuration that sets it still loads.<br><i>When to change it: Never: nothing reads it here since 1.9.0.7.</i></div>
         </div>
         <div class="field-control"><input type="number" step="any" min="0" max="3600" x-model.number="config.stream_silence_timeout_seconds" x-init="if (config.stream_silence_timeout_seconds === undefined || config.stream_silence_timeout_seconds === null) config.stream_silence_timeout_seconds = 0" /></div>
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
           <div class="field-title">Most parallel requests per call <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
-          <div class="field-description">1 turns backup requests off. 2 allows one backup per call. 3 lets a chat reply that is still silent after the first backup try a third key (calls that do not stream use one backup at most).<br><i>When to change it: Lower to 2 to cap a slow call at one backup.</i></div>
+          <div class="field-description">1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time.<br><i>When to change it: Lower to 2 to allow at most one request beside a reply.</i></div>
         </div>
         <div class="field-control"><input type="number" step="1" min="1" max="3" x-model.number="config.hedge_max_legs" x-init="if (config.hedge_max_legs === undefined || config.hedge_max_legs === null) config.hedge_max_legs = 3" /></div>
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
-          <div class="field-title">Keys asked at once when quota runs out <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">When two keys in a row are refused because their quota is spent, asking the rest one at a time costs almost a second each. API Rotation then asks 4 keys at once, then 8, then 16, and the first that answers wins; in a chat the others are cut (a call that does not stream asks at most 4 at once, and those finish on their own). Keys the provider itself said are still spent are asked all at once, and only they. A key that still had quota and lost the race may have spent one request. 0 or 1 asks one key at a time. Off when backup requests are off; never for background jobs.<br><i>When to change it: Rarely. Lower it if every request costs you money; 0 asks keys one by one.</i></div>
+          <div class="field-title">Quota-run burst (no longer used) <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
+          <div class="field-description">Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.<br><i>When to change it: Never: nothing reads it since 1.9.0.7.</i></div>
         </div>
         <div class="field-control"><input type="number" step="1" min="0" max="32" x-model.number="config.probe_burst_max_legs" x-init="if (config.probe_burst_max_legs === undefined || config.probe_burst_max_legs === null) config.probe_burst_max_legs = 16" /></div>
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
-          <div class="field-title">Backup budget (% of calls) <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
-          <div class="field-description">Roughly what share of calls may carry a backup request. The budget refills as normal calls succeed, so a slow afternoon hedges a few times and then pauses until it is earned back.<br><i>When to change it: Lower it to spend fewer extra requests on backups; raise it for faster worst cases.</i></div>
+          <div class="field-title">Backup budget (no longer used) <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
+          <div class="field-description">Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.<br><i>When to change it: Never: nothing reads it since 1.9.0.7.</i></div>
         </div>
         <div class="field-control"><input type="number" step="any" min="0" max="50" x-model.number="config.hedge_budget_pct" x-init="if (config.hedge_budget_pct === undefined || config.hedge_budget_pct === null) config.hedge_budget_pct = 10" /></div>
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
-          <div class="field-title">Backup burst allowance <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">How many backups can fire back-to-back after an idle period, before the budget above has been earned back.<br><i>When to change it: Rarely. How many backups may go out back to back.</i></div>
+          <div class="field-title">Backup burst allowance (no longer used) <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
+          <div class="field-description">Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.<br><i>When to change it: Never: nothing reads it since 1.9.0.7.</i></div>
         </div>
         <div class="field-control"><input type="number" step="1" min="1" max="10" x-model.number="config.hedge_burst" x-init="if (config.hedge_burst === undefined || config.hedge_burst === null) config.hedge_burst = 3" /></div>
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
-          <div class="field-title">Send backup when slower than usual <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">For calls that do not stream: the percentile of learned response times a call must exceed before a backup is sent. 90 means 'slower than 9 calls in 10'. The chat uses its own trigger: twice the model's usual time to the first word.<br><i>When to change it: Rarely. Lower = backups sooner.</i></div>
+          <div class="field-title">Background job backup percentile <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
+          <div class="field-description">Since 1.9.0.7 read only when Agent Zero names a chat (a background job): the percentile of its model's learned response times that request must pass before one more key of that model is asked. A reply in the chat is timed from each model's own first words instead (see 'Wait for the first token').<br><i>When to change it: Rarely. Only naming a chat reads it since 1.9.0.7; lower = its backup sooner.</i></div>
         </div>
         <div class="field-control"><input type="number" step="any" min="50" max="99" x-model.number="config.hedge_quantile" x-init="if (config.hedge_quantile === undefined || config.hedge_quantile === null) config.hedge_quantile = 90" /></div>
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
-          <div class="field-title">First backup while still learning <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">Before API Rotation has learned how fast this model usually answers, a call slower than this still gets a backup. Keep it well above the slowest honest first token so a merely normal call is never doubled.<br><i>When to change it: Rarely. Used only until API Rotation has learned a model's normal speed.</i></div>
+          <div class="field-title">Background job backup while learning <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
+          <div class="field-description">Since 1.9.0.7 read only when Agent Zero names a chat (a background job): before its model's speed is learned, that request gets one more key of the model after this long. A reply in the chat is timed from each model's own first words instead (see 'Wait for the first token').<br><i>When to change it: Rarely. Only naming a chat reads it since 1.9.0.7, until the model's speed is learned.</i></div>
         </div>
         <div class="field-control"><input type="number" step="any" min="0.5" max="120" x-model.number="config.hedge_cold_s" x-init="if (config.hedge_cold_s === undefined || config.hedge_cold_s === null) config.hedge_cold_s = 6" /></div>
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
-          <div class="field-title">First backup while learning (thinking) <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">The same threshold, separate for models that think before they answer — a long thinking phase is normal there and must not trigger a backup.<br><i>When to change it: Rarely. Same as above, for thinking models.</i></div>
+          <div class="field-title">Background job backup, thinking <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
+          <div class="field-description">The same, for naming a chat on a model that thinks before it answers. A reply in the chat is timed from each model's own first words instead (see 'Wait for the first token').<br><i>When to change it: Rarely. Same as above, for thinking models.</i></div>
         </div>
         <div class="field-control"><input type="number" step="any" min="2" max="300" x-model.number="config.hedge_cold_reasoning_s" x-init="if (config.hedge_cold_reasoning_s === undefined || config.hedge_cold_reasoning_s === null) config.hedge_cold_reasoning_s = 30" /></div>
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
           <div class="field-title">Quiet limit while thinking <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">How long a reply may stay quiet after it started thinking, with nothing shown yet, before API Rotation asks it again on another key (and later on the next model of your list). Its thoughts keep showing live meanwhile. Left alone, API Rotation learns it for each model: 8 to 20 seconds, longer for a model that is quiet by nature, never above 90. A number replaces that; 0 turns the watch off.<br><i>When to change it: Rarely. Only to turn the watch off (0) or to set one number for every model.</i></div>
+          <div class="field-description">How long a reply may stay quiet after it started thinking, with nothing shown yet, before API Rotation asks it again: on your next model first, or on another key of the same model when no other model can answer. Its thoughts keep showing live meanwhile. Left alone, API Rotation learns it for each model: 8 to 20 seconds, longer for a model that is quiet by nature, never above 90. A number replaces that; 0 turns the watch off.<br><i>When to change it: Rarely. Only to turn the watch off (0) or to set one number for every model.</i></div>
         </div>
         <div class="field-control"><input type="number" step="any" min="0" max="120" x-model.number="config.thought_quiet_s" x-init="if (config.thought_quiet_s === undefined || config.thought_quiet_s === null) config.thought_quiet_s = ''" /></div>
       </div>
@@ -166,8 +166,8 @@
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
-          <div class="field-title">Skip backups for very long prompts <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">A backup of a huge prompt spends your token quota twice and never hits a warm cache, so above this size backups are skipped.<br><i>When to change it: Rarely. Very long prompts are not duplicated, to save quota.</i></div>
+          <div class="field-title">Long-prompt limit (no longer used) <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
+          <div class="field-description">Not read since 1.9.0.7: requests beside a reply come from the decision core (one more model when the first is late, within a tenth of a model's requests); 'Speed' and 'Most parallel requests per call' still turn them off or cap them. This entry stays only so an older configuration that sets it still loads.<br><i>When to change it: Never: nothing reads it since 1.9.0.7.</i></div>
         </div>
         <div class="field-control"><input type="number" step="1" min="1000" max="1e+06" x-model.number="config.hedge_max_prompt_tokens" x-init="if (config.hedge_max_prompt_tokens === undefined || config.hedge_max_prompt_tokens === null) config.hedge_max_prompt_tokens = 32000" /></div>
       </div>
@@ -199,7 +199,7 @@
       <div class="field" x-show="advanced">
         <div class="field-label">
           <div class="field-title">Daily quota cooldown <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
-          <div class="field-description">How long a key rests after a daily or account-level refusal — a quota that is genuinely spent. The provider's own retry hint is ignored for these on purpose: it routinely says a minute when the truth is midnight. It does not govern a key the provider *refused* (a 401, a revoked key): that rests twenty seconds and is then offered last, because waiting is not what repairs one — and a key the provider names dead leaves rotation instead of resting.<br><i>When to change it: Only if your provider's daily quota resets at a known time API Rotation cannot read.</i></div>
+          <div class="field-description">How long a key rests after a daily or account-level refusal — a quota that is genuinely spent. The provider's own retry hint is ignored for these on purpose: for a spent daily quota it is often far too short. It does not govern a key the provider *refused* (a 401, a revoked key): that rests twenty seconds and is then offered last, because waiting is not what repairs one — and a key the provider names dead leaves rotation instead of resting.<br><i>When to change it: Only if your provider's daily quota resets at a known time API Rotation cannot read.</i></div>
         </div>
         <div class="field-control"><input type="number" step="any" min="1" max="86400" x-model.number="config.daily_quota_cooldown_seconds" x-init="if (config.daily_quota_cooldown_seconds === undefined || config.daily_quota_cooldown_seconds === null) config.daily_quota_cooldown_seconds = 3600" /></div>
       </div>
@@ -337,7 +337,7 @@
       <div class="field">
         <div class="field-label">
           <div class="field-title">Stop adaptive hedging <span style="opacity:.55;font-size:.8em">Off switch</span></div>
-          <div class="field-description">When hedging is active and a reply is slower than usual, API Rotation asks a second key (and, if that is slow too, a third) and uses whichever answers first. In the chat the race is decided by the first word: the moment one key starts answering, the others are cut. Each backup is one extra request on a key of another project, held to a budget (about 10% of calls) and stopped by itself when rate limits appear. Turn this on to stop hedging everywhere.<br><i>When to change it: Only to check whether this part of API Rotation is behind a problem.</i></div>
+          <div class="field-description">When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first: the moment one starts answering, the others are cut. Turn this on to stop every request beside a reply, everywhere: one request at a time, as Speed 'Saver'.<br><i>When to change it: Only to check whether this part of API Rotation is behind a problem.</i></div>
         </div>
         <div class="field-control"><label class="toggle"><input type="checkbox" x-model="config.hedging_disabled" x-init="if (config.hedging_disabled === undefined || config.hedging_disabled === null) config.hedging_disabled = false" /><span class="toggler"></span></label></div>
       </div>

@@ -12,9 +12,10 @@ What it compares:
 
   * every setting both ports have: title (the host's name is the only change allowed), kind, default, choices
     and their order, range (lo / hi), advanced, shelf, and the order inside the shelf;
-  * a named list of timing constants read from both sources: the engine's seconds (slow bound, probe clock,
-    backoffs, holds, hedging multipliers, the first-token wait) and the page and chip counts (clock tick, models
-    and replies listed).
+  * a named list of timing constants read from both sources: the engine's seconds (probe clock, backoffs, holds,
+    hedging statistics) and the page and chip counts (clock tick, models and replies listed);
+  * 1.9.0.7: the files both ports share byte for byte - the decision core (``kame_decide.py`` / ``core/decide.py``)
+    and the two word fixtures both pages read.
 
 A difference that is not in ``ALLOWED`` fails the check. An ``ALLOWED`` entry whose difference is gone fails it
 too, so the list cannot rot: when the ports meet, the entry goes.
@@ -65,27 +66,18 @@ PACING = ("kame_pacing.py", "core/pacing.py")
 AUX = ("kame_aux.py", "core/aux_budget.py")
 STITCH = ("kame_stitch.py", "core/stitch.py")
 
+# 1.9.0.7: the slow bound, the first-token wait, the burst, the next model's join clock and the widen went with the
+# 1.8.x carousel in both ports (plan 2.2 A3 and H8): the decision core (``kame_decide.py`` == Hermes
+# ``core/decide.py``, byte for byte, below) holds every number that decides a request now. So did Faster's hedge
+# dials (``_FASTER_*``, ``_STREAM_*``): legs are the core's L2/L6.
 PY_CONSTANTS = [
-    # the engine: when a model is slow, busy, probed, widened
-    ("slow bound (floor, ceiling, cold)", (ENGINE, "_KAME_SLOW_S"), (TRANSPORT, "_SLOW_S"), None),
-    ("slow bound, first mark", (ENGINE, "_KAME_SLOW_FIRST_S"), (TRANSPORT, "_SLOW_FIRST_S"), None),
-    ("slow bound, ceiling", (ENGINE, "_KAME_SLOW_MAX_S"), (TRANSPORT, "_SLOW_MAX_S"), None),
-    ("slow bound, tokens per second", (ENGINE, "_KAME_SLOW_TOKENS_PER_S"), (TRANSPORT, "_SLOW_TOKENS_PER_S"), None),
-    ("first-token wait, automatic (floor, ceiling, cold)", (ENGINE, "_KAME_AUTO_SILENCE_S"), (TRANSPORT, "_AUTO_SILENCE_S"), None),
-    ("first-token wait, tokens per second", (ENGINE, "_KAME_AUTO_SILENCE_TOKENS_PER_S"), (TRANSPORT, "_AUTO_SILENCE_TOKENS_PER_S"), None),
-    ("first-token wait, Off (1.8.3.1)", (ENGINE, "_KAME_FIRST_TOKEN_OFF_S"), (TRANSPORT, "_AUTO_SILENCE_S"), (False, 1)),
+    # the engine: when a model is busy or probed
     ("automatic switch, cold", (ENGINE, "_KAME_AUTO_SWITCH_COLD_S"), (TRANSPORT, "_AUTO_SWITCH_COLD_S"), None),
     ("automatic switch, ceiling", (ENGINE, "_KAME_AUTO_SWITCH_MAX_S"), (TRANSPORT, "_AUTO_SWITCH_MAX_S"), None),
     ("automatic switch, floor", (ENGINE, "_KAME_AUTO_SWITCH_MIN_S"), (TRANSPORT, "_AUTO_SWITCH_MIN_S"), None),
     ("a busy model, first rest", (ENGINE, "_KAME_BUSY_FIRST_S"), (TRANSPORT, "_BUSY_FIRST_S"), None),
     ("a busy model, longest rest", (ENGINE, "_KAME_BUSY_MAX_S"), (TRANSPORT, "_BUSY_MAX_S"), None),
     ("a busy model, asked again every", (ENGINE, "_KAME_PROBE_EVERY_S"), (TRANSPORT, "_PROBE_EVERY_S"), None),
-    ("burst, long rest", (ENGINE, "_KAME_BURST_LONG_REST_S"), (TRANSPORT, "_BURST_LONG_REST_S"), None),
-    ("next model joins a silent reply at", (ENGINE, "_KAME_CROSS_COLD_S"), (TRANSPORT, "_CROSS_COLD_S"), None),
-    ("next model joins, minimum", (ENGINE, "_KAME_CROSS_MIN_S"), (TRANSPORT, "_CROSS_MIN_S"), None),
-    ("next model joins, step", (ENGINE, "_KAME_CROSS_STEP_S"), (TRANSPORT, "_CROSS_STEP_S"), None),
-    ("models raced beside one reply", (ENGINE, "_KAME_CROSS_MAX_LEGS"), (TRANSPORT, "_CROSS_MAX_LEGS"), None),
-    ("models added at the slow bound", (ENGINE, "_KAME_WIDEN_MAX"), (TRANSPORT, "_WIDEN_MAX"), None),
     ("a wait worth telling in the last replies", (ENGINE, "_KAME_REPLY_WAITED_NOTE_S"), (TRANSPORT, "_REPLY_WAITED_NOTE_S"), None),
     # the carousel: backoffs and holds
     ("daily quota rest", (ENGINE, "_KAME_DAILY_COOLDOWN_S"), (CAROUSEL, "DAILY_COOLDOWN_S"), None),
@@ -101,8 +93,8 @@ PY_CONSTANTS = [
     ("unsized throttle rest", (ENGINE, "_KAME_UNSIZED_THROTTLE_REST_S"), (CAROUSEL, "UNSIZED_THROTTLE_REST_S"), None),
     # hedging, latency, pacing, background jobs, stitching
     *[(f"hedging {name.strip('_').lower()}", (HEDGING[0], name), (HEDGING[1], name), None) for name in (
-        "_FASTER_BUDGET_X", "_FASTER_MULTIPLIER", "_FASTER_NONSTREAM", "_HEDGE_COOLDOWN_S", "_MAX_MODE_PENALTY_S",
-        "_MAX_SAMPLES", "_MIN_SAMPLES", "_SAMPLE_WINDOW_S", "_STREAM_MIN_TRIGGER_S", "_STREAM_MULTIPLIER")],
+        "_HEDGE_COOLDOWN_S", "_MAX_MODE_PENALTY_S", "_MAX_SAMPLES", "_MIN_SAMPLES", "_SAMPLE_WINDOW_S",
+        "_QUIET_COLD_S", "_QUIET_MIN_SAMPLES", "_QUIET_MIN_S", "_QUIET_MAX_S", "_QUIET_CEILING_S", "_QUIET_FOLLOW")],
     *[(f"latency {name.strip('_').lower()}", (LATENCY[0], name), (LATENCY[1], name), None) for name in (
         "_RING", "_SLOW_FAILURE_MIN_S", "_STALE_S", "_TAU_S")],
     *[(f"pacing {name.strip('_').lower()}", (PACING[0], name), (PACING[1], name), None) for name in (
@@ -111,6 +103,14 @@ PY_CONSTANTS = [
         "FLOOR_S", "MEMO_S", "SUGGEST_MIN_SHARE", "SUGGEST_MIN_SIDE")],
     *[(f"stitching {name.strip('_').lower()}", (STITCH[0], name), (STITCH[1], name), None) for name in (
         "MIN_OVERLAP", "PROBE_CHARS", "RESTART_HEAD")],
+]
+
+#: 1.9.0.7: files the two ports share byte for byte (plan 2.2: the decision core and the words both pages say).
+#: (what, Agent Zero's path from ``current/``, Hermes' path from the Hermes repo root, the parent of its package).
+SHARED_FILES = [
+    ("the decision core", "kame_decide.py", "hermes-kame-api-rotation/core/decide.py"),
+    ("what holds a reply, in words", "tests/fixtures/blocking_words_1907.json", "tests/fixtures/blocking_words_1907.json"),
+    ("the live line's words", "tests/fixtures/live_words_1831.json", "tests/fixtures/live_words_1831.json"),
 ]
 
 JS_CONSTANTS = [
@@ -141,6 +141,18 @@ ALLOWED = {
         "already shows and overwrites, and which the advanced `live_status_disabled` setting switches off",
     ("setting", "shelf extra", "order"):
         "1.9.0.5: the same difference, seen in the shelf: `live_chat_line` is not in Agent Zero's list",
+    ("setting", "stream_silence_timeout_seconds", "title"):
+        "1.9.0.7: nothing reads it in Agent Zero (no silent request is cut on a timer, whatever 'Wait for the first "
+        "token' says), so its title says '(no longer used)'; Hermes still reads it as the client read timeout of "
+        "'Set time' (tests/test_v1_8_3_0_settings_words.py writes the same reason)",
+    ("setting", "hedge_quantile", "title"):
+        "1.9.0.7: read in Agent Zero only by the background job that names a chat (`_kame_aux_leg`: one more key of "
+        "that model); Hermes reads it nowhere and titles it '(no longer used)' (the same reason in "
+        "tests/test_v1_8_3_0_settings_words.py)",
+    ("setting", "hedge_cold_s", "title"):
+        "1.9.0.7: the same as hedge_quantile: read in Agent Zero only by the job that names a chat",
+    ("setting", "hedge_cold_reasoning_s", "title"):
+        "1.9.0.7: the same as hedge_quantile: read in Agent Zero only by the job that names a chat",
     ("constant", "a reading is called old after (s)"):
         "not the same clock: Hermes re-reads a file its backend republishes every 20 s (75 s = three misses); "
         "Agent Zero's page fetches the live status every second, so 30 s without a good read already means the "
@@ -318,6 +330,19 @@ def compare_constants(hermes: Path):
     return found
 
 
+def compare_shared_files(hermes: Path):
+    """``[(what, agent_zero, hermes)]`` for every shared file that is not byte-identical (or is missing)."""
+    found = []
+    for what, a_rel, h_rel in SHARED_FILES:
+        a_path, h_path = ROOT / a_rel, hermes.parent / h_rel
+        a_bytes = a_path.read_bytes() if a_path.is_file() else None
+        h_bytes = h_path.read_bytes() if h_path.is_file() else None
+        if a_bytes is None or h_bytes is None or a_bytes != h_bytes:
+            found.append((what, "<missing>" if a_bytes is None else f"{a_rel} ({len(a_bytes)} bytes)",
+                          "<missing>" if h_bytes is None else f"{h_rel} ({len(h_bytes)} bytes)"))
+    return found
+
+
 def _same_value(a, b) -> bool:
     if isinstance(a, dict) and isinstance(b, dict):
         return a.keys() == b.keys() and all(_same_value(a[k], b[k]) for k in a)
@@ -341,9 +366,11 @@ def check(hermes: Path = HERMES):
         key = ("constant", label)
         (allowed if key in ALLOWED else differences).append(row)
         seen.add(key)
+    for what, mine, theirs in compare_shared_files(hermes):
+        differences.append({"kind": "file", "subject": what, "field": "bytes", "agent_zero": mine, "hermes": theirs})
     stale = sorted(str(key) for key in ALLOWED if key not in seen)
     return {"skipped": False, "differences": differences, "allowed": allowed, "stale_allowed": stale,
-            "constants_checked": len(PY_CONSTANTS) + len(JS_CONSTANTS)}
+            "constants_checked": len(PY_CONSTANTS) + len(JS_CONSTANTS), "files_checked": len(SHARED_FILES)}
 
 
 def main(argv=None) -> int:
@@ -356,7 +383,8 @@ def main(argv=None) -> int:
     elif report["skipped"]:
         print("parity_check: no Hermes tree next to this folder - nothing to compare against.")
     else:
-        print(f"parity_check: {report['constants_checked']} named constants and every setting both ports have")
+        print(f"parity_check: {report['constants_checked']} named constants, {report.get('files_checked', 0)} shared "
+              "files (byte for byte) and every setting both ports have")
         for row in report["allowed"]:
             print(f"  allowed  {row['kind']}: {row['subject']} ({row['field']}): {row['agent_zero']!r} vs {row['hermes']!r}")
             print(f"           {ALLOWED[(row['kind'], row['subject'], row['field']) if row['kind'] == 'setting' else (row['kind'], row['subject'])]}")
