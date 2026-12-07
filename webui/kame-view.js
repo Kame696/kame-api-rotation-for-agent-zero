@@ -445,15 +445,27 @@ export function totalsPhrase(totals) {
   return `${Number(totals?.ready) || 0} of ${Number(totals?.keys) || 0} keys ready`;
 }
 
+/** The model the next reply goes to: the first of the list whose keys are ready or not used yet. 1.9.0.8 (issue #1):
+ *  the chat's own model (role `primary`) before KAME has seen its key - a local model whose key is learned on its
+ *  first call - is that model too, since every reply starts on it; before, the next row with a pool was named
+ *  ("next reply: gemini-3.1-flash-lite" while the chat ran its local qwen). A list model without a pool still never
+ *  is. `undefined` when nothing is ready. Pure. */
+export function nextReplyModel(models, view, nowMs) {
+  return models.find((model) =>
+    model.pool
+      ? model.pool.unused || modelState(model, view, nowMs).tone === "good"
+      : model.entry?.role === "primary");
+}
+
 /** 1.8.4.0 (U1). The ONE fraction the header, the chip and the first sentence all say: the keys of the
  *  model the next reply goes to. With no such model (nothing ready), the physical keys over all models,
  *  each key counted once. `{model, ready, total, phrase}`. Pure. */
 export function oneCount(view, nowMs) {
   const models = ringModels(view).main;
-  const usable = models.find((model) => model.pool && (model.pool.unused || modelState(model, view, nowMs).tone === "good"));
+  const usable = nextReplyModel(models, view, nowMs);
   let ready;
   let total;
-  if (usable) {
+  if (usable?.pool) {
     const counts = keyCounts(usable.pool);
     ready = counts.r + counts.f;
     total = Number(usable.pool.keys) || 0;
@@ -461,7 +473,7 @@ export function oneCount(view, nowMs) {
     ready = Number(view?.totals?.ready) || 0;
     total = Number(view?.totals?.keys) || 0;
   }
-  return { model: usable ? usable.label : null, ready, total, phrase: `${ready} of ${total} keys ready` };
+  return { model: usable ? modelName(usable) : null, ready, total, phrase: `${ready} of ${total} keys ready` };
 }
 
 /** 1.8.4.0 (U2). What "What KAME did" says when there is no move to list. The state decides, so the line
@@ -584,7 +596,7 @@ export function nowSentences(view, nowMs, ageS = 0) {
   const activity = view?.activity;
   const entries = view?.fallback?.entries || [];
   const models = ringModels(view).main;
-  const usable = models.find((model) => model.pool && (model.pool.unused || modelState(model, view, nowMs).tone === "good"));
+  const usable = nextReplyModel(models, view, nowMs);
   const first = models[0];
   const one = oneCount(view, nowMs);
 
@@ -592,7 +604,9 @@ export function nowSentences(view, nowMs, ageS = 0) {
   let icon = "●";
   const untouched = models.every((model) => !model.pool || !model.pool.keys || model.pool.unused);
   let line1 = usable
-    ? `Ready — your next reply goes to ${usable.label} (${one.phrase}).`
+    ? usable.pool
+      ? `Ready — your next reply goes to ${modelName(usable)} (${one.phrase}).`
+      : `Ready — your next reply goes to ${modelName(usable)}.`      // 1.9.0.8: its keys are not known yet
     : untouched
       ? `Ready — nothing has been asked yet.${first ? ` Your first reply goes to ${first.label}.` : ""}`
       : "Nothing is ready right now — see the models below.";
@@ -674,7 +688,7 @@ export function nowSentences(view, nowMs, ageS = 0) {
   }
 
   // -- line 3: what happens next
-  let line3 = usable ? `Next reply: ${usable.label}.` : "";
+  let line3 = usable ? `Next reply: ${modelName(usable)}.` : "";
   if (view?.fallback && view.fallback.state !== "on" && view.fallback.why) {
     line3 = view.fallback.why;
   } else if (first && entries.length > 1 && modelState(first, view, nowMs).tone === "warn") {
@@ -1010,7 +1024,11 @@ const SPEED_LABEL = { adaptive: "Balanced", max: "Faster", off: "Saver" };
 
 /** The route LiteLLM puts in front of a model name when the provider's own name is not the route's
  *  (`google` -> `gemini`); the twin of `_KAME_ROUTE_ALIASES` in the engine. */
-const ROUTE_ALIASES = { google: "gemini" };
+const ROUTE_ALIASES = {
+  // 1.9.0.8 (issue #1): every chat route of Agent Zero v2.16's conf/model_providers.yaml (`litellm_provider`)
+  google: "gemini", vllm: "hosted_vllm", llama_cpp: "hosted_vllm", omlx: "hosted_vllm", other: "openai",
+  a0_venice: "openai", ollama_cloud: "openai", venice: "veniceai", zai_coding: "zai",
+};
 
 /** A model's name as the user wrote it, without the provider or LiteLLM's route (1.8.3.1, review R10): the
  *  twin of `_kame_live_name`. `google:gemini/gemini-3.8-flash` -> `gemini-3.8-flash`; a vendor path that
@@ -1116,7 +1134,7 @@ export function chipPopover(data, nowMs) {
   const said = active ? nowSentences(view, nowMs, ageS) : null;
   const all = active ? ringModels(view).main : [];
   const hasList = (view?.fallback?.entries || []).some((entry) => entry.role === "fallback");
-  const usable = all.find((model) => model.pool && (model.pool.unused || modelState(model, view, nowMs).tone === "good"));
+  const usable = nextReplyModel(all, view, nowMs);
   const activity = view?.activity && view.activity.kind && view.activity.kind !== "idle" ? view.activity : null;
   const inUse = activity?.identity ? poolOf(view, activity.identity)?.identity : null;
   let sentence;
@@ -1195,12 +1213,29 @@ function hovered(el) {
   }
 }
 
+// 1.9.0.8: Agent Zero v2.16 (webui/components/tooltips/tooltip-store.js) moves every `title` into
+// `data-bs-original-title` and shows its own Bootstrap tooltip; each later `title` write, even of the same text, calls
+// setContent, which redraws the shown tooltip (measured in the owner's Agent Zero v2.16 on 1.9.0.7.1: 12 writes in
+// 5 s while hovered, the tooltip at opacity 0). So the text in use is read from either attribute, and an empty
+// `title` is what makes that store remove its tooltip.
+function shownTitle(el) {
+  if (el.hasAttribute("title")) {
+    const own = el.getAttribute("title");
+    return own === "" ? null : own;
+  }
+  const moved = el.getAttribute("data-bs-original-title");
+  return moved === null || moved === "" ? null : moved;
+}
+
 function writeTitle(el) {
   const want = el.__kameTitle;
-  if (want === null) {
-    if (el.hasAttribute("title")) el.removeAttribute("title");
-  } else if (el.getAttribute("title") !== want) {
+  if (want === shownTitle(el)) return;
+  if (want !== null) {
     el.setAttribute("title", want);
+  } else if (el.hasAttribute("data-bs-original-title")) {
+    el.setAttribute("title", "");
+  } else {
+    el.removeAttribute("title");
   }
 }
 
@@ -1208,7 +1243,7 @@ function writeTitle(el) {
 export function steadyTitle(el, text) {
   if (!el) return;
   el.__kameTitle = text === undefined || text === null || text === "" ? null : String(text);
-  if (hovered(el) && el.hasAttribute("title")) {
+  if (hovered(el) && shownTitle(el) !== null) {
     if (!el.__kameTitleHooked) {
       el.__kameTitleHooked = true;
       el.addEventListener("mouseleave", () => writeTitle(el));

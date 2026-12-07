@@ -209,7 +209,7 @@ except Exception:
 # Before 1.0.9 the version was typed by hand in the banner, in the patch-failure
 # line and in the docs; one of them always drifted. Everything that prints a
 # version reads THIS constant now.
-KAME_VERSION = "1.9.0.7.1"      # 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
+KAME_VERSION = "1.9.0.8"      # 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
 
 # --- GLOBAL REGISTRY ---
 _KAME_KEY_HEALTH = {}  # { "provider:model": { "keys": {key: {sick_until, last_used, request_log, last_sick_at, consecutive_rl}} } }
@@ -5504,8 +5504,13 @@ def _kame_live_words(activity, kind) -> str:
     return ""
 
 
-#: LiteLLM's route for a provider whose route is not its name (Agent Zero `google` = LiteLLM `gemini`).
-_KAME_ROUTE_ALIASES = {"google": "gemini"}
+#: LiteLLM's route for a provider whose route is not its name (Agent Zero `google` = LiteLLM `gemini`). 1.9.0.8
+#: (issue #1): every chat route of Agent Zero v2.16's `conf/model_providers.yaml` (`litellm_provider`); a local
+#: vLLM model read "hosted_vllm/qwen3.8-flash-next" after its first reply and "qwen3.8-flash-next" before. Twin:
+#: `ROUTE_ALIASES` in webui/kame-view.js. Display only: matching never reads this map.
+_KAME_ROUTE_ALIASES = {"google": "gemini", "vllm": "hosted_vllm", "llama_cpp": "hosted_vllm", "omlx": "hosted_vllm",
+                       "other": "openai", "a0_venice": "openai", "ollama_cloud": "openai", "venice": "veniceai",
+                       "zai_coding": "zai"}
 
 
 def _kame_live_name(identity) -> str:

@@ -1,5 +1,10 @@
 # KAME ↔ Agent Zero compatibility
 
+**KAME 1.9.0.8 (2026-12-06): one page behaviour of v2.16 followed, nothing patched.** Agent Zero's tooltip store
+(`webui/components/tooltips/tooltip-store.js`) moves a `title` into `data-bs-original-title`, redraws its tooltip on
+every `title` write and removes it on an empty `title`; KAME's `steadyTitle` reads both attributes and writes only a
+change. On a host without that store the browser's own tooltip is used, as before.
+
 **KAME 1.9.0.7.1 (2026-12-06): two reads, nothing patched.** The status view asks `agent.AgentContext.get(id)` for the
 chat on screen and `plugins._model_config.helpers.model_config.get_chat_model_config(agent)` for its model (v2.16;
 a host without it keeps 1.9.0.7's rows). Both are read in a `try`: a missing or changed one leaves the old view.

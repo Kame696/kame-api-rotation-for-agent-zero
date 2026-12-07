@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.0.7.1-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.0.8-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](#verified)
 [![Native host tests](https://img.shields.io/badge/remote_native_hosts-3%2F3_passed-brightgreen.svg)](#verified)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -65,7 +65,7 @@ Before you remove the plugin, run `/kame-keys undo`: Agent Zero then keeps one v
 /a0/usr/plugins/api_rotation_by_kame/
 ```
 
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.0.7.1 — ACTIVE` in the log.
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.0.8 — ACTIVE` in the log.
 
 | | |
 |---|---|
@@ -406,6 +406,7 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 
 | Check | Result |
 |---|---|
+| **1.9.0.8** — a real Agent Zero | installed in a real Agent Zero v2.16 and opened in a browser: under a resting pointer the chip's tooltip and a model ring's name tooltip stayed shown for 6 s with no rewrite (1.9.0.7.1 in the same Agent Zero: the chip's title rewritten 12 times in 5 s, its tooltip invisible); a new chat's first reply answered |
 | **1.9.0.7.1** — a real browser and the touched suites | the chip and the API Rotation page loaded in Chromium with Agent Zero v2.16's own Alpine and store module and a real status reading: under a resting pointer the published page replaced the hovered ring 10 times in 5 s, this one 0 times, and a changing tooltip text waits until the pointer leaves; the 33 test files that read the pages or the status view pass; the core and the walk are 1.9.0.7's |
 | **1.9.0.7** — offline suites | the full suite on a virtual clock, no real Agent Zero, with the tests of the decision core shared with Hermes; the owner's evenings replayed on a fake Google against 1.9.0.6 (`tools/scenario_a0.py`); nothing new read from or patched in Agent Zero (the v2.16 checks of 1.9.0.5 stand) |
 | **1.9.0.6** — offline suites | the full suite (111 files) on a virtual clock, no real Agent Zero; nothing new read from or patched in Agent Zero (the v2.16 checks of 1.9.0.5 stand); CI on 3 OS × Python 3.11–3.14 and native Agent Zero v2.12, v2.13, v2.15, v2.16 |
@@ -450,7 +451,11 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.0.7.1</b></summary>
+<summary><b>📣 What's new in 1.9.0.8</b></summary>
+
+> **1.9.0.8 — the next reply is your chat's own model** ([#1](https://github.com/Kame696/kame-api-rotation-for-agent-zero/issues/1)): before a chat's first reply, a local model whose key API Rotation has not seen yet is named as the next reply (it used to name the next Gemini model of the list), and a local model keeps the name you wrote after its first reply (not "hosted_vllm/…"). Released with Hermes 1.9.0.8.
+>
+> **Tooltips stay in Agent Zero's own tooltip boxes too** ([#2](https://github.com/Kame696/kame-api-rotation-for-agent-zero/issues/2)): Agent Zero v2.16 shows every tooltip in its own box and redraws that box each time the text is set again, even with the same text. KAME set it every second, so the box stayed invisible. Now the text is set only when it changes, and never while the pointer rests on it.
 
 > **1.9.0.7.1 — two fixes from a user's test of 1.9.0.7.**
 >
@@ -633,6 +638,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
+| **v1.9.0.8** | Tooltips stay; the next reply is your chat's model | Before a chat's first reply its own model is the next reply, its keys known yet or not, and a local model keeps the name you wrote (issue #1); Agent Zero v2.16 redraws its tooltip box each time a text is set; KAME now sets a tooltip only when its text changes and never under the pointer, so the chip's and the page's tooltips stay up (issue #2) |
 | **v1.9.0.7.1** | Tooltips stay; the list shows the open chat's model | Tooltips on the chip and the model rings no longer vanish while you read them (issue #2); the list and "next reply" follow the model of the chat you have open, its own preset included, instead of Agent Zero's Settings model (issue #1) |
 | **v1.9.0.7** | One decision core decides every request | The same core as Hermes: one answer per kind of refusal (a key's quota, a busy model, Google's repeated-copy lock, a cache refusal); backups by one set of rules; every request in calls.jsonl; background jobs off the chat's quota; tooltips stay up; the page says what holds a waiting reply |
 | **v1.9.0.6** | A reply is never stopped, many sessions never block each other | A refused best model waits for a busy list; a busy list model is asked again; a refused request walks the list once; a mistyped model is named and skipped; no lock held across disk, sleep or network; the live line shows the running time, a pulsing dot and the end state; ⓘ How to install or configure |

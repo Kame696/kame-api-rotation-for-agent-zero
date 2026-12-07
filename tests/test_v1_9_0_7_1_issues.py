@@ -150,3 +150,34 @@ def test_a_title_holds_while_the_pointer_rests_and_a_ring_is_written_once():
     assert out["after"] == "back in 40 s", "the new title is set when the pointer leaves"
     assert out["gone"] is None
     assert out["once"] == 1 and out["twice"] == 2, "the same markup is written once; a change is written"
+
+
+@pytest.mark.skipif(NODE is None, reason="node is not installed")
+def test_agent_zeros_own_tooltips_are_not_redrawn_every_second():
+    # Agent Zero v2.16 (webui/components/tooltips/tooltip-store.js) moves every `title` into `data-bs-original-title`
+    # and shows a Bootstrap tooltip; each later `title` write, even of the same text, calls setContent, which redraws
+    # the shown tooltip. Measured in the owner's Agent Zero v2.16 on 1.9.0.7.1: the chip's title was written 12 times in
+    # 5 s while hovered and its tooltip sat at opacity 0. This element does what that store does.
+    out = run_js(
+        "const el = { hov: false, attrs: {}, redraws: 0, disposed: 0, leave: null,"
+        "  matches(s) { return s === ':hover' && this.hov; },"
+        "  hasAttribute(n) { return n in this.attrs; }, getAttribute(n) { return n in this.attrs ? this.attrs[n] : null; },"
+        "  removeAttribute(n) { delete this.attrs[n]; },"
+        "  setAttribute(n, v) { v = String(v); if (n !== 'title') { this.attrs[n] = v; return; }"
+        "    if (v === '') { this.attrs.title = ''; if ('data-bs-original-title' in this.attrs) this.disposed += 1;"
+        "      delete this.attrs['data-bs-original-title']; return; }"
+        "    if ('data-bs-original-title' in this.attrs) this.redraws += 1;"
+        "    this.attrs['data-bs-original-title'] = v; delete this.attrs.title; },"
+        "  addEventListener(t, f) { if (t === 'mouseleave') this.leave = f; } };"
+        "for (let i = 0; i < 5; i++) V.steadyTitle(el, 'gemini-3.6-flash answered');"
+        "const sameText = el.redraws;"
+        "el.hov = true; V.steadyTitle(el, 'back in 40 s'); V.steadyTitle(el, 'back in 39 s');"
+        "const whileHovered = el.redraws; const shown = el.getAttribute('data-bs-original-title');"
+        "el.hov = false; el.leave(); const afterLeave = el.getAttribute('data-bs-original-title');"
+        "V.steadyTitle(el, ''); const disposed = el.disposed;"
+        "V.steadyTitle(el, ''); V.steadyTitle(el, '');"
+        "return { sameText, whileHovered, shown, afterLeave, disposed, disposedOnce: el.disposed };", {})
+    assert out["sameText"] == 0, "the same text is never written again"
+    assert out["whileHovered"] == 0 and out["shown"] == "gemini-3.6-flash answered", "the shown tooltip is left alone"
+    assert out["afterLeave"] == "back in 39 s", "the newest text is set when the pointer leaves"
+    assert out["disposed"] == 1 and out["disposedOnce"] == 1, "an empty text removes Agent Zero's tooltip once"

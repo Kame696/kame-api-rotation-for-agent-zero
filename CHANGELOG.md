@@ -1,5 +1,29 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.0.8 - Tooltips stay in Agent Zero's own boxes; the next reply is your chat's model (2026-12-07)
+
+From the reporter's test of 1.9.0.7.1 (#1, #2) and the same checks in a real Agent Zero v2.16. Released with Hermes
+1.9.0.8, so both versions carry one number again. The decision core and the walk are 1.9.0.7's.
+
+- **The next reply is your chat's own model, before its first reply too** (#1). Right after a restart the list put
+  the reporter's local model first but said "next reply: gemini-3.1-flash-lite": KAME learns a local model's key on
+  its first call, and only a row with keys could be "next". The chat's own model is now the next reply whether its
+  keys are known yet or not (every reply starts on it); a list model whose keys are not known is still never named.
+- **One name for a local model** (#1). After one reply the same model read "hosted_vllm/qwen3.8-flash-next":
+  LiteLLM's route for Agent Zero's `vllm`, `llama_cpp` and `omlx` providers. Every chat route of Agent Zero v2.16
+  (`conf/model_providers.yaml`) is now left out of the name, as `gemini/` already was; the matching of models is
+  unchanged. Tests: `test_v1_9_0_8_chat_model_row.py` (12).
+- **Tooltips stay in Agent Zero's own tooltip boxes** (#2), below.
+
+1.9.0.7.1's tooltip fix (#2) was measured with the browser's own tooltips. Agent Zero v2.16 shows its own instead
+(`webui/components/tooltips/tooltip-store.js`): it moves every `title` into `data-bs-original-title` and redraws its
+tooltip box each time a `title` is set, even with the same text. 1.9.0.7.1 read only `title`, found it gone and set it
+again on every tick: in the owner's Agent Zero v2.16 the chip's title was set 12 times in 5 s under a resting pointer
+and its tooltip stayed invisible. `steadyTitle` now reads the text in use from either attribute, sets it only when it
+changes and never while the pointer rests on it, and clears one with an empty `title` (what that store removes). The
+same Agent Zero after the fix: the chip's tooltip and a model ring's name tooltip stayed shown for 6 s, nothing
+rewritten. Test: `test_agent_zeros_own_tooltips_are_not_redrawn_every_second` (an element that does what that store does).
+
 ## 1.9.0.7.1 - Tooltips stay; the list shows the open chat's model (2026-12-06)
 
 Two fixes from a user's test of 1.9.0.7 (issues #1 and #2 reopened). The decision core and the walk are 1.9.0.7's.
