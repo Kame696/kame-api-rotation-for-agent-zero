@@ -39,9 +39,9 @@
               :class="'kame-rot-' + $store.kameRotation.view.tone"
               :aria-expanded="$store.kameRotation.open"
               :aria-label="$store.kameRotation.view.aria"
-              :title="$store.kameRotation.view.tip"
+              x-effect="$store.kameRotation.tip($el, $store.kameRotation.view.tip)"
               @click="$store.kameRotation.toggle()">
-        <span class="kame-rot-ring" x-html="$store.kameRotation.view.ring"></span>
+        <span class="kame-rot-ring" x-effect="$store.kameRotation.paint($el, $store.kameRotation.view.ring)"></span>
         <span class="kame-rot-label" x-text="$store.kameRotation.view.label"></span>
       </button>
 
@@ -70,8 +70,8 @@
             <div class="kame-rot-section-head">Your models</div>
             <template x-for="m in p.models" :key="m.identity">
               <div class="kame-rot-model">
-                <span class="kame-rot-mring" x-html="m.ring"></span>
-                <span class="kame-rot-mname" :title="m.identity" x-text="m.name"></span>
+                <span class="kame-rot-mring" x-effect="$store.kameRotation.paint($el, m.ring)"></span>
+                <span class="kame-rot-mname" x-effect="$store.kameRotation.tip($el, m.identity)" x-text="m.name"></span>
                 <template x-for="tag in m.tags" :key="tag">
                   <span class="kame-rot-tag" x-text="tag"></span>
                 </template>
@@ -142,6 +142,9 @@
     inset: 1px;
     display: block;
   }
+  /* 1.9.0.7.1 (issue #2): the pointer rests on the button, never on the drawing inside it, so a redrawn ring never
+     takes the tooltip away */
+  .kame-rot-ring, .kame-rot-label, .kame-rot-mring { pointer-events: none; }
   /* the arcs already start at 12 o'clock */
   .kame-rot-ring svg {
     width: 100%;

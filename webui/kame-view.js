@@ -1179,3 +1179,50 @@ export function chipPopover(data, nowMs) {
     version: has && data.version ? `API Rotation ${data.version}` : "API Rotation",
   };
 }
+
+// -- 1.9.0.7.1 (issue #2): nothing under the pointer changes while its tooltip is read -----------------------------
+//
+// Both pages move a clock every second. Alpine's `x-html` writes the markup again on every run even when it is the
+// same, so the ring under the pointer was a new element each second (measured in Chromium: 14 replacements in 5 s on
+// the chat-bar chip), and a `:title` with a countdown in it was new text each second. Either one closes a browser's
+// tooltip. These two write only a real change, and a title waits until the pointer leaves.
+
+function hovered(el) {
+  try {
+    return typeof el.matches === "function" && el.matches(":hover");
+  } catch {
+    return false;
+  }
+}
+
+function writeTitle(el) {
+  const want = el.__kameTitle;
+  if (want === null) {
+    if (el.hasAttribute("title")) el.removeAttribute("title");
+  } else if (el.getAttribute("title") !== want) {
+    el.setAttribute("title", want);
+  }
+}
+
+/** Set `el`'s tooltip text; while the pointer rests on `el` the shown text stays, the new one is set when it leaves. */
+export function steadyTitle(el, text) {
+  if (!el) return;
+  el.__kameTitle = text === undefined || text === null || text === "" ? null : String(text);
+  if (hovered(el) && el.hasAttribute("title")) {
+    if (!el.__kameTitleHooked) {
+      el.__kameTitleHooked = true;
+      el.addEventListener("mouseleave", () => writeTitle(el));
+    }
+    return;
+  }
+  writeTitle(el);
+}
+
+/** Put `html` into `el` only when it differs from what was last put there (the same markup keeps the same nodes). */
+export function steadyHtml(el, html) {
+  if (!el) return;
+  const want = html === undefined || html === null ? "" : String(html);
+  if (el.__kameHtml === want) return;
+  el.__kameHtml = want;
+  el.innerHTML = want;
+}

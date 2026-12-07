@@ -145,7 +145,8 @@ def test_models_sharing_one_key_are_one_row_in_the_page_and_the_chip():
 
 def test_the_chip_opens_the_page_and_shows_one_count():
     assert "Open API Rotation" in CHIP and "ensureModalOpen('/plugins/api_rotation_by_kame/webui/main.html')" in CHIP
-    assert "p.keysLine" in CHIP and "view.tip" in CHIP and "x-html=\"$store.kameRotation.view.ring\"" in CHIP
+    # 1.9.0.7.1 (issue #2): the ring is written through paint (only on a change), not `x-html`
+    assert "p.keysLine" in CHIP and "view.tip" in CHIP and "paint($el, $store.kameRotation.view.ring)" in CHIP
 
 
 def test_the_page_and_the_chip_read_the_same_view_module():

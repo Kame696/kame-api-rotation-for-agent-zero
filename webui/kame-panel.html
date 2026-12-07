@@ -117,9 +117,9 @@
                 <span class="kame-arrow kame-dim" aria-hidden="true" x-show="i > 0 &amp;&amp; $store.kamePanel.ringGroups.chain">&rsaquo;</span>
                 <button type="button" class="kame-ring" :class="c.open ? 'kame-ring-open' : ''" :aria-expanded="c.open" :aria-label="c.aria"
                         @click="$store.kamePanel.toggleRing(c.identity)">
-                  <span class="kame-ring-art" x-html="c.svg"></span>
-                  <span class="kame-ring-name" :title="c.identity" x-text="c.title"></span>
-                  <span class="kame-ring-word" :class="'kame-tone-' + c.tone" :title="c.stateTitle" x-text="c.word"></span>
+                  <span class="kame-ring-art" x-effect="$store.kamePanel.paint($el, c.svg)"></span>
+                  <span class="kame-ring-name" x-effect="$store.kamePanel.tip($el, c.identity)" x-text="c.title"></span>
+                  <span class="kame-ring-word" :class="'kame-tone-' + c.tone" x-effect="$store.kamePanel.tip($el, c.stateTitle)" x-text="c.word"></span>
                   <span class="kame-ring-side kame-dim" x-show="c.side" x-text="c.side"></span>
                 </button>
               </div>
@@ -131,9 +131,9 @@
               <template x-for="c in $store.kamePanel.ringGroups.also" :key="c.identity">
                 <button type="button" class="kame-ring kame-ring-small" :class="c.open ? 'kame-ring-open' : ''" :aria-expanded="c.open" :aria-label="c.aria"
                         @click="$store.kamePanel.toggleRing(c.identity)">
-                  <span class="kame-ring-art" x-html="c.svg"></span>
-                  <span class="kame-ring-name" :title="c.identity" x-text="c.title"></span>
-                  <span class="kame-ring-word" :class="'kame-tone-' + c.tone" :title="c.stateTitle" x-text="c.word"></span>
+                  <span class="kame-ring-art" x-effect="$store.kamePanel.paint($el, c.svg)"></span>
+                  <span class="kame-ring-name" x-effect="$store.kamePanel.tip($el, c.identity)" x-text="c.title"></span>
+                  <span class="kame-ring-word" :class="'kame-tone-' + c.tone" x-effect="$store.kamePanel.tip($el, c.stateTitle)" x-text="c.word"></span>
                   <span class="kame-ring-side kame-dim" x-show="c.side" x-text="c.side"></span>
                 </button>
               </template>
@@ -141,7 +141,7 @@
           </div>
           <div class="kame-legend kame-dim kame-small" x-show="$store.kamePanel.ringGroups.main.length || $store.kamePanel.ringGroups.also.length">
             <template x-for="item in $store.kamePanel.legend" :key="item.code">
-              <span class="kame-legend-item"><span x-html="item.svg"></span> <span x-text="item.text"></span></span>
+              <span class="kame-legend-item"><span class="kame-legend-art" x-effect="$store.kamePanel.paint($el, item.svg)"></span> <span x-text="item.text"></span></span>
             </template>
           </div>
 
@@ -225,12 +225,12 @@
                                 <span x-text="m.line"></span>
                                 <button type="button" class="kame-why" :aria-expanded="!!$store.kamePanel.whyOpen[m.name]" @click="$store.kamePanel.toggleWhy(m.name)">Why?</button>
                               </div>
-                              <div class="kame-dim kame-small" x-show="$store.kamePanel.details(m)" :title="m.detail || m.sentence" x-text="m.sentence"></div>
+                              <div class="kame-dim kame-small" x-show="$store.kamePanel.details(m)" x-effect="$store.kamePanel.tip($el, m.detail || m.sentence)" x-text="m.sentence"></div>
                               <div class="kame-small" x-show="m.when &amp;&amp; $store.kamePanel.details(m)" x-text="'When to change it: ' + m.when"></div>
                               <div class="kame-dim kame-small kame-mono" x-show="$store.kamePanel.details(m) &amp;&amp; ($store.kamePanel.showAdvanced || $store.kamePanel.isChanged(m))">
                                 <span x-show="$store.kamePanel.showAdvanced" x-text="m.name"></span>
                                 <span x-show="$store.kamePanel.showAdvanced &amp;&amp; m.env" x-text="m.env"></span>
-                                <span class="kame-tag" :class="$store.kamePanel.sourceOf(m) === 'default' ? 'kame-tag-quiet' : ''" :title="$store.kamePanel.sourceTip(m)" x-text="$store.kamePanel.sourceLabel(m)"></span>
+                                <span class="kame-tag" :class="$store.kamePanel.sourceOf(m) === 'default' ? 'kame-tag-quiet' : ''" x-effect="$store.kamePanel.tip($el, $store.kamePanel.sourceTip(m))" x-text="$store.kamePanel.sourceLabel(m)"></span>
                               </div>
                             </div>
                             <div class="kame-setting-control">
@@ -459,12 +459,12 @@
                             title="Power: how much this changes what you notice. High = every conversation, Medium = one situation, Low = fine-tuning."></span>
                       <span class="kame-tag" x-show="$store.kamePanel.isChanged(m)">changed</span>
                     </div>
-                    <div class="kame-dim kame-small" :title="m.detail || m.sentence" x-text="m.sentence"></div>
+                    <div class="kame-dim kame-small" x-effect="$store.kamePanel.tip($el, m.detail || m.sentence)" x-text="m.sentence"></div>
                     <div class="kame-small" x-show="m.when" x-text="'When to change it: ' + m.when"></div>
                     <div class="kame-dim kame-small kame-mono" x-show="$store.kamePanel.showAdvanced || $store.kamePanel.isChanged(m)">
                       <span x-show="$store.kamePanel.showAdvanced" x-text="m.name"></span>
                       <span x-show="$store.kamePanel.showAdvanced &amp;&amp; m.env" x-text="m.env"></span>
-                      <span class="kame-tag" :class="$store.kamePanel.sourceOf(m) === 'default' ? 'kame-tag-quiet' : ''" :title="$store.kamePanel.sourceTip(m)" x-text="$store.kamePanel.sourceLabel(m)"></span>
+                      <span class="kame-tag" :class="$store.kamePanel.sourceOf(m) === 'default' ? 'kame-tag-quiet' : ''" x-effect="$store.kamePanel.tip($el, $store.kamePanel.sourceTip(m))" x-text="$store.kamePanel.sourceLabel(m)"></span>
                     </div>
                   </div>
                   <div class="kame-setting-control">
@@ -582,12 +582,12 @@
                             title="Power: how much this changes what you notice. High = every conversation, Medium = one situation, Low = fine-tuning."></span>
                       <span class="kame-tag" x-show="$store.kamePanel.isChanged(m)">changed</span>
                     </div>
-                    <div class="kame-dim kame-small" :title="m.detail || m.sentence" x-text="m.sentence"></div>
+                    <div class="kame-dim kame-small" x-effect="$store.kamePanel.tip($el, m.detail || m.sentence)" x-text="m.sentence"></div>
                     <div class="kame-small" x-show="m.when" x-text="'When to change it: ' + m.when"></div>
                     <div class="kame-dim kame-small kame-mono" x-show="$store.kamePanel.showAdvanced || $store.kamePanel.isChanged(m)">
                       <span x-show="$store.kamePanel.showAdvanced" x-text="m.name"></span>
                       <span x-show="$store.kamePanel.showAdvanced &amp;&amp; m.env" x-text="m.env"></span>
-                      <span class="kame-tag" :class="$store.kamePanel.sourceOf(m) === 'default' ? 'kame-tag-quiet' : ''" :title="$store.kamePanel.sourceTip(m)" x-text="$store.kamePanel.sourceLabel(m)"></span>
+                      <span class="kame-tag" :class="$store.kamePanel.sourceOf(m) === 'default' ? 'kame-tag-quiet' : ''" x-effect="$store.kamePanel.tip($el, $store.kamePanel.sourceTip(m))" x-text="$store.kamePanel.sourceLabel(m)"></span>
                     </div>
                   </div>
                   <div class="kame-setting-control">
@@ -738,12 +738,12 @@
             <template x-for="t in [['all', 'plain'], ['did', 'good'], ['wrong', $store.kamePanel.tallies.wrong.count ? 'bad' : 'plain']]" :key="t[0]">
               <button type="button" class="kame-tally" :class="$store.kamePanel.eventView === t[0] ? 'kame-tally-on' : ''"
                       :aria-label="t[0] === 'wrong' ? 'What went wrong' : t[0] === 'did' ? 'What API Rotation did' : 'Everything'"
-                      :title="$store.kamePanel.tallies[t[0]].title" @click="$store.kamePanel.setEventView(t[0])">
+                      x-effect="$store.kamePanel.tip($el, $store.kamePanel.tallies[t[0]].title)" @click="$store.kamePanel.setEventView(t[0])">
                 <span class="kame-tally-n" :class="'kame-tone-ev-' + t[1]" x-text="$store.kamePanel.tallies[t[0]].count"></span>
                 <span class="kame-tally-l kame-dim" x-text="$store.kamePanel.tallies[t[0]].label"></span>
               </button>
             </template>
-            <button type="button" class="kame-tally" :title="$store.kamePanel.tallies.background.title"
+            <button type="button" class="kame-tally" x-effect="$store.kamePanel.tip($el, $store.kamePanel.tallies.background.title)"
                     @click="$store.kamePanel.closeInspect(); $store.kamePanel.tab = 'background'">
               <span class="kame-tally-n" x-text="$store.kamePanel.tallies.background.count"></span>
               <span class="kame-tally-l kame-dim" x-text="$store.kamePanel.tallies.background.label"></span>
@@ -758,18 +758,18 @@
 
           <div class="kame-evlist" x-show="$store.kamePanel.shownEvents.length">
             <template x-for="e in $store.kamePanel.shownEvents" :key="e.seq">
-              <div class="kame-evrow" :class="'kame-rail-' + $store.kamePanel.eventLabel(e).tone" :title="$store.kamePanel.rowTitle(e)"
+              <div class="kame-evrow" :class="'kame-rail-' + $store.kamePanel.eventLabel(e).tone" x-effect="$store.kamePanel.tip($el, $store.kamePanel.rowTitle(e))"
                    :style="$store.kamePanel.canInspect(e) ? 'cursor:pointer' : ''" @click="$store.kamePanel.inspect(e)">
-                <span class="kame-ev-when kame-dim" :title="$store.kamePanel.eventClock(e)" x-text="$store.kamePanel.eventAgo(e) || $store.kamePanel.eventClock(e) || '—'"></span>
+                <span class="kame-ev-when kame-dim" x-effect="$store.kamePanel.tip($el, $store.kamePanel.eventClock(e))" x-text="$store.kamePanel.eventAgo(e) || $store.kamePanel.eventClock(e) || '—'"></span>
                 <span class="kame-ev-label" :class="'kame-tone-ev-' + $store.kamePanel.eventLabel(e).tone" x-text="$store.kamePanel.eventLabel(e).word"></span>
                 <span class="kame-ev-reason" x-text="$store.kamePanel.eventLine(e)"></span>
                 <span class="kame-ev-tail kame-dim">
-                  <span class="kame-mono kame-ev-model" :title="e.identity || ''" x-text="$store.kamePanel.eventTail(e).model"></span>
+                  <span class="kame-mono kame-ev-model" x-effect="$store.kamePanel.tip($el, e.identity || '')" x-text="$store.kamePanel.eventTail(e).model"></span>
                   <span class="kame-mono" x-show="$store.kamePanel.eventTail(e).key" x-text="$store.kamePanel.eventTail(e).key"></span>
                   <span x-show="$store.kamePanel.eventTail(e).code" x-text="$store.kamePanel.eventTail(e).code"></span>
                   <span x-show="$store.kamePanel.eventTail(e).rest" x-text="$store.kamePanel.eventTail(e).rest"></span>
                   <template x-if="$store.kamePanel.sizedChip(e)">
-                    <span class="kame-chip" :class="$store.kamePanel.sizedChip(e).good ? '' : 'kame-chip-weak'" :title="$store.kamePanel.sizedChip(e).title" x-text="$store.kamePanel.sizedChip(e).word"></span>
+                    <span class="kame-chip" :class="$store.kamePanel.sizedChip(e).good ? '' : 'kame-chip-weak'" x-effect="$store.kamePanel.tip($el, $store.kamePanel.sizedChip(e).title)" x-text="$store.kamePanel.sizedChip(e).word"></span>
                   </template>
                   <span class="kame-chip kame-chip-link" x-show="$store.kamePanel.canInspect(e)">see the error</span>
                 </span>
@@ -810,7 +810,7 @@
             </button>
             <template x-for="t in $store.kamePanel.bgTasks" :key="t.name">
               <button type="button" class="kame-tally" :class="$store.kamePanel.bgActive === t.name ? 'kame-tally-on' : ''"
-                      :title="t.count + (t.count === 1 ? ' row' : ' rows') + ' from ' + t.label + ' — click to show only these'"
+                      x-effect="$store.kamePanel.tip($el, t.count + (t.count === 1 ? ' row' : ' rows') + ' from ' + t.label + ' — click to show only these')"
                       @click="$store.kamePanel.setBgTask(t.name)">
                 <span class="kame-tally-n" x-text="t.count"></span>
                 <span class="kame-tally-l kame-dim" x-text="t.label"></span>
@@ -826,18 +826,18 @@
 
           <div class="kame-evlist" x-show="$store.kamePanel.bgShown.length">
             <template x-for="e in $store.kamePanel.bgShown" :key="e.seq">
-              <div class="kame-evrow" :class="'kame-rail-' + $store.kamePanel.eventLabel(e).tone" :title="$store.kamePanel.rowTitle(e)"
+              <div class="kame-evrow" :class="'kame-rail-' + $store.kamePanel.eventLabel(e).tone" x-effect="$store.kamePanel.tip($el, $store.kamePanel.rowTitle(e))"
                    :style="$store.kamePanel.canInspect(e) ? 'cursor:pointer' : ''" @click="$store.kamePanel.inspect(e)">
-                <span class="kame-ev-when kame-dim" :title="$store.kamePanel.eventClock(e)" x-text="$store.kamePanel.eventAgo(e) || $store.kamePanel.eventClock(e) || '—'"></span>
+                <span class="kame-ev-when kame-dim" x-effect="$store.kamePanel.tip($el, $store.kamePanel.eventClock(e))" x-text="$store.kamePanel.eventAgo(e) || $store.kamePanel.eventClock(e) || '—'"></span>
                 <span class="kame-ev-label" :class="'kame-tone-ev-' + $store.kamePanel.eventLabel(e).tone" x-text="$store.kamePanel.eventLabel(e).word"></span>
                 <span class="kame-ev-reason" x-text="$store.kamePanel.eventLine(e)"></span>
                 <span class="kame-ev-tail kame-dim">
-                  <span class="kame-mono kame-ev-model" :title="e.identity || ''" x-text="$store.kamePanel.eventTail(e).model"></span>
+                  <span class="kame-mono kame-ev-model" x-effect="$store.kamePanel.tip($el, e.identity || '')" x-text="$store.kamePanel.eventTail(e).model"></span>
                   <span class="kame-mono" x-show="$store.kamePanel.eventTail(e).key" x-text="$store.kamePanel.eventTail(e).key"></span>
                   <span x-show="$store.kamePanel.eventTail(e).code" x-text="$store.kamePanel.eventTail(e).code"></span>
                   <span x-show="$store.kamePanel.eventTail(e).rest" x-text="$store.kamePanel.eventTail(e).rest"></span>
                   <template x-if="$store.kamePanel.sizedChip(e)">
-                    <span class="kame-chip" :class="$store.kamePanel.sizedChip(e).good ? '' : 'kame-chip-weak'" :title="$store.kamePanel.sizedChip(e).title" x-text="$store.kamePanel.sizedChip(e).word"></span>
+                    <span class="kame-chip" :class="$store.kamePanel.sizedChip(e).good ? '' : 'kame-chip-weak'" x-effect="$store.kamePanel.tip($el, $store.kamePanel.sizedChip(e).title)" x-text="$store.kamePanel.sizedChip(e).word"></span>
                   </template>
                   <span class="kame-chip kame-chip-link" x-show="$store.kamePanel.canInspect(e)">see the error</span>
                 </span>
@@ -929,6 +929,9 @@
   .kame-ring-open { border-color: var(--color-border, #666); background: rgba(127, 127, 127, 0.15); }
   .kame-ring-small { width: 8em; }
   .kame-ring-art svg { width: 7em; height: 7em; color: inherit; }
+  /* 1.9.0.7.1 (issue #2): the pointer rests on the ring's button, never on its drawing, so a redrawn ring never
+     takes the tooltip away */
+  .kame-ring-art, .kame-legend-art { pointer-events: none; }
   .kame-ring-small .kame-ring-art svg { width: 5em; height: 5em; }
   .kame-ring-name { font-size: 0.8em; font-weight: 500; overflow-wrap: anywhere; }
   .kame-ring-word { font-size: 0.72em; line-height: 1.3; }

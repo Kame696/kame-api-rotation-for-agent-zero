@@ -140,7 +140,8 @@ def test_the_hover_of_a_skipped_model_says_what_the_words_mean():
 def test_the_ring_state_word_carries_the_hover_on_the_page():
     panel = (WEBUI / "kame-panel.html").read_text(encoding="utf-8")
     store = (WEBUI / "kame-panel-store.js").read_text(encoding="utf-8")
-    assert panel.count(':title="c.stateTitle"') == 2
+    # 1.9.0.7.1 (issue #2): the hover is set through steadyTitle (held while the pointer rests), not `:title`
+    assert panel.count('x-effect="$store.kamePanel.tip($el, c.stateTitle)"') == 2
     assert "stateTitle: modelStateTitle(" in store
 
 

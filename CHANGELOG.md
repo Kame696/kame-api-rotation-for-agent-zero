@@ -1,5 +1,25 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.0.7.1 - Tooltips stay; the list shows the open chat's model (2026-12-06)
+
+Two fixes from a user's test of 1.9.0.7 (issues #1 and #2 reopened). The decision core and the walk are 1.9.0.7's.
+
+- **Tooltips stay while you read them** (#2). Both pages move a clock every second. Alpine's `x-html` wrote the
+  ring's drawing again on every tick even when it was the same, so the element under the pointer was a new one each
+  second (measured in Chromium: the published page replaced the hovered ring 10 times in 5 s), and a tooltip with a
+  countdown changed its text every second. Either closes a browser's tooltip. A drawing is now written only when it
+  changes (`steadyHtml`), every tooltip of the chip and the page keeps its text while the pointer rests on it
+  (`steadyTitle`), and the pointer rests on the button, never on the drawing (`pointer-events: none`). 1.9.0.7's fix
+  held the page's reading, not its clock, and was checked in a test harness only; this one was measured in a browser.
+- **The list shows the model of the chat you have open** (#1). Before the chat's first reply, the first row (and
+  "next reply") was Agent Zero's Settings model, a local model in the reporter's case, while his chat ran its own
+  Gemini preset; and the API Rotation page did not say which chat it was open on. On Agent Zero v2.16 the rows now
+  follow that chat's walk: its own model (`get_chat_model_config`, the resolver Agent Zero builds the chat's model
+  with), Agent Zero's main model when the walk would go there (1.8.3.1 D1; never a local one, 1.9.0.6), then your
+  list. No chat named, or an older Agent Zero: as before.
+- Tests: `test_v1_9_0_7_1_issues.py` (10); two structure tests read the new bindings
+  (`test_v1_8_2_9_page_structure`, `test_v1_9_0_3_words`).
+
 ## 1.9.0.7 - One decision core decides every request; the cache refusal no longer ends a reply (2026-12-06)
 
 Kept in step with Hermes 1.9.0.7: both ports now ask the same decision core (`kame_decide.py`, byte-identical to the

@@ -209,7 +209,7 @@ except Exception:
 # Before 1.0.9 the version was typed by hand in the banner, in the patch-failure
 # line and in the docs; one of them always drifted. Everything that prints a
 # version reads THIS constant now.
-KAME_VERSION = "1.9.0.7"      # 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
+KAME_VERSION = "1.9.0.7.1"      # 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
 
 # --- GLOBAL REGISTRY ---
 _KAME_KEY_HEALTH = {}  # { "provider:model": { "keys": {key: {sick_until, last_used, request_log, last_sick_at, consecutive_rl}} } }
@@ -2545,7 +2545,7 @@ def _kame_activity(key_view, context_id, now) -> dict:
     return out
 
 
-def _kame_main_chat_row(primary) -> dict:
+def _kame_main_chat_row(primary, chat_main=None) -> dict:
     """Issue #1 (a user's llama.cpp main model "stuck in the list"): the first row of the page's list is the model the
     conversation runs on - the last one that answered, else Agent Zero's own chat model (its model settings, never
     KAME's config.json) - not a fallback entry. ``main_chat`` says so; ``local`` says it runs on the user's own machine
@@ -2553,6 +2553,9 @@ def _kame_main_chat_row(primary) -> dict:
     row = {"main_chat": True, "local": False, "in_list": False}
     try:
         row["in_list"] = any(_kame_names_match(e["identity"], primary) for e in list(_KAME_FALLBACK_MODELS))
+        if chat_main:       # 1.9.0.7.1: the chat's own model (its preset), whose endpoint says whether it is local
+            row["local"] = _kame_entry_is_local(chat_main)
+            return row
         for role, provider, name, api_base in _kame_configured_slots():
             if role == "chat" and provider and name and _kame_names_match(f"{provider}:{name}".lower(), primary):
                 row["local"] = _kame_entry_is_local({"provider": provider, "api_base": api_base})
@@ -2562,11 +2565,58 @@ def _kame_main_chat_row(primary) -> dict:
     return row
 
 
-def _kame_fallback_view(now) -> dict:
+def _kame_chat_models(context_id):
+    """1.9.0.7.1 (issue #1): ``(chat, main)`` for the chat on screen (``context_id``): ``chat`` the model its next reply
+    is built with (Agent Zero v2.16's ``get_chat_model_config``: the chat's own preset included), ``main`` the main
+    model the walk goes to next (`_kame_main_model_entry`, 1.8.3.1 D1); ``(None, None)`` with no chat named, a chat
+    gone, or a host without that resolver. Before, the list's first row was the last model that answered in ANY chat,
+    else the Settings model: a user's chat on a Gemini preset read "main" and "next reply: qwen3.8-27b" (his local
+    Settings model, which the walk never uses since 1.9.0.6)."""
+    if not context_id:
+        return None, None
+    try:
+        import importlib
+        from agent import AgentContext
+        chat = AgentContext.get(str(context_id))
+        agent = getattr(chat, "agent0", None) if chat is not None else None
+        mc = importlib.import_module("plugins._model_config.helpers.model_config")
+        reader = getattr(mc, "get_chat_model_config", None)
+        if agent is None or not callable(reader):
+            return None, None
+        slot = reader(agent) or {}
+        if not _kame_slot_identity(slot):
+            return None, None
+        own = {"provider": str(slot["provider"]).strip().lower(), "name": str(slot["name"]).strip(),
+               "api_base": str(slot.get("api_base") or "").strip(), "identity": _kame_slot_identity(slot)}
+        try:
+            main = _kame_main_model_entry(agent)
+        except Exception:
+            main = None
+        return own, main
+    except Exception:
+        return None, None
+
+
+def _kame_view_rows(context_id):
+    """1.9.0.7.1: ``(rows, chat_main)``: the list's rows as ``(role, entry)`` in the walk's own order for the chat on
+    screen - its model (``primary``), then the main model when the walk goes there (1.8.3.1 D1, the owner's "3, then
+    main, 1, 2, 4"; never the same model, a local one (1.9.0.6), or with no list), then the list without it."""
+    chat_main, settings_main = _kame_chat_models(context_id)
+    primary = _kame_known_spelling(chat_main["identity"]) if chat_main else _kame_primary_identity()
+    head = [("primary", {"identity": primary})] if primary else []
+    if (chat_main and settings_main and _KAME_FALLBACK_MODELS and not _kame_entry_is_local(settings_main)
+            and not _kame_names_match(settings_main["identity"], primary)):
+        head.append(("main", settings_main))
+    mains = [h["identity"] for r, h in head if r == "main"]
+    listed = [("fallback", e) for e in _KAME_FALLBACK_MODELS
+              if not any(_kame_names_match(m, e["identity"]) for m in mains)]
+    return head + listed, chat_main
+
+
+def _kame_fallback_view(now, context_id=None) -> dict:
     entries = []
-    primary = _kame_primary_identity()
-    for role, entry in ([("primary", {"identity": primary})] if primary else []) + \
-            [("fallback", e) for e in _KAME_FALLBACK_MODELS]:
+    rows, chat_main = _kame_view_rows(context_id)
+    for role, entry in rows:
         identity = entry["identity"]
         with _KAME_LOCK:
             busy, probed = _kame_busy_state(identity, now)
@@ -2581,7 +2631,7 @@ def _kame_fallback_view(now) -> dict:
             "missing_provider": (str(identity).split(":", 1)[0] if _missing else ""),
             "busy_kind": kind if busy else None, "busy_until": until if busy else None,
             "probe_at": (probed + _KAME_PROBE_EVERY_S) if (busy and probed is not None) else None,
-            **(_kame_main_chat_row(identity) if role == "primary" else {}),
+            **(_kame_main_chat_row(identity, chat_main) if role == "primary" else {}),
         })
     mode = _KAME_MODEL_SWITCH
     if not _KAME_FALLBACK_MODELS:
@@ -2622,7 +2672,7 @@ def status_view(context_id=None, now=None) -> dict:
         "key_groups": keys["key_groups"],
         "totals": keys["totals"],
         "activity": _kame_activity(keys, context_id, now),
-        "fallback": _kame_fallback_view(now),
+        "fallback": _kame_fallback_view(now, context_id),
         "events": events,
         "lifetime": _kame_life_totals(),
         "moves": _kame_group_moves(events),

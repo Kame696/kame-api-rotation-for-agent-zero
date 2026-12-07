@@ -19,7 +19,7 @@
  */
 import { createStore } from "/js/AlpineStore.js";
 import { callJsonApi } from "/js/api.js";
-import { chipPopover, chipSummary } from "/plugins/api_rotation_by_kame/webui/kame-view.js";
+import { chipPopover, chipSummary, steadyHtml, steadyTitle } from "/plugins/api_rotation_by_kame/webui/kame-view.js";
 
 const API_PATH = "/plugins/api_rotation_by_kame/kame_status";
 
@@ -78,6 +78,14 @@ const model = {
   // 1.8.3.1 (D3): what the popover shows - one sentence, the models, the last replies - as plain data.
   get popover() {
     return chipPopover(this.data, this.now);
+  },
+
+  // 1.9.0.7.1 (issue #2): the chip's tooltips and rings, written only on a real change (kame-view.js)
+  tip(el, text) {
+    steadyTitle(el, text);
+  },
+  paint(el, html) {
+    steadyHtml(el, html);
   },
 
   async onMount(watch) {

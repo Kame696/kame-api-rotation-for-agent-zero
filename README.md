@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.0.7-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.0.7.1-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](#verified)
 [![Native host tests](https://img.shields.io/badge/remote_native_hosts-3%2F3_passed-brightgreen.svg)](#verified)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -65,7 +65,7 @@ Before you remove the plugin, run `/kame-keys undo`: Agent Zero then keeps one v
 /a0/usr/plugins/api_rotation_by_kame/
 ```
 
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.0.7 — ACTIVE` in the log.
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.0.7.1 — ACTIVE` in the log.
 
 | | |
 |---|---|
@@ -406,6 +406,7 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 
 | Check | Result |
 |---|---|
+| **1.9.0.7.1** — a real browser and the touched suites | the chip and the API Rotation page loaded in Chromium with Agent Zero v2.16's own Alpine and store module and a real status reading: under a resting pointer the published page replaced the hovered ring 10 times in 5 s, this one 0 times, and a changing tooltip text waits until the pointer leaves; the 33 test files that read the pages or the status view pass; the core and the walk are 1.9.0.7's |
 | **1.9.0.7** — offline suites | the full suite on a virtual clock, no real Agent Zero, with the tests of the decision core shared with Hermes; the owner's evenings replayed on a fake Google against 1.9.0.6 (`tools/scenario_a0.py`); nothing new read from or patched in Agent Zero (the v2.16 checks of 1.9.0.5 stand) |
 | **1.9.0.6** — offline suites | the full suite (111 files) on a virtual clock, no real Agent Zero; nothing new read from or patched in Agent Zero (the v2.16 checks of 1.9.0.5 stand); CI on 3 OS × Python 3.11–3.14 and native Agent Zero v2.12, v2.13, v2.15, v2.16 |
 | **1.9.0.5** — offline suites | the full suite (104 files) green on a virtual clock, no real Agent Zero; checked against Agent Zero v2.16 (14 of 15 patch points unchanged, 27 of 27 host facts, live harness green) |
@@ -449,7 +450,12 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.0.7</b></summary>
+<summary><b>📣 What's new in 1.9.0.7.1</b></summary>
+
+> **1.9.0.7.1 — two fixes from a user's test of 1.9.0.7.**
+>
+> - **Tooltips stay while you read them** ([#2](https://github.com/Kame696/kame-api-rotation-for-agent-zero/issues/2)): the chip beside the chat box and the model rings redrew the drawing under the pointer every second, and a countdown in a tooltip changed every second; both closed the tooltip. Now a drawing is written only when it changes, and a tooltip's text waits until the pointer leaves.
+> - **The list shows the model of the chat you have open** ([#1](https://github.com/Kame696/kame-api-rotation-for-agent-zero/issues/1)): a chat on its own preset no longer reads "main" and "next reply" with Agent Zero's Settings model. The rows follow that chat's walk: its own model, Agent Zero's main model when the walk would use it (never a local one), then your list. How replies rotate is unchanged.
 
 > **1.9.0.7 — one decision core decides every request.** Kept in step with Hermes 1.9.0.7: both apps ask the same core what to do after every refusal.
 
@@ -627,6 +633,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
+| **v1.9.0.7.1** | Tooltips stay; the list shows the open chat's model | Tooltips on the chip and the model rings no longer vanish while you read them (issue #2); the list and "next reply" follow the model of the chat you have open, its own preset included, instead of Agent Zero's Settings model (issue #1) |
 | **v1.9.0.7** | One decision core decides every request | The same core as Hermes: one answer per kind of refusal (a key's quota, a busy model, Google's repeated-copy lock, a cache refusal); backups by one set of rules; every request in calls.jsonl; background jobs off the chat's quota; tooltips stay up; the page says what holds a waiting reply |
 | **v1.9.0.6** | A reply is never stopped, many sessions never block each other | A refused best model waits for a busy list; a busy list model is asked again; a refused request walks the list once; a mistyped model is named and skipped; no lock held across disk, sleep or network; the live line shows the running time, a pulsing dot and the end state; ⓘ How to install or configure |
 | **v1.9.0.5** | While every key rests, one is asked again | After 20 s (then 40, 80, 160, every 300 s) the waiting request goes to one resting key, so a healthy provider answers at once; an account-wide hold needs a second model; reset says what it cleared; keys are checked when added; `/kame-keys undo` leaves Agent Zero with one key per provider; verified on Agent Zero v2.16 |

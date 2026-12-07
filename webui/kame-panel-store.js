@@ -43,6 +43,8 @@ import {
   ringSvg,
   sideJobsLine,
   speedCostLine,
+  steadyHtml,
+  steadyTitle,
   untilEpoch,
   ago,
 } from "/plugins/api_rotation_by_kame/webui/kame-view.js";
@@ -55,6 +57,16 @@ const MODEL_CONFIG = "/plugins/_model_config/webui/model-config-store.js";
 const REFRESH_MS = 1000;       // 1.8.3.1 (D4): as often as the Hermes panel (a status read costs ~2 ms)
 const SEARCH_DEBOUNCE_MS = 250;
 const IMPORT_RETRY_MS = 5000;
+
+/** 1.9.0.7.1 (issue #1): the chat on screen, so the list's first row is that chat's own model (as the chip asks). */
+function selectedContextId() {
+  try {
+    const chats = globalThis.Alpine?.store?.("chats");
+    return String(chats?.selectedContext?.id || chats?.selected || "") || "";
+  } catch {
+    return "";
+  }
+}
 
 // what KAME did next, after an arrow, so each Events row reads "what happened -> what happened next"
 const KIND_NEXT = {
@@ -419,6 +431,15 @@ const model = {
 
   /** 1.9.0.7 (A6, issue #2): a tooltip (a `title`) under the pointer, on any tab, holds the timer's reading, so the
    *  element under it is not drawn again while it is read (a title with a countdown changes every second). */
+  /** 1.9.0.7.1 (issue #2): the page's tooltips and rings, written only on a real change (kame-view.js). The hold
+   *  above stopped the reading, not the page's own clock, which still rewrote rings and countdown titles. */
+  tip(el, text) {
+    steadyTitle(el, text);
+  },
+  paint(el, html) {
+    steadyHtml(el, html);
+  },
+
   pointerOver(event) {
     const el = event && event.target;
     this.hoverHold = !!(el && typeof el.closest === "function" && el.closest("[title]"));
@@ -436,7 +457,8 @@ const model = {
     if (fromTimer && this.hoverHold) return;
     this.loading = true;
     try {
-      const data = await callJsonApi(STATUS, { panel: true });
+      const context = selectedContextId();
+      const data = await callJsonApi(STATUS, context ? { panel: true, context_id: context } : { panel: true });
       const text = JSON.stringify(data, (name, value) => (name === "generated_at" ? undefined : value));
       if (text !== this._dataText || !this.data) {
         this._dataText = text;
