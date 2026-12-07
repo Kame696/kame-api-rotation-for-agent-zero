@@ -544,7 +544,7 @@ check("E3 a None callback stays None (A0 must still see a NON-streaming call)",
 # with four digits and this one now matches it so the two products read as one
 # release; three digits stay legal because every version before this had them.
 check("F1 KAME_VERSION is a version string, at or past the 1.0.9 floor",
-      re.fullmatch(r"\d+\.\d+\.\d+(\.\d+)?", K.KAME_VERSION) is not None
+      re.fullmatch(r"\d+(\.\d+){2,}", K.KAME_VERSION) is not None
       and tuple(int(p) for p in K.KAME_VERSION.split(".")) >= (1, 0, 9),
       K.KAME_VERSION)
 _engine_src = open(os.path.join(os.path.dirname(__file__), "..", "kame_engine.py"),
