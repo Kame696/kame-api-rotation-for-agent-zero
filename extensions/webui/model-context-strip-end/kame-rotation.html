@@ -45,8 +45,12 @@
         <span class="kame-rot-label" x-text="$store.kameRotation.view.label"></span>
       </button>
 
+      <!-- 1.9.0.9 (owner points 94, 100; mockup audit/2026-12-07-ui-review-mockups/mini.png): the same order as
+           Hermes' menu - the state, the Main model | Utility model switch with its fallback switch, the lane's models
+           numbered from 0, Agent Zero's preset, a model search (Agent Zero's own switcher has none), the button.
+           What it says is `chipMenu()` in kame-view.js; this file only draws it. -->
       <div class="kame-rot-popover"
-           x-data="{ get p() { return $store.kameRotation.popover; } }"
+           x-data="{ get p() { return $store.kameRotation.menu; } }"
            :class="{ 'kame-rot-stale': p.stale }"
            x-show="$store.kameRotation.open"
            x-transition.opacity
@@ -56,7 +60,14 @@
 
         <div class="kame-rot-header">
           <strong x-text="p.title"></strong>
-          <span class="kame-rot-version" x-text="p.version"></span>
+          <span class="kame-rot-head-right">
+            <span class="kame-rot-version" x-text="p.version"></span>
+            <!-- 1.9.0.9 (owner, 2026-12-12): a small gear opens KAME's page on its first tab, Overview -->
+            <button type="button" class="kame-rot-gear" title="Open API Rotation (Overview)" aria-label="Open API Rotation (Overview)"
+                    @click="$store.kameRotation.openOverview(); ensureModalOpen('/plugins/api_rotation_by_kame/webui/main.html')">
+              <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+            </button>
+          </span>
         </div>
 
         <div class="kame-rot-sentence">
@@ -64,46 +75,62 @@
           <span x-text="p.sentence"></span>
         </div>
         <div class="kame-rot-count" x-text="p.keysLine"></div>
+        <!-- the one sentence that asks the reader to DO something; retiring is not deleting -->
+        <div class="kame-rot-action" x-show="p.retired" x-text="p.retired"></div>
 
-        <template x-if="p.models.length">
+        <template x-if="p.hasLanes">
           <div class="kame-rot-section">
-            <div class="kame-rot-section-head">Your models</div>
-            <template x-for="m in p.models" :key="m.identity">
+            <div class="kame-rot-lanebar">
+              <div class="kame-rot-seg" role="group" aria-label="Which model's list">
+                <button type="button" :class="p.lane === 'main' ? 'kame-rot-seg-on' : ''" :aria-pressed="p.lane === 'main' ? 'true' : 'false'"
+                        @click="$store.kameRotation.menuLane = 'main'">Main model <span class="kame-rot-n" x-text="p.mainCount"></span></button>
+                <button type="button" :class="p.lane === 'utility' ? 'kame-rot-seg-on' : ''" :aria-pressed="p.lane === 'utility' ? 'true' : 'false'"
+                        @click="$store.kameRotation.menuLane = 'utility'">Utility model <span class="kame-rot-n" x-text="p.utilityCount"></span></button>
+              </div>
+              <button type="button" class="kame-rot-toggle" role="switch" :aria-checked="p.fallbackOn ? 'true' : 'false'"
+                      :disabled="$store.kameRotation.busyLane || (p.lane === 'main' &amp;&amp; !p.head)"
+                      x-effect="$store.kameRotation.tip($el, p.lane === 'utility' ? 'Off: background jobs stay on the utility model and still rotate its keys' : 'Off: the chat stays on its model and still rotates its keys')"
+                      @click="$store.kameRotation.setLaneFallback(!p.fallbackOn)">
+                Fallback <span class="kame-rot-track" :class="p.fallbackOn ? 'kame-rot-track-on' : ''"><span class="kame-rot-knob"></span></span>
+              </button>
+            </div>
+            <template x-for="m in p.rows" :key="m.identity">
               <div class="kame-rot-model">
-                <span class="kame-rot-mring" x-effect="$store.kameRotation.paint($el, m.ring)"></span>
+                <span class="kame-rot-idx" :class="m.index === 0 ? 'kame-rot-idx-0' : ''" x-text="m.index"></span>
                 <span class="kame-rot-mname" x-effect="$store.kameRotation.tip($el, m.identity)" x-text="m.name"></span>
-                <template x-for="tag in m.tags" :key="tag">
-                  <span class="kame-rot-tag" x-text="tag"></span>
-                </template>
-                <span class="kame-rot-mstatus" :class="'kame-rot-t-' + m.tone" x-text="m.status"></span>
+                <span class="kame-rot-t-warn" x-show="m.noFallback" title="No fallback: this model only rotates its own keys">&#8856;</span>
+                <span class="kame-rot-mstatus" :class="'kame-rot-t-' + m.tone" x-effect="$store.kameRotation.tip($el, m.title)" x-text="m.status"></span>
               </div>
             </template>
-            <div class="kame-rot-more" x-show="p.more > 0" x-text="'+' + p.more + ' more'"></div>
+            <div class="kame-rot-empty" x-show="!p.rows.length" x-text="p.lane === 'utility' ? 'No utility model set.' : 'No model yet.'"></div>
           </div>
         </template>
 
-        <div class="kame-rot-section">
-          <div class="kame-rot-section-head">Last replies</div>
-          <template x-for="(reply, i) in p.replies" :key="i">
-            <div class="kame-rot-reply">
-              <span class="kame-rot-rtime" x-text="reply.time"></span>
-              <span class="kame-rot-rline" x-text="reply.line"></span>
-            </div>
-          </template>
-          <div class="kame-rot-empty" x-show="!p.replies.length" x-text="p.emptyReplies"></div>
+        <div class="kame-rot-section" x-show="p.presets.length">
+          <div class="kame-rot-presetrow">
+            <span class="kame-rot-plabel">Agent Zero preset</span>
+            <select class="kame-rot-select" aria-label="Agent Zero preset" :disabled="$store.kameRotation.busyLane"
+                    @change="$store.kameRotation.usePreset($event.target.value)">
+              <option value="" :selected="!p.preset" x-show="!p.preset">Choose…</option>
+              <template x-for="name in p.presets" :key="name">
+                <option :value="name" :selected="name === p.preset" x-text="name"></option>
+              </template>
+            </select>
+          </div>
         </div>
 
-        <!--
-          The one sentence in this panel that asks the reader to DO something.
-          Retiring is not deleting: KAME never writes credentials, the row
-          stays where it is, and a working key put in its place brings it back
-          on the next successful call.
-        -->
-        <div class="kame-rot-action" x-show="p.retired" x-text="p.retired"></div>
+        <div class="kame-rot-search" x-show="p.hasLanes">
+          <input type="text" placeholder="Search a model for this chat…" aria-label="Search a model" :value="$store.kameRotation.query"
+                 @input.debounce.300ms="$store.kameRotation.search($event.target.value)" />
+          <template x-for="m in $store.kameRotation.found" :key="m.provider + '/' + m.name">
+            <button type="button" class="kame-rot-found" @click="$store.kameRotation.pickModel(m)" x-text="m.provider + '/' + m.name"></button>
+          </template>
+        </div>
+        <div class="kame-rot-more" x-show="$store.kameRotation.laneNote" x-text="$store.kameRotation.laneNote"></div>
 
         <button class="kame-rot-open-panel" type="button"
-                @click="$store.kameRotation.open = false; ensureModalOpen('/plugins/api_rotation_by_kame/webui/main.html')"
-                >Open API Rotation</button>
+                @click="$store.kameRotation.openFallback(); ensureModalOpen('/plugins/api_rotation_by_kame/webui/main.html')"
+                x-text="p.button"></button>
       </div>
     </div>
   </template>
@@ -114,6 +141,38 @@
   .kame-rot-dot-live { animation: kame-rot-pulse 1.4s ease-in-out infinite; }
   @keyframes kame-rot-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
   @media (prefers-reduced-motion: reduce) { .kame-rot-dot-live { animation: none; } }
+  /* 1.9.0.9: the lanes, switches and search in the menu; wraps on a phone */
+  .kame-rot-lane { display: flex; flex-wrap: wrap; gap: .25rem; align-items: baseline; margin-top: .25rem; font-size: .8rem; }
+  .kame-rot-lane-name { opacity: .7; }
+  .kame-rot-lane-model { font-family: monospace; opacity: .8; }
+  .kame-rot-lane-now { opacity: 1; font-weight: 600; color: #38bdf8; animation: kame-rot-pulse 1.2s ease-in-out infinite; }
+  .kame-rot-lane-answered { opacity: 1; background: rgba(56, 189, 248, .22); border-radius: .25rem; padding: 0 .2rem; }
+  @keyframes kame-rot-pulse { 50% { opacity: .45; } }
+  @media (prefers-reduced-motion: reduce) { .kame-rot-lane-now { animation: none; } }
+  .kame-rot-controls { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .5rem; }
+  /* 1.9.0.9 (owner points 94, 100): the lane switch, the fallback switch, the numbered rows, the preset row */
+  .kame-rot-lanebar { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .2rem; }
+  .kame-rot-seg { display: inline-flex; border: 1px solid var(--color-border, #555); border-radius: .45rem; overflow: hidden; }
+  .kame-rot-seg button { font-size: .74rem; padding: .18rem .55rem; border: 0; background: transparent; color: color-mix(in srgb, var(--color-text) 70%, transparent); cursor: pointer; }
+  .kame-rot-seg button.kame-rot-seg-on { background: color-mix(in srgb, var(--color-text) 14%, transparent); color: var(--color-text); font-weight: 600; }
+  .kame-rot-n { display: inline-block; min-width: 1rem; margin-left: .2rem; padding: 0 .3rem; border-radius: 1rem; font-size: .62rem; background: color-mix(in srgb, var(--color-text) 12%, transparent); }
+  .kame-rot-toggle { display: inline-flex; align-items: center; gap: .4rem; font-size: .76rem; border: 0; background: transparent; color: var(--color-text); cursor: pointer; padding: 0; }
+  .kame-rot-toggle:disabled { opacity: .45; cursor: default; }
+  .kame-rot-track { position: relative; display: inline-block; width: 1.75rem; height: 1rem; border-radius: 1rem; background: color-mix(in srgb, var(--color-text) 25%, transparent); transition: background .15s; }
+  .kame-rot-track-on { background: #10b981; }
+  .kame-rot-knob { position: absolute; top: .125rem; left: .125rem; width: .75rem; height: .75rem; border-radius: 50%; background: #fff; transition: left .15s; }
+  .kame-rot-track-on .kame-rot-knob { left: .875rem; }
+  .kame-rot-idx { flex: none; width: .8rem; text-align: right; font-variant-numeric: tabular-nums; font-size: .72rem; color: color-mix(in srgb, var(--color-text) 50%, transparent); }
+  .kame-rot-idx-0 { color: #f59e0b; font-weight: 600; }
+  .kame-rot-presetrow { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+  .kame-rot-plabel { font-size: .76rem; color: color-mix(in srgb, var(--color-text) 66%, transparent); }
+  .kame-rot-switch, .kame-rot-select, .kame-rot-found { font-size: .75rem; border: 1px solid var(--color-border, #555); border-radius: .4rem;
+    background: transparent; color: var(--color-text); padding: .15rem .45rem; cursor: pointer; }
+  .kame-rot-switch-on { border-color: #38bdf8; }
+  .kame-rot-search { display: flex; flex-direction: column; gap: .25rem; margin-top: .5rem; }
+  .kame-rot-search input { font-size: .8rem; padding: .2rem .4rem; border-radius: .4rem; border: 1px solid var(--color-border, #555);
+    background: transparent; color: var(--color-text); }
+  .kame-rot-found { text-align: left; font-family: monospace; }
   .kame-rot-anchor {
     position: static;
     display: flex;
@@ -183,6 +242,13 @@
     gap: .75rem;
     font-size: .86rem;
   }
+  .kame-rot-head-right { display: inline-flex; align-items: center; gap: .5rem; }
+  .kame-rot-gear {
+    display: inline-flex; align-items: center; justify-content: center; width: 1.5rem; height: 1.5rem; padding: 0;
+    border: 0; border-radius: 6px; background: transparent; cursor: pointer;
+    color: color-mix(in srgb, var(--color-text) 65%, transparent);
+  }
+  .kame-rot-gear:hover { color: var(--color-text); background: color-mix(in srgb, var(--color-text) 12%, transparent); }
   .kame-rot-version {
     font-family: var(--font-family-code);
     font-size: .7rem;
@@ -258,6 +324,7 @@
     font-variant-numeric: tabular-nums;
     color: color-mix(in srgb, var(--color-text) 78%, transparent);
   }
+  .kame-rot-t-good { color: #10b981; }   /* 1.9.0.9 (mockups 2026-12-07): every key ready reads green */
   .kame-rot-t-warn { color: #f59e0b; }   /* the Hermes popover's amber and red (review R15) */
   .kame-rot-t-bad { color: #ef4444; }
   .kame-rot-t-quiet { color: color-mix(in srgb, var(--color-text) 50%, transparent); }

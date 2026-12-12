@@ -35,9 +35,37 @@
       <div class="field">
         <div class="field-label">
           <div class="field-title">Fallback models <span style="opacity:.55;font-size:.8em">●●● High</span></div>
-          <div class="field-description">When your chat model cannot answer and nothing has been shown yet, API Rotation answers with the first of these that can. One <code>provider/model</code> per line (Agent Zero's provider ids), optional <code>@ api_base</code>. Empty: nothing ever switches. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.</div>
+          <div class="field-description">When your chat model cannot answer and nothing has been shown yet, API Rotation answers with the first of these that can. One <code>provider/model</code> per line (Agent Zero's provider ids), optional <code>@ api_base</code>. Empty: nothing ever switches. Background jobs never use this list: the utility model has its own (1.9.0.9).</div>
         </div>
         <div class="field-control"><textarea rows="4" style="width:100%;font-family:monospace" placeholder="openrouter/meta-llama/llama-4-maverick&#10;groq/llama-3.3-70b-versatile" x-model="config.fallback_models" x-init="if (config.fallback_models === undefined || config.fallback_models === null) config.fallback_models = ''"></textarea></div>
+      </div>
+      <div class="field">
+        <div class="field-label">
+          <div class="field-title">Utility fallback models <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
+          <div class="field-description">When your utility model cannot answer a background job (naming a chat, memory, compression, a document), API Rotation answers with the first of these that can, one provider/model per line. Empty: the utility model's own keys only. Your chat model and its list are never used for these jobs unless you write them here.<br><i>When to change it: Add cheap models you would accept for background jobs when your utility model is busy.</i></div>
+        </div>
+        <div class="field-control"><textarea rows="4" style="width:100%;font-family:monospace" placeholder="openrouter/meta-llama/llama-4-maverick&#10;groq/llama-3.3-70b-versatile" x-model="config.utility_fallback_models" x-init="if (config.utility_fallback_models === undefined || config.utility_fallback_models === null) config.utility_fallback_models = ''"></textarea></div>
+      </div>
+      <div class="field">
+        <div class="field-label">
+          <div class="field-title">Utility fallback <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
+          <div class="field-description">On: a background job your utility model cannot answer moves down the utility's own list. Off: it stays on the utility model and still rotates its keys.<br><i>When to change it: Leave on. Off if background jobs must always run on your utility model.</i></div>
+        </div>
+        <div class="field-control"><select x-model="config.utility_fallback" x-init="if (config.utility_fallback === undefined || config.utility_fallback === null) config.utility_fallback = 'on'"><option value="on">On</option><option value="off">Off</option></select></div>
+      </div>
+      <div class="field" x-show="advanced">
+        <div class="field-label">
+          <div class="field-title">Models that never fall back <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
+          <div class="field-description">A reply or a job that starts on one of these models stays on it, one provider/model per line: API Rotation still rotates its keys, it never moves to a list.<br><i>When to change it: Only for a model whose replies must never come from another model.</i></div>
+        </div>
+        <div class="field-control"><textarea rows="4" style="width:100%;font-family:monospace" placeholder="openrouter/meta-llama/llama-4-maverick&#10;groq/llama-3.3-70b-versatile" x-model="config.no_fallback_models" x-init="if (config.no_fallback_models === undefined || config.no_fallback_models === null) config.no_fallback_models = ''"></textarea></div>
+      </div>
+      <div class="field" x-show="advanced">
+        <div class="field-label">
+          <div class="field-title">Fallback lists per model preset <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
+          <div class="field-description">The fallback lists kept for each of Agent Zero's model presets, edited in the Fallback models tab: choosing a preset in Agent Zero also chooses its lists.<br><i>When to change it: Edit it in the Fallback models tab.</i></div>
+        </div>
+        <div class="field-control"><textarea rows="4" style="width:100%;font-family:monospace" placeholder="openrouter/meta-llama/llama-4-maverick&#10;groq/llama-3.3-70b-versatile" x-model="config.preset_lists" x-init="if (config.preset_lists === undefined || config.preset_lists === null) config.preset_lists = ''"></textarea></div>
       </div>
       <div class="field">
         <div class="field-label">
@@ -58,7 +86,7 @@
           <div class="field-title">Show which model answered <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
           <div class="field-description">After a reply, a short notice says the model that wrote it and how long it took, and when a model from your fallback list answered. Never part of the conversation the model reads.<br><i>When to change it: Only another model, if a notice after every reply is too much.</i></div>
         </div>
-        <div class="field-control"><select x-model="config.reply_notice" x-init="if (config.reply_notice === undefined || config.reply_notice === null) config.reply_notice = 'always'"><option value="always">Every reply</option><option value="switches">Only another model</option><option value="never">Never</option></select></div>
+        <div class="field-control"><select x-model="config.reply_notice" x-init="if (config.reply_notice === undefined || config.reply_notice === null) config.reply_notice = 'never'"><option value="always">Every reply</option><option value="switches">Only another model</option><option value="never">Never</option></select></div>
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">

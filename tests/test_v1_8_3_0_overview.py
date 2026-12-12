@@ -196,12 +196,13 @@ def test_right_now_says_what_hermes_says_idle_calling_rotated_waiting():
 def test_the_fallback_list_is_shown_inside_its_shelf_with_how_each_model_is_doing():
     out = run_store("await store.refresh(); return store.fallbackList;", loaded(fallback_models="google/gemini-3.7-flash"))
     assert out["why"].startswith("Switching: automatic - when your provider is busy, Agent Zero answers")
-    assert [e["n"] for e in out["entries"]] == [1, 2]
+    # 1.9.0.9 (owner point 90, 2026-12-07): the main model is numbered 0 in both ports; was [1, 2]
+    assert [e["n"] for e in out["entries"]] == [0, 1]
     assert out["entries"][0]["yours"] is True and out["entries"][1]["yours"] is False
     assert out["entries"][1]["state"] == "API Rotation has not served this model yet"
-    # 1.9.0.7: background jobs walk the list too (H10: to entries off the chat's quota buckets; compression never
-    # moves), so the Hermes "how" line changed; the input is unchanged
-    assert out["how"] == ("Change this list in the Fallback models tab. Background jobs such as memory or vision may "
-                          "move down it too, to models with quota your chat can spare; compression always stays on "
-                          "its own model.")
-    assert PANEL.count("fallbackList.why") == 2             # the Settings tab and the Fallback tab
+    # 1.9.0.7: background jobs walked the list (H10). 1.9.0.9 (RULES P17, owner 2026-12-07): one lane per role, so
+    # they never use it and the utility has its own list; the input is unchanged
+    assert out["how"] == ("Change this list in the Fallback models tab. Background jobs never use it: the utility "
+                          "model has its own list there (Main model | Utility model).")
+    # 1.9.0.9 (owner point 94): the Fallback tab draws the list once, in its editor; the text stays on the Settings tab
+    assert PANEL.count("fallbackList.why") == 1

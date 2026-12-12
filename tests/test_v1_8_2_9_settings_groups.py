@@ -69,7 +69,9 @@ def test_every_setting_is_on_exactly_one_shelf_and_the_list_has_its_own_tab():
             assert key not in seen, f"{key} is on two shelves"
             assert key in S.SETTINGS, f"{key} is not a setting"
             seen[key] = g
-    assert set(S.SETTINGS) - set(seen) == {"fallback_models"} | S.HIDDEN  # 1.8.4.0: hidden ones sit on no shelf
+    # 1.8.4.0: hidden ones sit on no shelf; 1.9.0.9 (decisions/0009): the lane settings are edited in the Fallback
+    # models tab beside the chat's list (Main model | Utility model), so they sit on no shelf either
+    assert set(S.SETTINGS) - set(seen) == {"fallback_models"} | S.HIDDEN | set(S.LANE_SETTINGS)
     assert S.group_of("fallback_models") == "fallback"
     assert S.group_of("hedge_mode") == "speed" and S.group_of("rotation_disabled") == "off"
     assert S.group_of("a_setting_added_later") == "tuning"          # a wrong shelf beats a missing setting

@@ -19,9 +19,14 @@
  */
 import { createStore } from "/js/AlpineStore.js";
 import { callJsonApi } from "/js/api.js";
-import { chipPopover, chipSummary, steadyHtml, steadyTitle } from "/plugins/api_rotation_by_kame/webui/kame-view.js";
+import { chipMenu, chipSummary, steadyHtml, steadyTitle } from "/plugins/api_rotation_by_kame/webui/kame-view.js";
 
 const API_PATH = "/plugins/api_rotation_by_kame/kame_status";
+// 1.9.0.9: the chip's menu edits through KAME's own two APIs and Agent Zero's own model APIs (never its files)
+const FALLBACK_SET = "/plugins/api_rotation_by_kame/kame_fallback_set";
+const SETTINGS_SET = "/plugins/api_rotation_by_kame/kame_settings_set";
+const MODEL_OVERRIDE = "/plugins/_model_config/model_override";
+const MODEL_SEARCH = "/plugins/_model_config/model_search";
 
 /** A chip with nothing open and no chat running reads the status every this many seconds. */
 const IDLE_EVERY_TICKS = 5;
@@ -75,17 +80,105 @@ const model = {
     return chipSummary(this.data, this.now);
   },
 
-  // 1.8.3.1 (D3): what the popover shows - one sentence, the models, the last replies - as plain data.
-  get popover() {
-    return chipPopover(this.data, this.now);
-  },
-
   // 1.9.0.7.1 (issue #2): the chip's tooltips and rings, written only on a real change (kame-view.js)
   tip(el, text) {
     steadyTitle(el, text);
   },
   paint(el, html) {
     steadyHtml(el, html);
+  },
+
+  // -- 1.9.0.9 (decisions/0009): the chip's menu is a small control panel ------------------------------------------
+
+  /** 1.9.0.9 (owner points 94, 100): the lane the menu shows, and the menu itself (kame-view.js `chipMenu`). */
+  menuLane: "main",
+  get menu() {
+    return chipMenu(this.data, this.now, this.menuLane);
+  },
+  /** The lane's fallback switch: Main is the chat model's "no fallback"; Utility is the utility lane's switch. */
+  setLaneFallback(on) {
+    return this.menuLane === "utility" ? this.setUtilityFallback(on) : this.setMainFallback(on);
+  },
+  openFallback() {
+    this.openTab("fallback");
+  },
+  /** 1.9.0.9 (owner, 2026-12-12): the menu's gear opens KAME's page on its first tab, Overview. */
+  openOverview() {
+    this.openTab("overview");
+  },
+  openTab(tab) {
+    this.open = false;
+    globalThis.__kameOpenTab = tab;
+    try {
+      const panel = globalThis.Alpine?.store?.("kamePanel");
+      if (panel && panel._open) panel.tab = tab;
+    } catch {
+      /* the page sets its tab when it opens */
+    }
+  },
+
+  busyLane: false,
+  laneNote: "",
+  query: "",
+  found: [],
+  _catalog: null,
+
+  async laneCall(path, body) {
+    this.busyLane = true;
+    try {
+      const res = await callJsonApi(path, body);
+      this.laneNote = res?.message || (res?.ok ? "" : "not saved");
+    } catch (error) {
+      this.laneNote = `not saved (${error?.message || error})`;
+    } finally {
+      this.busyLane = false;
+      await this.refresh();
+    }
+  },
+  /** Main: the per-model "no fallback" of the chat's model; Utility: the utility lane's own switch. */
+  setMainFallback(on) {
+    const head = chipMenu(this.data, this.now, "main").head;
+    if (head) return this.laneCall(FALLBACK_SET, { op: "no_fallback", model: head, on: !on });
+  },
+  setUtilityFallback(on) {
+    return this.laneCall(SETTINGS_SET, { name: "utility_fallback", value: on ? "on" : "off" });
+  },
+  /** Agent Zero's own preset for this chat, through Agent Zero's own API (its switcher does the same). */
+  async usePreset(name) {
+    const context = selectedContextId();
+    if (!context || !name) return;
+    await this.laneCall(MODEL_OVERRIDE, { context_id: context, action: "set_preset", preset_name: name });
+  },
+  /** The models this Agent Zero can reach (a provider with a key), searched once per open, then filtered as typed. */
+  async search(text) {
+    this.query = text;
+    const q = String(text || "").trim().toLowerCase();
+    if (!q) {
+      this.found = [];
+      return;
+    }
+    if (!this._catalog) {
+      const providers = [...new Set((this.data?.pools || []).map((p) => String(p.identity || "").split(":")[0]).filter(Boolean))];
+      const all = [];
+      await Promise.all(providers.map(async (provider) => {
+        try {
+          const res = await callJsonApi(MODEL_SEARCH, { provider, model_type: "chat", query: "" });
+          for (const name of res?.models || []) all.push({ provider, name: String(name?.id ?? name?.name ?? name) });
+        } catch {
+          /* a provider that cannot list its models is left out */
+        }
+      }));
+      this._catalog = all;
+    }
+    this.found = this._catalog.filter((m) => `${m.provider}/${m.name}`.toLowerCase().includes(q)).slice(0, 8);
+  },
+  /** Picking a model sets this chat's model through Agent Zero's own per-chat override. */
+  async pickModel(m) {
+    const context = selectedContextId();
+    if (!context || !m) return;
+    await this.laneCall(MODEL_OVERRIDE, { context_id: context, action: "set", override: { chat: { provider: m.provider, name: m.name } } });
+    this.query = "";
+    this.found = [];
   },
 
   async onMount(watch) {
@@ -119,6 +212,7 @@ const model = {
 
   toggle() {
     this.open = !this.open;
+    this._catalog = null;
     if (this.open) void this.refresh();
   },
 

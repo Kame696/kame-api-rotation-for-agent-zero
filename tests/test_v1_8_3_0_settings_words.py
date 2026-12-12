@@ -129,6 +129,11 @@ def test_kind_numbers_defaults_units_and_switches_are_hermes_ones(hermes_key):
         assert S.UNITS.get(mine, "") == row["units"], mine
         assert (mine in S.INTEGRAL) == (row["step"] == 1), mine
         assert S.OFF_OR_AT_LEAST.get(mine) == row["off_or_at_least"], mine
+    elif mine == "reply_notice":
+        # 1.9.0.9 (owner point 89, 2026-12-07): off by default here only; Agent Zero shows progress in its own bar and
+        # the chip's menu lists the last replies. Hermes kept 'always' until owner point 95 (2026-12-07) made it
+        # 'never' there too: the two defaults agree again.
+        assert default == "never" == row["default"]
     else:
         assert default == row["default"], mine
     assert tuple(choices or ()) == tuple(row["choice_order"] or ()), mine
@@ -156,7 +161,8 @@ def test_the_shelves_hold_the_hermes_keys_in_hermes_order_and_the_agent_zero_one
     assert mine["agentzero"] == ["kame_log_level", "key_log_style", "kame_log_full_errors", "kame_unusable_response_limit", "prompt_caching"]
     every = [k for keys in mine.values() for k in keys]
     assert len(every) == len(set(every))
-    assert set(every) | {"fallback_models"} | S.HIDDEN == set(S.SETTINGS)  # 1.8.4.0: hidden ones sit on no shelf
+    # 1.8.4.0: hidden ones sit on no shelf; 1.9.0.9: nor do the lane settings, edited in the Fallback models tab
+    assert set(every) | {"fallback_models"} | set(S.LANE_SETTINGS) | S.HIDDEN == set(S.SETTINGS)
 
 
 def test_every_setting_has_a_power_a_sentence_and_the_agent_zero_ones_too():

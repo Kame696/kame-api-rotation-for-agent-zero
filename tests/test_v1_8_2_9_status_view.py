@@ -24,7 +24,9 @@ OPENAI_MODELS = ["claude-sonnet-5", "deepseek-v4-pro", "gpt-5.4-nano", "kimi-k3"
 
 # 1.8.3.1 (A3): the reply rows carry the facts the popover tells (an answered row with every optional field, and
 # a failed one); `back_to` is Hermes-only (its pill puts the selector back; Agent Zero has no per-reply selector)
-HERMES_ONLY_PATHS = {"replies[].back_to"}
+# credentials.providers[]: 1.9.0.9, Hermes-only (see test_v1_8_2_9_panel_contract.py).
+HERMES_ONLY_PATHS = {"replies[].back_to", "credentials.providers[].keys", "credentials.providers[].benched",
+                     "credentials.providers[].provider"}
 
 
 def SEED_REPLIES():

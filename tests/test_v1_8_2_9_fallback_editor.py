@@ -118,8 +118,9 @@ def test_no_key_is_asked_for_or_returned():
 def test_the_panel_has_the_rows_the_plus_button_the_x_and_the_guarded_import():
     html = (ROOT / "webui" / "kame-panel.html").read_text(encoding="utf-8")
     store = (ROOT / "webui" / "kame-panel-store.js").read_text(encoding="utf-8")
-    assert "+ Add fallback model" in html
-    assert 'aria-label="Remove this model"' in html and "&times;" in html
+    # 1.9.0.9 (owner points 94, 100; mockup a0.png): "+ Add model" and the ✕ of both ports
+    assert "+ Add model" in html
+    assert 'aria-label="Remove this model"' in html and "&#10005;" in html
     assert "not saved &mdash; choose a model" in html
     assert "No fallback models yet." in html
     assert "Up to 12 models" in html

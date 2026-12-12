@@ -66,7 +66,8 @@ def test_the_markup_of_the_page_and_the_chip_is_balanced():
 def test_the_menu_entry_and_the_page_are_called_api_rotation():
     assert "<span>API Rotation</span>" in ENTRY and 'title="API Rotation"' in ENTRY
     assert "<title>API Rotation</title>" in MAIN
-    assert re.search(r'<div class="kame-title">API Rotation</div>', PANEL)
+    # 1.9.0.9 (owner, 2026-12-12): the page heading spells the name out; the menu entry stays "API Rotation"
+    assert re.search(r'<div class="kame-title">Key-Aware Management Engine - API Rotation</div>', PANEL)
     assert re.search(r'<div class="kame-sub">API Rotation <span x-text="\$store.kamePanel.version">', PANEL)
     # the plugin id, the folder and the dialog path do not change
     assert "/plugins/api_rotation_by_kame/webui/main.html" in ENTRY
@@ -114,7 +115,8 @@ def test_hermes_words_are_on_the_page():
     ]
     for word in words:
         assert word in PANEL, word
-    assert "In the order of your fallback list: API Rotation starts every reply on 1" in STORE
+    # 1.9.0.9 (owner point 90, 2026-12-07): the main model is numbered 0 everywhere, so the sentence names it so
+    assert "In the order of your fallback list: API Rotation starts every reply on your model (0)" in STORE
     assert "One ring per provider and model. A key spent on one model keeps its allowance on another." in STORE
     assert "API Rotation settings · all at their defaults" in STORE
 
@@ -144,7 +146,8 @@ def test_models_sharing_one_key_are_one_row_in_the_page_and_the_chip():
 
 
 def test_the_chip_opens_the_page_and_shows_one_count():
-    assert "Open API Rotation" in CHIP and "ensureModalOpen('/plugins/api_rotation_by_kame/webui/main.html')" in CHIP
+    # 1.9.0.9 (owner point 100): the button opens the page on its Fallback models tab; its words come from chipMenu()
+    assert "openFallback()" in CHIP and "ensureModalOpen('/plugins/api_rotation_by_kame/webui/main.html')" in CHIP
     # 1.9.0.7.1 (issue #2): the ring is written through paint (only on a change), not `x-html`
     assert "p.keysLine" in CHIP and "view.tip" in CHIP and "paint($el, $store.kameRotation.view.ring)" in CHIP
 

@@ -41,18 +41,25 @@ import {
   replyFromRow,
   replyLineText,
   ringSvg,
+  justAnswered,
+  namesMatch,
   sideJobsLine,
   speedCostLine,
   steadyHtml,
   steadyTitle,
   untilEpoch,
   ago,
+  chipRowStatus,
+  poolOf,
 } from "/plugins/api_rotation_by_kame/webui/kame-view.js";
 
 const STATUS = "/plugins/api_rotation_by_kame/kame_status";
 const SET = "/plugins/api_rotation_by_kame/kame_settings_set";
 const ACTION = "/plugins/api_rotation_by_kame/kame_pool_action";
 const FALLBACK_SET = "/plugins/api_rotation_by_kame/kame_fallback_set";
+// 1.9.0.9 (owner point 90): Agent Zero's own model settings, the same calls its model settings page makes
+const MODEL_CONFIG_GET = "/plugins/_model_config/model_config_get";
+const MODEL_CONFIG_SET = "/plugins/_model_config/model_config_set";
 const MODEL_CONFIG = "/plugins/_model_config/webui/model-config-store.js";
 const REFRESH_MS = 1000;       // 1.8.3.1 (D4): as often as the Hermes panel (a status read costs ~2 ms)
 const SEARCH_DEBOUNCE_MS = 250;
@@ -369,6 +376,13 @@ const model = {
   rows: [],
   rowsDirty: false,
   rowsNote: "",
+  headRow: null,       // 1.9.0.9: row 0, the lane's own model
+  headDirty: false,
+  // 1.9.0.9 (decisions/0009): which lane's list the editor shows, and for which Agent Zero preset ("" = the default
+  // list every preset without its own uses)
+  editLane: "main",
+  editPreset: "",
+  ownDraft: false,
   hasSearch: false,
   providers: [],
   _timer: null,
@@ -380,6 +394,11 @@ const model = {
   async onOpen() {
     this.cleanup();
     this._open = true;
+    // 1.9.0.9 (owner point 100): the chip's "Open Fallback models" opens the page on that tab
+    if (globalThis.__kameOpenTab) {
+      this.tab = globalThis.__kameOpenTab;
+      globalThis.__kameOpenTab = "";
+    }
     // The timers first: a panel closed while the first fetch is in flight must
     // not leave a poll running (cleanup clears it).
     this._timer = setInterval(() => this.refresh(true), REFRESH_MS);
@@ -522,11 +541,14 @@ const model = {
         identity: m.identity,
         label: m.label,
         rank: m.rank,
-        title: `${m.rank ? `${m.rank} · ` : ""}${m.label}`,
+        // 1.9.0.9 (owner point 90): numbered as the Fallback tab, the main model 0; pools seen without a list unnumbered
+        title: `${m.rank && m.entry ? `${m.rank - 1} · ` : ""}${m.label}`,
         small: !m.rank,
         svg: ringSvg(m, v, this.now),
         aria: ringAria(m, v, this.now),
-        word: answering && state.tone === "good" ? "answering now" : state.word,
+        word: answering && state.tone === "good"
+          ? "answering now"
+          : state.tone === "good" && justAnswered(m, v, this.now) ? "answered just now" : state.word,
         stateTitle: modelStateTitle(m, this.now),
         tone: state.tone,
         side: sideJobsLine(share, m.identity),
@@ -538,7 +560,7 @@ const model = {
   },
   get ringsNote() {
     return this.ringGroups.chain
-      ? "In the order of your fallback list: API Rotation starts every reply on 1, and goes down the list when a model is busy, slow or out of quota."
+      ? "In the order of your fallback list: API Rotation starts every reply on your model (0), and goes down the list when a model is busy, slow or out of quota."
       : "One ring per provider and model. A key spent on one model keeps its allowance on another.";
   },
   get legend() {
@@ -711,10 +733,12 @@ const model = {
     if (!Number.isFinite(at)) return this.now / 1000;
     return at + Math.max(0, this.now - (this.fetchedAt || this.now)) / 1000;
   },
-  /** Agent Zero's kinds under Hermes' names: a model switch is a "Fallback", a backup key is a "Next key". */
+  /** Agent Zero's kinds under Hermes' names: a model switch is a "Fallback", a backup key is a "Next key".
+   *  1.9.0.9 (overview audit, decisions/0009): so is a "failure" - a leg with no answer in time, its connection taken
+   *  as dead and another key asked (the stall leg); before, it was listed under its raw name. */
   eventKind(e) {
     const kind = e?.kind;
-    return kind === "model_switch" ? "handover" : kind === "backup" ? "switch" : kind;
+    return kind === "model_switch" ? "handover" : kind === "backup" || kind === "failure" ? "switch" : kind;
   },
   eventLabel(e) {
     const [word, tone] = EVENT_LABELS[this.eventKind(e)] || [e?.kind, "plain"];
@@ -1255,7 +1279,8 @@ const model = {
         state = `all ${pool.keys} keys resting${back !== null ? `, back in ${duration(back)}` : ""}`;
       }
       const yours = model.entry?.role === "primary";
-      return { n: index + 1, identity: model.identity, yours, note: yours ? mainChatNote(model.entry) : "", state };
+      // 1.9.0.9 (owner point 90): the main model is 0, the fallbacks 1, 2, 3 ... (the chat's model comes first)
+      return { n: index, identity: model.identity, yours, note: yours ? mainChatNote(model.entry) : "", state };
     });
     return {
       why: fb.why,
@@ -1264,7 +1289,7 @@ const model = {
       entries,
       // 1.9.0.7 (Hermes plugin.js, H10 on the walk): a background job may move down the list where the chat's quota
       // allows; "never raced and never switch on their own account" described 1.8.x
-      how: "Change this list in the Fallback models tab. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.",
+      how: "Change this list in the Fallback models tab. Background jobs never use it: the utility model has its own list there (Main model | Utility model).",
     };
   },
   /** "This Agent Zero process": the counters of this process, the ones that are not zero shown with what they mean. */
@@ -1339,8 +1364,212 @@ const model = {
   /** Until the person edits, the rows are the saved list; after that the rows are theirs. */
   syncRows() {
     if (this.rowsDirty) return;
-    const saved = this.data?.speed?.fallback_models || [];
+    const lanes = this.view?.lanes;
+    let saved = this.data?.speed?.fallback_models || [];
+    if (lanes && lanes.plain) {
+      const own = this.editPreset ? lanes.preset_lists?.[this.editPreset]?.[this.editLane] : undefined;
+      saved = own !== undefined ? own : (this.editPreset && !this.ownDraft ? [] : lanes.plain[this.editLane] || []);
+      if (this.ownDraft && own === undefined) saved = lanes.plain[this.editLane] || [];
+    }
     this.rows = saved.map((e) => newRow(e.provider, e.name, e.api_base || ""));
+    this.syncHead();
+  },
+  /** 1.9.0.9 (owner point 90): row 0 of the lane in the editor - its own model (the chat model, or the utility
+   *  model), as Agent Zero has it, until the person edits it. */
+  syncHead() {
+    if (this.headDirty) return;
+    const id = String(this.laneHead(this.editLane) || "");
+    const cut = id.indexOf(":");
+    this.headRow = id ? newRow(cut > 0 ? id.slice(0, cut) : "", cut > 0 ? id.slice(cut + 1) : id) : null;
+  },
+  /** An edit in a row: the list's rows wait for "Save list", row 0 for "Save model". */
+  markDirty(row) {
+    if (row && this.headRow && row.id === this.headRow.id) this.headDirty = true;
+    else this.rowsDirty = true;
+  },
+  cancelHead() {
+    this.headDirty = false;
+    this.syncHead();
+  },
+  /** Row 0 saved through Agent Zero's own model settings (`model_config_get` / `model_config_set`, the preset in
+   *  use): every other field of the slot and every other slot is sent back as Agent Zero gave it. */
+  async saveHead() {
+    const row = this.headRow;
+    const provider = String(row?.provider || "").trim();
+    const name = String(row?.name || "").trim();
+    if (!provider || !name) {
+      this.rowsNote = "Choose a provider and a model first.";
+      return;
+    }
+    const slot = this.editLane === "utility" ? "utility_model" : "chat_model";
+    try {
+      const got = await callJsonApi(MODEL_CONFIG_GET, {});
+      const config = got?.config;
+      if (!config || typeof config !== "object") throw new Error("Agent Zero's model settings did not answer");
+      const old = config[slot] && typeof config[slot] === "object" ? config[slot] : {};
+      const sameProvider = String(old.provider || "").toLowerCase() === provider.toLowerCase();
+      // an endpoint written for another provider does not follow the model (review L4, as in the list's rows)
+      config[slot] = { ...old, provider, name, ...(sameProvider ? {} : { api_base: "" }) };
+      const res = await callJsonApi(MODEL_CONFIG_SET, { config });
+      if (!res || res.ok === false) throw new Error(res?.error || "not saved");
+      this.headDirty = false;
+      this.rowsNote = `${slot === "chat_model" ? "Main" : "Utility"} model saved in Agent Zero's model settings` +
+        `${res.preset_name ? ` (preset ${res.preset_name})` : ""}: ${provider}/${name}.`;
+      this.message = this.rowsNote;
+      await this.refresh();
+      this.syncHead();
+    } catch (e) {
+      this.rowsNote = `not saved (${e?.message || e})`;
+    }
+  },
+  /** 1.9.0.9: whether the preset in the editor keeps its own list for the lane in the editor. */
+  get presetHasOwn() {
+    return !!(this.editPreset && this.view?.lanes?.preset_lists?.[this.editPreset]?.[this.editLane] !== undefined);
+  },
+  /** The editor shows rows: the default list, a preset's own list, or a preset's new list being made. */
+  get editorOpen() {
+    return !this.editPreset || this.presetHasOwn || this.ownDraft;
+  },
+  setEditLane(lane) {
+    if (this.editLane === lane) return;
+    this.editLane = lane;
+    this.rowsDirty = false;
+    this.headDirty = false;
+    this.ownDraft = false;
+    this.rowsNote = "";
+    this.syncRows();
+  },
+  setEditPreset(name) {
+    this.editPreset = name || "";
+    this.rowsDirty = false;
+    this.ownDraft = false;
+    this.rowsNote = "";
+    this.syncRows();
+  },
+  /** "Give this preset its own list": starts from the default list, saved only with "Save list". */
+  startOwnList() {
+    this.ownDraft = true;
+    this.rowsDirty = false;
+    this.syncRows();
+    this.rowsDirty = true;
+  },
+  async usePlainList() {
+    await this.laneCall({ op: "use_plain", lane: this.editLane, preset: this.editPreset });
+    this.ownDraft = false;
+    this.rowsDirty = false;
+    this.syncRows();
+  },
+  /** The model a lane starts on for the chat on screen (its head): the chat model, or the utility model. */
+  laneHead(lane) {
+    const lanes = this.view?.lanes || {};
+    if (lane === "utility") return lanes.utility_model || "";
+    // the status report carries `lanes` and `fallback` inside its `view` (kame_status), never at its top
+    const primary = (this.view?.fallback?.entries || []).find((e) => e.role === "primary");
+    return primary ? primary.identity : "";
+  },
+  isNoFallback(identity) {
+    const id = String(identity || "").toLowerCase();
+    return !!id && (this.view?.lanes?.no_fallback || []).includes(id);
+  },
+  async setNoFallback(identity, on) {
+    await this.laneCall({ op: "no_fallback", model: identity, on: !!on });
+  },
+  async laneCall(body) {
+    try {
+      const res = await callJsonApi(FALLBACK_SET, body);
+      this.message = res?.message || (res?.ok ? "Saved." : "not saved");
+      this.rowsNote = res?.message || "";
+      await this.refresh();
+      return res;
+    } catch (e) {
+      this.message = `not saved (${e?.message || e})`;
+      return null;
+    }
+  },
+  // -- 1.9.0.9 (owner points 94, 100; mockup audit/2026-12-07-ui-review-mockups/a0.png): the Fallback tab's pieces --
+
+  /** A setting's short sentence on its one line: its own line, else the first sentence of its text. */
+  shortLine(m) {
+    if (m?.line) return m.line;
+    const text = String(m?.sentence || "");
+    const end = text.search(/[.!?](\s|$)/);
+    return end === -1 ? text : text.slice(0, end + 1);
+  },
+  /** One model's keys on its row: "14 keys ready", "8 of 14 ready", "resting · back in 2m", "not used yet". */
+  rowKeys(identity) {
+    const id = String(identity || "").toLowerCase();
+    if (!id || !this.view) return { text: "", tone: "quiet" };
+    const entry = (this.view.fallback?.entries || []).find((e) => namesMatch(e.identity, id));
+    const status = chipRowStatus({ entry, pool: poolOf(this.view, id) }, this.view, this.now);
+    const all = /^(\d+) of (\d+) ready$/.exec(status.text);
+    return { text: all && all[1] === all[2] ? `${all[1]} keys ready` : status.text, tone: status.tone };
+  },
+  /** How many models each lane holds, its own model included: the switch's counts. */
+  laneCount(lane) {
+    return this.laneChain(lane).length;
+  },
+  /** The lane's "Fallback for this list": Main is the chat model's "no fallback"; Utility is its own switch. */
+  get laneFallbackOn() {
+    if (this.editLane === "utility") return this.view?.lanes?.utility_fallback !== false;
+    const head = this.laneHead("main");
+    return !!head && !this.isNoFallback(head);
+  },
+  async toggleLaneFallback() {
+    const on = this.laneFallbackOn;
+    if (this.editLane === "utility") return this.save("utility_fallback", on ? "off" : "on");
+    const head = this.laneHead("main");
+    if (head) return this.setNoFallback(head, on);
+  },
+  /** The sentence under the lane switch. */
+  get laneNote() {
+    if (this.editLane === "utility") {
+      return "Titles, summaries and memory. This list never takes your chat's models; compression stays on its own model.";
+    }
+    if (!this.laneFallbackOn) return "Fallback is off for this list: model 0 never moves to another model; it still rotates its own keys.";
+    const n = this.rows.length;
+    const order = n ? Array.from({ length: n }, (_, i) => i + 1).join(" → ") : "";
+    return `If 0 cannot answer${order ? `, ${order} answer in order` : ", it rotates its own keys (no list yet)"}. ` +
+      "Each model uses the keys Agent Zero has for its provider.";
+  },
+
+  /** One lane's chain for the overview and the chip's menu: its head, then its list (the chat's preset). */
+  laneChain(lane) {
+    const lanes = this.view?.lanes || {};
+    const head = this.laneHead(lane);
+    const list = (lanes[lane] || []).map((e) => e.identity).filter((id) => id !== head);
+    return head ? [head, ...list] : list;
+  },
+  /** 1.9.0.9 (decisions/0009): the overview's Lanes card - one row per role with its chain, the model being called
+   *  now and the one that answered just now marked, the lane's fallback switch, and embedding as "keys only". */
+  get laneCards() {
+    const lanes = this.view?.lanes;
+    if (!lanes || !Array.isArray(lanes.main)) return [];
+    const v = this.view || {};
+    const calling = v.activity?.kind === "calling" ? String(v.activity.identity || "") : "";
+    const short = (id) => String(id || "").split(":").slice(1).join(":") || String(id || "");
+    const mark = (ids) => ids.map((id, i) => ({
+      id,
+      name: short(id),
+      first: i === 0,
+      now: !!calling && namesMatch(calling, id),
+      answered: !calling && justAnswered({ identity: id, label: short(id) }, v, this.now),
+    }));
+    const off = new Set(lanes.no_fallback || []);
+    const head = String(this.laneHead("main") || "").toLowerCase();
+    const out = [{ id: "main", label: "Main", models: mark(this.laneChain("main")),
+                   on: !!head && !off.has(head), note: "" }];
+    if (lanes.utility_model || (lanes.utility || []).length) {
+      out.push({ id: "utility", label: "Utility", models: mark(this.laneChain("utility")),
+                 on: lanes.utility_fallback !== false, note: "" });
+    }
+    const emb = String(lanes.embedding_model || "").toLowerCase();
+    // a local embedding model has no keys to rotate (the chip's menu leaves it out the same way)
+    if (emb && !/^(ollama|lm_studio|llama_cpp|huggingface|omlx|vllm):/.test(emb)) {
+      const use = (lanes.embedding || []).find((e) => namesMatch(e.identity, emb));
+      out.push({ id: "embedding", label: "Embedding", models: mark([emb]), on: null,
+                 note: `its own keys only${use ? ` · ${use.answered} answered, ${use.refused} refused` : ""}` });
+    }
+    return out;
   },
   get fallbackIncomplete() {
     return this.rows.filter((r) => !(String(r.provider).trim() && String(r.name).trim())).length;
@@ -1370,12 +1599,12 @@ const model = {
     row.provider = value;
     row.results = [];
     row.open = false;
-    this.rowsDirty = true;
+    this.markDirty(row);
   },
   /** Typing in the model box: the name is the person's; the search only offers names. */
   typeModel(row, value) {
     row.name = value;
-    this.rowsDirty = true;
+    this.markDirty(row);
     this.search(row, false);
   },
   search(row, now) {
@@ -1451,7 +1680,7 @@ const model = {
     row.name = name;
     row.open = false;
     row.active = -1;
-    this.rowsDirty = true;
+    this.markDirty(row);
   },
   /** The provider choices for one row: Agent Zero's list, plus the row's own when it is not in it. */
   providerOptions(row) {
@@ -1461,7 +1690,7 @@ const model = {
   async saveRows() {
     const rows = this.rows.map((r) => ({ provider: r.provider, name: r.name, api_base: r.api_base }));
     try {
-      const res = await callJsonApi(FALLBACK_SET, { rows });
+      const res = await callJsonApi(FALLBACK_SET, { rows, lane: this.editLane, preset: this.editPreset });
       this.message = res?.message || (res?.ok ? "Saved." : "not saved");
       if (res?.ok) {
         this.rowsNote = res.message || "";
@@ -1472,6 +1701,7 @@ const model = {
           if (hit) row.api_base = hit.api_base || "";
         }
         this.rowsDirty = this.rows.some((r) => this.isDraft(r));
+        this.ownDraft = false;
       }
       await this.refresh();
     } catch (e) {

@@ -221,8 +221,9 @@ def test_resting_out_for_today_and_not_used_yet():
     v = popover(report(pools=[pool("gemini:main-model", keys("d", "d"))]))
     assert v["models"][0]["status"] == "out for today"
     assert v["models"][1]["status"] == "not used yet" and v["models"][1]["tone"] == "quiet"
+    # 1.9.0.9 (approved mockup mini.png, parity with Hermes' rows): keys known before the first call are counted
     unused = popover(report(pools=[pool("gemini:main-model", keys("r", "r", "r"), unused=True)]))
-    assert unused["models"][0]["status"] == "not used yet"
+    assert unused["models"][0]["status"] == "3 of 3 ready" and unused["models"][0]["tone"] == "good"
 
 
 def test_the_last_replies_are_five_at_most_newest_first_one_sentence_each():
@@ -259,8 +260,11 @@ def test_without_a_list_the_first_model_is_not_called_main():
 # -- the markup ----------------------------------------------------------------------------------------------------------
 
 def test_the_chip_draws_the_popover_from_that_model_and_the_per_key_blocks_are_gone():
-    assert "chipPopover" in (ROOT / "webui" / "kame-rotation-store.js").read_text(encoding="utf-8")
-    for section in ("Your models", "Last replies", "Open API Rotation"):
+    # 1.9.0.9 (owner points 94, 100; mockup mini.png): the menu reads chipMenu() (built on chipPopover): the state,
+    # the Main model | Utility model switch, the lane's numbered models, the preset, the button
+    store = (ROOT / "webui" / "kame-rotation-store.js").read_text(encoding="utf-8")
+    assert "chipMenu(" in store and "chipPopover(" in (ROOT / "webui" / "kame-view.js").read_text(encoding="utf-8")
+    for section in ("$store.kameRotation.menu", "Main model", "Utility model", "p.rows", "Agent Zero preset", "p.button"):
         assert section in CHIP_HTML, section
     assert "kame-rot-pool" not in CHIP_HTML.split("<style>", 1)[0], "the per-key blocks stay on the full page"
     assert "view.providers" not in CHIP_HTML and "kame-rot-key" not in CHIP_HTML.split("<style>", 1)[0]

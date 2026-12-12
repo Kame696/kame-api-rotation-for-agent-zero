@@ -8,7 +8,6 @@ real status report (`tests/js/hooks.mjs`); the markup is checked in the file.
 """
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 from test_v1_8_2_9_page_store import run_store, loaded  # noqa: F401
@@ -38,26 +37,39 @@ def test_the_old_seconds_field_is_gone_from_every_file_of_the_page():
 
 
 def test_the_fallback_tab_draws_the_shelf_with_the_markup_of_the_settings_tab():
+    # Until 1.9.0.8 the Fallback tab copied the Settings tab's markup. 1.9.0.9 (owner points 94, 100, approved mockup
+    # audit/2026-12-07-ui-review-mockups/a0.png) draws the same card, from the same data and save path (the data
+    # tests below), one line per setting with its long text behind "i", so the list is not pushed down the page.
     settings_markup = card_block("$store.kamePanel.settingCards")
     fallback_markup = card_block("$store.kamePanel.fallbackCards")
-    assert fallback_markup == settings_markup, "one shelf, drawn the same on both tabs"
+    assert '<template x-for="m in card.rows" :key="m.name">' in settings_markup
+    assert '<template x-for="m in card.rows" :key="m.name">' in fallback_markup
+    for piece in ('class="kame-row1"', 'class="kame-info"', 'x-show="why"', 'x-text="m.sentence"',
+                  "'When to change it: ' + m.when", "$store.kamePanel.save(m.name, c)", "$store.kamePanel.reset(m.name)"):
+        assert piece in fallback_markup, piece
     fallback = PANEL.split("<!-- ===== Fallback models ===== -->", 1)[1].split("<!-- ===== Events", 1)[0]
     assert fallback.index("fallbackCards") < fallback.index("kame-fb-row"), "above the list editor"
 
 
 def test_the_shelf_does_not_offer_to_open_the_tab_it_is_on():
-    assert "card.shows_fallback &amp;&amp; $store.kamePanel.tab !== 'fallback'" in card_block("$store.kamePanel.fallbackCards")
+    assert "card.shows_fallback &amp;&amp; $store.kamePanel.tab !== 'fallback'" in card_block("$store.kamePanel.settingCards")
+    assert "shows_fallback" not in card_block("$store.kamePanel.fallbackCards")
 
 
 def test_the_intro_names_the_main_model_rule_and_the_old_wording_is_gone():
+    # 1.9.0.7: background jobs walked the main list (H10). 1.9.0.9 (RULES P17, owner 2026-12-07): one lane per role,
+    # so a background job never uses the main list; the utility has its own list, compression still stays put.
+    # 1.9.0.9's approved mockup moved the long intro into one line under the list switch (laneNote).
+    store = (WEBUI / "kame-panel-store.js").read_text(encoding="utf-8")
+    note = store.split("get laneNote()", 1)[1].split("\n  },", 1)[0]
+    assert "This list never takes your chat's models" in note
+    assert "compression stays on its own model" in note
+    assert "If 0 cannot answer" in note and "answer in order" in note
+    assert "model 0 never moves to another model; it still rotates its own keys" in note
     fallback = PANEL.split("<!-- ===== Fallback models ===== -->", 1)[1].split("<!-- ===== Events", 1)[0]
-    intro = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", fallback.split("kame-fb-row", 1)[0]))
-    # 1.9.0.7: background jobs walk the list too (H10), so the sentence about them changed (the Hermes "how" line);
-    # the input is unchanged
-    assert "main model" in intro and ("background jobs such as memory or vision may move down it too"
-                                      in intro.lower()) and "compression always stays on its own model" in intro
-    assert "every key resting longer than the time below" not in intro
-    assert "Agent Zero has no fallback list of its own" not in intro
+    assert "Main model" in fallback and "Utility model" in fallback and "$store.kamePanel.laneNote" in fallback
+    for old in ("every key resting longer than the time below", "Agent Zero has no fallback list of its own"):
+        assert old not in fallback and old not in note
 
 
 # -- the data -------------------------------------------------------------------------------------

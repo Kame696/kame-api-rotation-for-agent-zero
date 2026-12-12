@@ -53,6 +53,7 @@ def budgets(monkeypatch):
     K._KAME_AUX_UNBOUNDED = False
     K._KAME_CHAT_IDS.clear()
     yield
+    K.set_utility_fallback_models("")
     getattr(K, "_KAME_AUX_MEMO", {}).clear()
     K._KAME_CHAT_IDS.clear()
 
@@ -101,8 +102,13 @@ def test_a_lite_model_hanging_answers_through_its_second_key_before_the_30_s_bud
     assert len(world.asked("home")) <= 3, "within its 3 requests"
 
 
+# 1.9.0.9 (RULES P17, the owner's order of 2026-12-07: "that behavior is removed"): a background job no longer walks
+# the chat's list; it walks the utility's own list. The two tests below keep H10's sharing rule where the user put the
+# chat's models in the utility's list too, so their lists moved from `fallback_models` to `utility_fallback_models`
+# (the chat's list stays, so its buckets are still the chat's).
 def test_an_important_job_leaves_a_chat_bucket_alone_while_its_day_is_short(world, monkeypatch):
     K.set_fallback_models(f"{CHAT_LIST}\n{OFF_CHAT}")
+    K.set_utility_fallback_models(f"{CHAT_LIST}\n{OFF_CHAT}")
     world.plan["home"] = lambda key, n: (busy, 0.2)
     world.plan[OFF_CHAT] = lambda key, n: ("answer", 0.5)
     ledger = K._kame_ledger_get()
@@ -116,6 +122,7 @@ def test_an_important_job_leaves_a_chat_bucket_alone_while_its_day_is_short(worl
 
 def test_an_important_job_may_use_a_chat_bucket_with_half_its_day_left(world, monkeypatch):
     K.set_fallback_models(CHAT_LIST)
+    K.set_utility_fallback_models(CHAT_LIST)
     world.plan["home"] = lambda key, n: (busy, 0.2)
     ledger = K._kame_ledger_get()
     monkeypatch.setattr(ledger, "spare", lambda bucket, keys: 0.6)

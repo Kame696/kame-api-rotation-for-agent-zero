@@ -36,7 +36,10 @@ READ = re.compile(r"(?<![\w\-/])view\s*\??\.\s*([a-z_][a-z0-9_]*)((?:\s*\??\.\s*
 
 # 1.8.3.1 (A3): the reply rows carry the facts the popover tells (an answered row with every optional field, and
 # a failed one); `back_to` is Hermes-only (its pill puts the selector back; Agent Zero has no per-reply selector)
-HERMES_ONLY_PATHS = {"replies[].back_to"}
+# credentials.providers[]: 1.9.0.9, Hermes' header counts the keys its pool binding saw when no call has run yet
+# (after a restart). Agent Zero's totals already count the configured keys (_kame_key_view), so it has no such gap.
+HERMES_ONLY_PATHS = {"replies[].back_to", "credentials.providers[].keys", "credentials.providers[].benched",
+                     "credentials.providers[].provider"}
 
 
 def SEED_REPLIES():

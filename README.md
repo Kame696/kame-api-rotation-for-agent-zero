@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.0.8-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.0.9-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](#verified)
 [![Native host tests](https://img.shields.io/badge/remote_native_hosts-3%2F3_passed-brightgreen.svg)](#verified)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -65,7 +65,7 @@ Before you remove the plugin, run `/kame-keys undo`: Agent Zero then keeps one v
 /a0/usr/plugins/api_rotation_by_kame/
 ```
 
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.0.8 — ACTIVE` in the log.
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.0.9 — ACTIVE` in the log.
 
 | | |
 |---|---|
@@ -368,7 +368,7 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 | `fallback_models` | empty | Your fallback models, one `provider/model` per line (optional `@ api_base`), edited in rows on the **Fallback models** tab of the API Rotation page (a line written by hand is kept as it is). When your chat model cannot answer and nothing has been shown yet, the first that can answers. Empty = never switch (`KAME_FALLBACK_MODELS`) |
 | `model_switch` | `auto` | *Fallback*: your list is one pool with your chat model first. `auto` asks your next model at once when your model is busy, out of today's quota or has every key resting, and beside a reply that is late (about twice your model's usual first word, at most 22 s, 30 s for a thinking model; learned); the first to answer is shown and every reply starts on your chat model again; `timed` ("Set time") works as `auto` since 1.9.0.7, except a time of 0, which turns switching off as `never`; `never` (`KAME_MODEL_SWITCH`) |
 | `failover_after_seconds` | `60` | *Fallback after*. With `model_switch: timed`, only `0` is read since 1.9.0.7: every reply stays on your chat model, as `never`; any other number works as `auto` (`KAME_FAILOVER_AFTER`) |
-| `reply_notice` | `always` | One line when a reply ends: its time and the model of each step; `switches` = only when a fallback model answered; `never` (`KAME_REPLY_NOTICE`) |
+| `reply_notice` | `never` | One line when a reply ends: its time and the model of each step; `switches` = only when a fallback model answered; `always` = every reply. Off by default since 1.9.0.9: Agent Zero shows progress in its own bar, and the chip's menu lists the last replies (`KAME_REPLY_NOTICE`) |
 | `max_total_wait_seconds` | `0` | *Give up after* (advanced): `0` = never give up, wait for a key or use the fallback list; a number gives up with the error after that long (`KAME_MAX_TOTAL_WAIT`) |
 | `hedge_mode` | `adaptive` | Speed: Saver · 1x (`off`) one request at a time; Balanced (`adaptive`) races a late reply on your next model (another key of the same model when no other model can answer); Faster (`max`) is the same as Balanced since 1.9.0.7. A good reply always sends one request; the panel's counter shows the extra requests really sent (`KAME_HEDGE_MODE`) |
 | `probe_burst_max_legs` | `16` | Not read since 1.9.0.7: a model out of quota is walked one key at a time beside your next model, never in a burst (`KAME_PROBE_BURST`) |
@@ -451,8 +451,14 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.0.8</b></summary>
+<summary><b>📣 What's new in 1.9.0.9</b></summary>
 
+> **1.9.0.9 — one list per role.** The utility model never moves to your chat's fallback list any more: it has its own
+> list (Fallback models → Utility model) and its own switch, and each Agent Zero preset can keep its own lists. A model
+> can have fallback off. The chip's menu shows each role's chain, the fallback switches, your presets and a model
+> search; the overview shows which model is being called and which just answered. A model not called yet says its keys
+> are not known yet ([#1](https://github.com/Kame696/kame-api-rotation-for-agent-zero/issues/1)). Released with Hermes 1.9.0.9.
+>
 > **1.9.0.8 — the next reply is your chat's own model** ([#1](https://github.com/Kame696/kame-api-rotation-for-agent-zero/issues/1)): before a chat's first reply, a local model whose key API Rotation has not seen yet is named as the next reply (it used to name the next Gemini model of the list), and a local model keeps the name you wrote after its first reply (not "hosted_vllm/…"). Released with Hermes 1.9.0.8.
 >
 > **Tooltips stay in Agent Zero's own tooltip boxes too** ([#2](https://github.com/Kame696/kame-api-rotation-for-agent-zero/issues/2)): Agent Zero v2.16 shows every tooltip in its own box and redraws that box each time the text is set again, even with the same text. KAME set it every second, so the box stayed invisible. Now the text is set only when it changes, and never while the pointer rests on it.
@@ -638,6 +644,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
+| **v1.9.0.9** | One list per role | The utility model has its own list and switch (never your chat's list); lists per Agent Zero preset; fallback off per model; the chip's menu with chains, switches, presets and model search; calling and answered shown on the rings; a model not called yet says its keys are not known yet (#1) |
 | **v1.9.0.8** | Tooltips stay; the next reply is your chat's model | Before a chat's first reply its own model is the next reply, its keys known yet or not, and a local model keeps the name you wrote (issue #1); Agent Zero v2.16 redraws its tooltip box each time a text is set; KAME now sets a tooltip only when its text changes and never under the pointer, so the chip's and the page's tooltips stay up (issue #2) |
 | **v1.9.0.7.1** | Tooltips stay; the list shows the open chat's model | Tooltips on the chip and the model rings no longer vanish while you read them (issue #2); the list and "next reply" follow the model of the chat you have open, its own preset included, instead of Agent Zero's Settings model (issue #1) |
 | **v1.9.0.7** | One decision core decides every request | The same core as Hermes: one answer per kind of refusal (a key's quota, a busy model, Google's repeated-copy lock, a cache refusal); backups by one set of rules; every request in calls.jsonl; background jobs off the chat's quota; tooltips stay up; the page says what holds a waiting reply |

@@ -94,6 +94,7 @@ HEARD_OK, HEARD_SILENT = "ok", "silent"     # R6: what hearing a lost probe foun
 SPARE_SHARE = 0.2            # * an optional leg needs this share of its bucket's learned day left (or unknown)
 SICK_RATE = 0.5              # a warm model under this answer rate (a+1)/(n+2) is sick (R4)
 WARM_MIN = 5                 # judged outcomes before a model is warm
+RATE_FRESH_S = 3 * 3600.0    # 1.9.0.9: the answer rate the ranking reads counts only outcomes this recent (point 102)
 WINDOW_SHARE = 0.95          # a prompt this share of a known window or more is too big for it
 MINUTE_REST_S = 60.0         # minute_spent with no stated retry
 DROP_REST_S = 30.0           # dead_connection
@@ -1333,15 +1334,23 @@ def _stall_at(cs: CallState, by_entry: Dict[str, Candidate], stats: Any, x: floa
     REUSE_STALL_X on a reused key) times its own model's late point (L2's ``late_s``). Its requests hang (the A/B:
     3.8 and 3.7 said nothing for 120 s while 3.6 answered in 1 s), so the next leg is the reply's path, not insurance.
     ``None``: the call does not stream (its silence is its whole answer being written), a leg showed a sign (L2: no new
-    leg then), or the call already sent its MAX_STALL_LEGS."""
+    leg then), or the call already sent its MAX_STALL_LEGS.
+
+    1.9.0.9 (owner point 102): a leg on a WARM model whose late point is longer than the lead's is held to the lead's
+    late point (his 08:52 reply: 3.6's ~25 s late point kept 3.5 back until +76 s). A cold leg keeps its own (S1's
+    calibration, decisions/0005)."""
     if not cs.stream or not cs.legs or cs.stalls >= MAX_STALL_LEGS:
         return None
+    lead = next((leg for leg in cs.legs if leg.role == LEAD), cs.legs[0])
+    lead_late = late_s(by_entry.get(lead.entry) or Candidate(lead.entry, lead.domain), stats)
     at = 0.0
     for leg in cs.legs:
         if leg.first_sign_at is not None:
             return None
-        wait = x * late_s(by_entry.get(leg.entry) or Candidate(leg.entry, leg.domain), stats)
-        at = max(at, leg.started_at + wait)
+        own = late_s(by_entry.get(leg.entry) or Candidate(leg.entry, leg.domain), stats)
+        if own > lead_late and _q(stats, leg.entry, 0.5) is not None:
+            own = lead_late
+        at = max(at, leg.started_at + x * own)
     return at
 
 

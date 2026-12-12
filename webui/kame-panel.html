@@ -12,10 +12,13 @@
 
       <div class="kame-head">
         <div>
-          <div class="kame-title">API Rotation</div>
+          <div class="kame-title">Key-Aware Management Engine - API Rotation</div>
           <div class="kame-sub">API Rotation <span x-text="$store.kamePanel.version"></span>
             <span class="kame-mono" x-show="$store.kamePanel.buildFingerprint" x-text="$store.kamePanel.buildFingerprint"
                   title="Fingerprint of the source actually installed. Compare it with the build you deployed."></span></div>
+          <!-- 1.9.0.9 (decisions/0009): small and quiet, in this panel only (never on Agent Zero's own screens) -->
+          <a class="kame-star kame-small" href="https://github.com/Kame696/kame-api-rotation-for-agent-zero" target="_blank" rel="noopener noreferrer"
+             title="https://github.com/Kame696/kame-api-rotation-for-agent-zero">&#11088; Like it? Star it on GitHub</a>
         </div>
         <div class="kame-status" x-show="$store.kamePanel.headerStatus.text">
           <span class="kame-dot" :class="'kame-dot-' + $store.kamePanel.headerStatus.tone"></span>
@@ -68,18 +71,36 @@
             <li><strong>2 · Add your keys</strong>
               <p>Agent Zero → Settings → Model Provider: paste ALL your keys for that provider into its one API key field, separated by commas. From any chat: /kame-keys add AIza...,AIza...</p>
               <pre>API_KEY_GOOGLE=AIza...key1,AIza...key2,AIza...key3</pre>
+              <p>Google: make each key in its own Google Cloud project (AI Studio → Get API key → Create API key in new project). Keys of one project share one quota, so a second key there adds nothing.</p>
             </li>
             <li><strong>3 · Add more models (optional)</strong>
               <p>The Fallback models tab is API Rotation’s list of models, best first. Every reply starts on your chat model; when it is busy, out of quota or slow, the next one answers - as many models as you like. The reply is never ended for it: when every key of every model rests, it waits until one is back and answers.</p>
+              <p>Each role has its own list: Main (your chat model) and Utility (Agent Zero’s utility model, with its own switch). The utility never uses the main list unless you put those models in it. Each Agent Zero preset can keep its own lists (Fallback models → List for). Embedding rotates its own keys only.</p>
             </li>
             <li><strong>4 · Watch it (optional)</strong>
-              <p>The chip beside the model name shows the live line while a reply runs; this page shows every key and model.</p>
+              <p>The chip beside the model name shows the live line while a reply runs; click it for a small menu: each role with its chain, the fallback switches, your presets and a model search. This page shows every key and model.</p>
             </li>
             <li><strong>5 · Choose how it behaves (optional)</strong>
               <p>Overview → Quick controls: Speed (Saver · Balanced · Faster) and Fallback. Everything else is already tuned; it lives in Settings. Check it any time with /kame doctor.</p>
             </li>
           </ol>
           <p class="kame-dim kame-small">Every step in detail: github.com/Kame696/kame-api-rotation-for-agent-zero</p>
+        </div>
+        <!-- 1.9.0.9 (decisions/0009): what people asked in the issues, the same words as the Hermes page -->
+        <div class="kame-card">
+          <div class="kame-card-title">Common questions</div>
+          <dl class="kame-faq">
+            <dt>A model I never added is the first row of the list.</dt>
+            <dd>That row is the model your chat is set to, read from Agent Zero’s own model settings (or the chat’s preset). Change it there; API Rotation only adds the models after it.</dd>
+            <dt>Will my local model be used as a fallback?</dt>
+            <dd>Never, unless you put it in a list yourself. A model on your own machine or network is only used for the chats set to it.</dd>
+            <dt>The chip says a model’s keys are not known yet.</dt>
+            <dd>That model has not been called yet. Its keys show after its first reply.</dd>
+            <dt>What does "fallback off" do?</dt>
+            <dd>The model stays on its own keys: it rotates them, and waits for one when all rest, but never moves to the list.</dd>
+            <dt>Does a background job use my chat’s list?</dt>
+            <dd>No. Each role moves only along its own list. Two roles meet only on a model you put in both, and then they share what is known about its keys.</dd>
+          </dl>
         </div>
       </div>
 
@@ -142,6 +163,28 @@
           <div class="kame-legend kame-dim kame-small" x-show="$store.kamePanel.ringGroups.main.length || $store.kamePanel.ringGroups.also.length">
             <template x-for="item in $store.kamePanel.legend" :key="item.code">
               <span class="kame-legend-item"><span class="kame-legend-art" x-effect="$store.kamePanel.paint($el, item.svg)"></span> <span x-text="item.text"></span></span>
+            </template>
+          </div>
+
+          <!-- 1.9.0.9 (decisions/0009): one row per role, its chain, the model called now and the one that answered -->
+          <div class="kame-lanes" x-show="$store.kamePanel.laneCards.length">
+            <div class="kame-dim kame-small">Lanes: each role starts on its own model and moves only down its own list.</div>
+            <template x-for="lane in $store.kamePanel.laneCards" :key="lane.id">
+              <div class="kame-lane-row" x-data="{ all: false }">
+                <span class="kame-lane-name" x-text="lane.label"></span>
+                <span class="kame-lane-chain">
+                  <!-- a long chain shows its first models and "+N", the rest on click; a model being called always shows -->
+                  <template x-for="(m, i) in lane.models" :key="m.id">
+                    <span x-show="all || i < 5 || m.now || m.answered"><span class="kame-dim" x-show="i > 0" aria-hidden="true"> &rsaquo; </span><span class="kame-lane-model"
+                          :class="(m.now ? 'kame-lane-now' : '') + (m.answered ? ' kame-lane-answered' : '') + (lane.on === false &amp;&amp; i > 0 ? ' kame-lane-skip' : '')"
+                          x-text="m.name + (m.now ? ' · calling' : m.answered ? ' · answered' : '')"></span></span>
+                  </template>
+                  <button type="button" class="kame-link-btn kame-small" x-show="!all &amp;&amp; lane.models.length > 5"
+                          @click="all = true" x-text="'+' + (lane.models.length - 5)"></button>
+                </span>
+                <span class="kame-dim kame-small" x-show="lane.on === false">fallback off</span>
+                <span class="kame-dim kame-small" x-show="lane.note" x-text="lane.note"></span>
+              </div>
             </template>
           </div>
 
@@ -426,7 +469,7 @@
                 <template x-for="line in $store.kamePanel.fallbackList.missing" :key="line">
                   <p class="kame-tone-warn" x-text="line"></p>
                 </template>
-                <ol class="kame-small">
+                <ol class="kame-small" start="0"><!-- 1.9.0.9 (owner point 90): your model is 0 -->
                   <template x-for="e in $store.kamePanel.fallbackList.entries" :key="e.identity">
                     <li><span class="kame-mono" x-text="e.identity"></span>
                       <span class="kame-dim" x-show="e.yours" x-text="e.note"></span>
@@ -528,68 +571,32 @@
 
       <!-- ===== Fallback models ===== -->
       <div class="kame-stack" x-show="$store.kamePanel.tab === 'fallback'" @mouseover="$store.kamePanel.pointerOver($event)" @mouseout="$store.kamePanel.pointerOut($event)">
+        <!-- 1.9.0.9 (owner points 94, 100; mockup audit/2026-12-07-ui-review-mockups/a0.png): the preset at the top,
+             one line per setting with its long text behind "i", the advanced ones behind a link; the list itself is the
+             "Fallback models" card below, once (it was drawn twice: here as text and below as the editor). -->
         <template x-for="card in $store.kamePanel.fallbackCards" :key="card.id">
           <div class="kame-card">
-            <div class="kame-card-title" x-text="card.title"></div>
-            <div class="kame-dim kame-small" x-text="card.note"></div>
-
-            <template x-if="card.folded">
-              <button class="btn" @click="$store.kamePanel.showSwitches = !$store.kamePanel.showSwitches"
-                      x-text="($store.kamePanel.showSwitches || card.open) ? 'Hide these switches' : 'Show the ' + card.total + ' switches'"></button>
-            </template>
-
-            <template x-if="card.shows_fallback &amp;&amp; $store.kamePanel.tab !== 'fallback'">
-              <p><button class="btn" @click="$store.kamePanel.tab = 'fallback'">Edit your fallback models &rarr;</button></p>
-            </template>
-
-            <template x-if="card.shows_fallback &amp;&amp; $store.kamePanel.fallbackList">
-              <div class="kame-fblist">
-                <p x-text="$store.kamePanel.fallbackList.why"></p>
-                <p class="kame-tone-warn" x-show="$store.kamePanel.fallbackList.warning" x-text="$store.kamePanel.fallbackList.warning"></p>
-                <template x-for="line in $store.kamePanel.fallbackList.missing" :key="line">
-                  <p class="kame-tone-warn" x-text="line"></p>
-                </template>
-                <ol class="kame-small">
-                  <template x-for="e in $store.kamePanel.fallbackList.entries" :key="e.identity">
-                    <li><span class="kame-mono" x-text="e.identity"></span>
-                      <span class="kame-dim" x-show="e.yours" x-text="e.note"></span>
-                      <span class="kame-dim" x-text="e.state"></span></li>
+            <div class="kame-titlebar">
+              <div class="kame-card-title" x-text="card.title.replace(/^If your model/, 'When your model')"></div>
+              <div class="kame-presetbar" x-show="$store.kamePanel.data?.lanes?.presets?.length">
+                <span class="kame-dim kame-small">Agent Zero preset</span>
+                <select aria-label="Agent Zero preset" :value="$store.kamePanel.editPreset" @change="$store.kamePanel.setEditPreset($event.target.value)">
+                  <option value="" :selected="$store.kamePanel.editPreset === ''">Default list</option>
+                  <template x-for="p in ($store.kamePanel.data?.lanes?.presets || [])" :key="p">
+                    <option :value="p" :selected="$store.kamePanel.editPreset === p"
+                            x-text="p + ($store.kamePanel.data?.lanes?.preset_lists?.[p]?.[$store.kamePanel.editLane] !== undefined ? ' (own list)' : '')"></option>
                   </template>
-                </ol>
-                <p class="kame-dim kame-small" x-text="$store.kamePanel.fallbackList.how"></p>
+                </select>
+                <span class="kame-dim kame-small">each preset keeps its own lists</span>
               </div>
-            </template>
+            </div>
 
-            <template x-if="card.shows_keys">
-              <div class="kame-howto">
-                <p>Add your keys in Agent Zero:</p>
-                <ol class="kame-small">
-                  <li>Put several keys of one provider in that provider's API key field (Settings &gt; API keys), separated by commas.</li>
-                  <li>Or type <code>/kame-keys add google KEY1,KEY2,KEY3</code> in the chat (any provider name instead of google).</li>
-                  <li>Type <code>/kame-keys</code> to see every key and how it is doing.</li>
-                </ol>
-                <p class="kame-dim kame-small">Agent Zero keeps the keys; API Rotation never shows one. The Overview tab shows how each one is doing.</p>
-              </div>
-            </template>
-
-            <div x-show="!card.folded || card.open || $store.kamePanel.showSwitches">
+            <div>
               <template x-for="m in card.rows" :key="m.name">
-                <div class="kame-setting" :class="$store.kamePanel.isChanged(m) ? 'kame-setting-changed' : ''">
-                  <div class="kame-setting-label">
-                    <div>
-                      <span class="kame-setting-title" x-text="m.title"></span>
-                      <span class="kame-tag" :class="'kame-tag-' + m.impact" x-show="$store.kamePanel.impactTag(m)" x-text="$store.kamePanel.impactTag(m)"
-                            title="Power: how much this changes what you notice. High = every conversation, Medium = one situation, Low = fine-tuning."></span>
-                      <span class="kame-tag" x-show="$store.kamePanel.isChanged(m)">changed</span>
-                    </div>
-                    <div class="kame-dim kame-small" x-effect="$store.kamePanel.tip($el, m.detail || m.sentence)" x-text="m.sentence"></div>
-                    <div class="kame-small" x-show="m.when" x-text="'When to change it: ' + m.when"></div>
-                    <div class="kame-dim kame-small kame-mono" x-show="$store.kamePanel.showAdvanced || $store.kamePanel.isChanged(m)">
-                      <span x-show="$store.kamePanel.showAdvanced" x-text="m.name"></span>
-                      <span x-show="$store.kamePanel.showAdvanced &amp;&amp; m.env" x-text="m.env"></span>
-                      <span class="kame-tag" :class="$store.kamePanel.sourceOf(m) === 'default' ? 'kame-tag-quiet' : ''" x-effect="$store.kamePanel.tip($el, $store.kamePanel.sourceTip(m))" x-text="$store.kamePanel.sourceLabel(m)"></span>
-                    </div>
-                  </div>
+                <div class="kame-row1" x-data="{ why: false }" :class="$store.kamePanel.isChanged(m) ? 'kame-setting-changed' : ''">
+                  <div class="kame-row1-line">
+                    <span class="kame-row1-title"><span x-text="m.title"></span>
+                      <span class="kame-tag" x-show="$store.kamePanel.isChanged(m)">changed</span></span>
                   <div class="kame-setting-control">
                     <template x-if="m.type === 'flag'">
                       <label class="toggle">
@@ -623,10 +630,23 @@
                     </template>
                     <button class="btn" x-show="$store.kamePanel.isChanged(m)" :disabled="$store.kamePanel.busy" @click="$store.kamePanel.reset(m.name)">Reset</button>
                   </div>
-                  <div class="kame-small kame-setting-help" x-show="m.type === 'choice' &amp;&amp; $store.kamePanel.choiceNote(m)" x-text="$store.kamePanel.choiceNote(m)"></div>
-                  <div class="kame-dim kame-small kame-setting-help" x-show="m.type === 'choice' &amp;&amp; $store.kamePanel.choiceFoot(m)" x-text="$store.kamePanel.choiceFoot(m)"></div>
-                  <div class="kame-error kame-small kame-setting-help" x-show="$store.kamePanel.errorOf(m.name)" x-text="$store.kamePanel.errorOf(m.name)"></div>
-                  <div class="kame-confirm kame-setting-help" x-show="$store.kamePanel.askingFlag === m.name">
+                    <span class="kame-row1-short kame-dim kame-small" x-text="$store.kamePanel.shortLine(m)"></span>
+                    <button type="button" class="kame-info" :class="why ? 'kame-info-on' : ''" :aria-expanded="why ? 'true' : 'false'"
+                            :aria-label="'About ' + m.title" title="What this does and when to change it" @click="why = !why">i</button>
+                  </div>
+                  <div class="kame-row1-more" x-show="why">
+                    <div class="kame-small" x-text="m.sentence"></div>
+                    <div class="kame-small" x-show="m.when" x-text="'When to change it: ' + m.when"></div>
+                    <div class="kame-small" x-show="m.type === 'choice' &amp;&amp; $store.kamePanel.choiceNote(m)" x-text="$store.kamePanel.choiceNote(m)"></div>
+                    <div class="kame-dim kame-small" x-show="m.type === 'choice' &amp;&amp; $store.kamePanel.choiceFoot(m)" x-text="$store.kamePanel.choiceFoot(m)"></div>
+                    <div class="kame-dim kame-small kame-mono" x-show="$store.kamePanel.showAdvanced || $store.kamePanel.isChanged(m)">
+                      <span x-show="$store.kamePanel.showAdvanced" x-text="m.name"></span>
+                      <span x-show="$store.kamePanel.showAdvanced &amp;&amp; m.env" x-text="m.env"></span>
+                      <span class="kame-tag" :class="$store.kamePanel.sourceOf(m) === 'default' ? 'kame-tag-quiet' : ''" x-effect="$store.kamePanel.tip($el, $store.kamePanel.sourceTip(m))" x-text="$store.kamePanel.sourceLabel(m)"></span>
+                    </div>
+                  </div>
+                  <div class="kame-error kame-small" x-show="$store.kamePanel.errorOf(m.name)" x-text="$store.kamePanel.errorOf(m.name)"></div>
+                  <div class="kame-confirm" x-show="$store.kamePanel.askingFlag === m.name">
                     <b class="kame-small" x-text="$store.kamePanel.flagQuestion(m)"></b>
                     <span class="kame-small" x-text="$store.kamePanel.flagDescription(m)"></span>
                     <button class="btn btn-ok" @click="$store.kamePanel.confirmFlag(m)">Turn it on</button>
@@ -635,28 +655,107 @@
                 </div>
               </template>
             </div>
+            <button type="button" class="kame-link-btn kame-small" x-show="$store.kamePanel.extraAdvancedCount || $store.kamePanel.showAdvanced"
+                    title="Settings that are already tuned or only one unusual setup needs. Hidden unless you changed them."
+                    @click="$store.kamePanel.showAdvanced = !$store.kamePanel.showAdvanced"
+                    x-text="$store.kamePanel.showAdvanced ? 'Advanced ▾' : 'Advanced (' + $store.kamePanel.extraAdvancedCount + ') ▸'"></button>
           </div>
         </template>
-        <div class="kame-actions" x-show="$store.kamePanel.extraAdvancedCount || $store.kamePanel.showAdvanced">
-          <button class="btn" title="Settings that are already tuned or only one unusual setup needs. Hidden unless you changed them."
-                  @click="$store.kamePanel.showAdvanced = !$store.kamePanel.showAdvanced"
-                  x-text="$store.kamePanel.showAdvanced ? 'Hide advanced settings' : 'Show advanced settings (' + $store.kamePanel.extraAdvancedCount + ')'"></button>
-        </div>
 
         <div class="kame-card">
-          <div class="kame-card-title">Fallback models</div>
-          <div class="kame-dim kame-small">
-            These models answer when the model in use cannot or is late. If a chat runs on another model, your
-            main model is tried first, then this list in order. A local main model (Ollama, llama.cpp, LM Studio) is tried only if it is in this list. Background jobs such as memory or vision may move down it too, to models with quota your chat can spare; compression always stays on its own model.
-            Empty list: nothing ever switches.
+          <!-- 1.9.0.9 (decisions/0009, owner points 94, 100): one list per lane - the chat model's and the utility
+               model's - with the counts, the lane's fallback switch, and per Agent Zero preset (chosen at the top) -->
+          <div class="kame-titlebar">
+            <div class="kame-titlebar-left">
+              <div class="kame-card-title">Fallback models</div>
+              <div class="kame-seg" role="tablist" aria-label="Which model's list">
+                <button type="button" role="tab" :class="$store.kamePanel.editLane === 'main' ? 'kame-seg-on' : ''" :aria-selected="$store.kamePanel.editLane === 'main' ? 'true' : 'false'"
+                        @click="$store.kamePanel.setEditLane('main')">Main model <span class="kame-n" x-text="$store.kamePanel.laneCount('main')"></span></button>
+                <button type="button" role="tab" :class="$store.kamePanel.editLane === 'utility' ? 'kame-seg-on' : ''" :aria-selected="$store.kamePanel.editLane === 'utility' ? 'true' : 'false'"
+                        @click="$store.kamePanel.setEditLane('utility')">Utility model <span class="kame-n" x-text="$store.kamePanel.laneCount('utility')"></span></button>
+              </div>
+            </div>
+            <button type="button" class="kame-switch" role="switch" :aria-checked="$store.kamePanel.laneFallbackOn ? 'true' : 'false'"
+                    :disabled="$store.kamePanel.busy" @click="$store.kamePanel.toggleLaneFallback()"
+                    x-effect="$store.kamePanel.tip($el, $store.kamePanel.laneFallbackOn ? 'On: when model 0 cannot answer, the list answers, in order' : 'Off: model 0 never moves to the list; it still rotates its own keys')">
+              Fallback for this list <span class="kame-track" :class="$store.kamePanel.laneFallbackOn ? 'kame-track-on' : ''"><span class="kame-knob"></span></span>
+            </button>
+          </div>
+          <div class="kame-dim kame-small" x-text="$store.kamePanel.laneNote"></div>
+          <!-- what is wrong with the list (a model the provider does not have, a list that cannot run) stays in sight -->
+          <template x-if="$store.kamePanel.editLane === 'main' &amp;&amp; $store.kamePanel.fallbackList">
+            <div>
+              <p class="kame-tone-warn kame-small" x-show="$store.kamePanel.fallbackList.warning" x-text="$store.kamePanel.fallbackList.warning"></p>
+              <template x-for="line in $store.kamePanel.fallbackList.missing" :key="line">
+                <p class="kame-tone-warn kame-small" x-text="line"></p>
+              </template>
+            </div>
+          </template>
+          <div class="kame-actions" x-show="$store.kamePanel.editPreset &amp;&amp; !$store.kamePanel.editorOpen">
+            <span class="kame-small" x-text="$store.kamePanel.editPreset + ' uses the default list.'"></span>
+            <button type="button" class="btn" @click="$store.kamePanel.startOwnList()">Give it its own list</button>
+          </div>
+          <div class="kame-actions" x-show="$store.kamePanel.presetHasOwn">
+            <button type="button" class="btn" @click="$store.kamePanel.usePlainList()">Use the default list again</button>
           </div>
 
-          <p class="kame-dim" x-show="!$store.kamePanel.rows.length">No fallback models yet. Click &ldquo;+ Add fallback model&rdquo; to choose the model API Rotation should try when yours cannot answer.</p>
+          <!-- 1.9.0.9 (owner point 90): the lane's own model is row 0 - the main model (or the utility model), changed
+               here through Agent Zero's model settings; the fallbacks are 1, 2, 3 ... below -->
+          <template x-if="$store.kamePanel.headRow">
+            <div class="kame-fb-headbox" x-data="{ edit: false, get row() { return $store.kamePanel.headRow; }, get head() { return $store.kamePanel.laneHead($store.kamePanel.editLane); } }">
+              <ol class="kame-fb kame-fb-head">
+                <li class="kame-fb-row">
+                  <span class="kame-fb-n kame-fb-n0">0</span>
+                  <template x-if="$store.kamePanel.hasSearch &amp;&amp; $store.kamePanel.providerChoices.length">
+                    <select class="kame-fb-provider" :value="row.provider" aria-label="Provider" :disabled="!edit"
+                            @change="$store.kamePanel.setProvider(row, $event.target.value)">
+                      <template x-for="p in $store.kamePanel.providerOptions(row)" :key="p.value">
+                        <option :value="p.value" :selected="p.value === row.provider" x-text="p.label"></option>
+                      </template>
+                    </select>
+                  </template>
+                  <template x-if="!($store.kamePanel.hasSearch &amp;&amp; $store.kamePanel.providerChoices.length)">
+                    <input type="text" class="kame-fb-provider" placeholder="provider" aria-label="Provider" :value="row.provider" :disabled="!edit"
+                           @input="row.provider = $event.target.value; $store.kamePanel.markDirty(row)" />
+                  </template>
+                  <div class="kame-fb-model" @click.outside="row.open = false">
+                    <span class="kame-fb-tag" x-show="!edit" x-text="$store.kamePanel.editLane === 'main' ? 'chat model · Agent Zero' : 'utility model · Agent Zero'"></span>
+                    <input type="text" placeholder="model name" aria-label="Model name" autocomplete="off" :value="row.name" :disabled="!edit"
+                           role="combobox" aria-autocomplete="list" :aria-expanded="row.open &amp;&amp; row.results.length &gt; 0 ? 'true' : 'false'"
+                           @input="$store.kamePanel.typeModel(row, $event.target.value)"
+                           @focus="$store.kamePanel.search(row, true)"
+                           @keydown="$store.kamePanel.key(row, $event)" />
+                    <div class="kame-fb-results" role="listbox" x-show="row.open &amp;&amp; row.results.length &gt; 0">
+                      <template x-for="item in $store.kamePanel.items(row)" :key="item.index + '_' + item.name">
+                        <div class="kame-fb-item" role="option" :aria-selected="row.active === item.index ? 'true' : 'false'"
+                             :class="(item.matched ? 'kame-fb-matched ' : '') + (row.active === item.index ? 'kame-fb-active' : '')"
+                             @mousedown.prevent
+                             @click="$store.kamePanel.pick(row, item.name)" x-text="item.name"></div>
+                      </template>
+                    </div>
+                  </div>
+                  <span class="kame-fb-keys kame-small" :class="'kame-tone-k-' + $store.kamePanel.rowKeys(head).tone" x-text="$store.kamePanel.rowKeys(head).text"></span>
+                  <span class="kame-fb-tools">
+                    <button type="button" class="btn" x-show="!edit" @click="edit = true"
+                            x-effect="$store.kamePanel.tip($el, $store.kamePanel.editLane === 'main' ? 'Change the chat model in Agent Zero\'s model settings' : 'Change the utility model in Agent Zero\'s model settings')">Change</button>
+                  </span>
+                </li>
+              </ol>
+              <div class="kame-actions" x-show="edit">
+                <button type="button" class="btn btn-ok" :disabled="!$store.kamePanel.headDirty" @click="$store.kamePanel.saveHead().then(() => { if (!$store.kamePanel.headDirty) edit = false; })">Save model</button>
+                <button type="button" class="btn" @click="$store.kamePanel.cancelHead(); edit = false">Cancel</button>
+                <span class="kame-dim kame-small">Saved in Agent Zero's model settings, for the preset in use.</span>
+              </div>
+            </div>
+          </template>
+
+          <div x-show="$store.kamePanel.editorOpen">
+          <p class="kame-dim" x-show="!$store.kamePanel.rows.length">No fallback models yet. Click &ldquo;+ Add fallback model&rdquo; to choose the model API Rotation should try when this one cannot answer.</p>
 
           <ol class="kame-fb">
             <template x-for="(row, i) in $store.kamePanel.rows" :key="row.id">
               <li class="kame-fb-row" :class="$store.kamePanel.isDraft(row) ? 'kame-fb-draft' : ''">
-                <span class="kame-fb-n" x-text="(i + 1) + '.'"></span>
+                <span class="kame-fb-n" x-text="i + 1"></span>
 
                 <template x-if="$store.kamePanel.hasSearch &amp;&amp; $store.kamePanel.providerChoices.length">
                   <select class="kame-fb-provider" :value="row.provider" aria-label="Provider"
@@ -693,10 +792,17 @@
                   </div>
                 </div>
 
+                <span class="kame-fb-keys kame-small" x-show="!$store.kamePanel.isDraft(row)"
+                      :class="'kame-tone-k-' + $store.kamePanel.rowKeys(row.provider + ':' + row.name).tone"
+                      x-text="$store.kamePanel.rowKeys(row.provider + ':' + row.name).text"></span>
                 <span class="kame-fb-tools">
                   <button type="button" class="btn" title="Move up" aria-label="Move up" :disabled="i === 0" @click="$store.kamePanel.moveRow(i, -1)">&uarr;</button>
                   <button type="button" class="btn" title="Move down" aria-label="Move down" :disabled="i === $store.kamePanel.rows.length - 1" @click="$store.kamePanel.moveRow(i, 1)">&darr;</button>
-                  <button type="button" class="btn" title="Remove" aria-label="Remove this model" @click="$store.kamePanel.removeRow(i)">&times;</button>
+                  <button type="button" class="btn" x-show="!$store.kamePanel.isDraft(row)"
+                          :class="$store.kamePanel.isNoFallback(row.provider + ':' + row.name) ? 'kame-fb-off' : ''"
+                          x-effect="$store.kamePanel.tip($el, $store.kamePanel.isNoFallback(row.provider + ':' + row.name) ? 'No fallback: a reply that reaches this model stays on it (click to allow fallback)' : 'Click so a reply that reaches this model stays on it (no fallback)')"
+                          @click="$store.kamePanel.setNoFallback(row.provider + ':' + row.name, !$store.kamePanel.isNoFallback(row.provider + ':' + row.name))">&#8856;</button>
+                  <button type="button" class="btn" title="Remove" aria-label="Remove this model" @click="$store.kamePanel.removeRow(i)">&#10005;</button>
                 </span>
                 <span class="kame-fb-hint kame-tone-warn kame-small" x-show="$store.kamePanel.isDraft(row)">not saved &mdash; choose a model</span>
                 <span class="kame-fb-hint kame-dim kame-small" x-show="row.api_base" x-text="'@ ' + row.api_base"></span>
@@ -705,11 +811,14 @@
           </ol>
 
           <div class="kame-actions">
-            <button type="button" class="btn" @click="$store.kamePanel.addRow()">+ Add fallback model</button>
-            <button type="button" class="btn btn-ok" @click="$store.kamePanel.saveRows()">Save list</button>
+            <button type="button" class="btn" @click="$store.kamePanel.addRow()">+ Add model</button>
+            <button type="button" class="btn btn-ok" @click="$store.kamePanel.saveRows()">Save</button>
+            <span class="kame-dim kame-small" x-show="$store.kamePanel.rows.length">&#8856; = this model never passes to another, it only rotates its own keys</span>
           </div>
           <p class="kame-dim kame-small" x-show="!$store.kamePanel.hasSearch">This Agent Zero has no model search, so the provider and the model are typed. Use Agent Zero's provider ids, as in the model settings.</p>
           <p class="kame-dim kame-small">Each model uses the keys Agent Zero has for its provider. Up to 12 models.</p>
+          </div>
+          <p class="kame-small" x-show="$store.kamePanel.rowsNote" x-text="$store.kamePanel.rowsNote"></p>
         </div>
 
       </div>
@@ -928,6 +1037,20 @@
   .kame-ring:hover { background: rgba(127, 127, 127, 0.12); }
   .kame-ring-open { border-color: var(--color-border, #666); background: rgba(127, 127, 127, 0.15); }
   .kame-ring-small { width: 8em; }
+  .kame-faq dt { font-weight: 600; margin-top: 0.6em; }
+  .kame-faq dd { margin: 0.15em 0 0 0; opacity: 0.85; }
+  .kame-star { color: inherit; opacity: 0.7; text-decoration: none; }
+  .kame-star:hover { opacity: 1; text-decoration: underline; }
+  .kame-lanes { margin: 0.6em 0; display: flex; flex-direction: column; gap: 0.3em; }
+  .kame-lane-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.5em; }
+  .kame-lane-name { font-weight: 600; min-width: 5.5em; }
+  .kame-lane-chain { overflow-wrap: anywhere; }
+  .kame-lane-model { padding: 0 0.25em; border-radius: 0.3em; }
+  .kame-lane-now { outline: 2px solid #38bdf8; animation: kame-lane-pulse 1.2s ease-in-out infinite; }
+  .kame-lane-answered { background: rgba(56, 189, 248, 0.22); }
+  .kame-lane-skip { opacity: 0.45; text-decoration: line-through; }
+  @keyframes kame-lane-pulse { 50% { outline-color: rgba(56, 189, 248, 0.25); } }
+  @media (prefers-reduced-motion: reduce) { .kame-lane-now { animation: none; } }
   .kame-ring-art svg { width: 7em; height: 7em; color: inherit; }
   /* 1.9.0.7.1 (issue #2): the pointer rests on the ring's button, never on its drawing, so a redrawn ring never
      takes the tooltip away */
@@ -974,6 +1097,49 @@
   .kame-fb { list-style: none; padding: 0; margin: 0.5em 0; display: flex; flex-direction: column; gap: 0.5em; }
   .kame-fb-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5em; }
   .kame-fb-n { width: 1.8em; text-align: right; opacity: 0.6; }
+  /* 1.9.0.9: row 0, the lane's own model, set apart from the fallbacks under it */
+  /* 1.9.0.9 (owner points 94, 100; mockup a0.png): row 0 marked in amber, with its tag, keys and "Change" */
+  .kame-fb-headbox { padding: 0.35em 0.5em; border: 1px solid rgba(245, 158, 11, 0.3); background: rgba(245, 158, 11, 0.05); border-radius: 8px; margin: 0.5em 0 0.3em; }
+  .kame-fb-headbox .kame-fb { margin: 0; }
+  .kame-fb-head .kame-fb-n { opacity: 1; font-weight: 600; }
+  .kame-fb-n0 { color: #f59e0b; }
+  .kame-fb-row { flex-wrap: nowrap; }
+  .kame-fb-model { display: flex; align-items: center; gap: 0.4em; }
+  .kame-fb-tag { order: 2; flex: none; padding: 0 0.5em; border: 1px solid rgba(245, 158, 11, 0.6); border-radius: 1em; color: #f59e0b; font-size: 0.72em; white-space: nowrap; }
+  .kame-fb-keys { flex: none; width: 9em; font-variant-numeric: tabular-nums; }
+  .kame-tone-k-good { color: #10b981; }
+  .kame-tone-k-warn { color: #f59e0b; }
+  .kame-tone-k-bad { color: #ef4444; }
+  .kame-tone-k-quiet { opacity: 0.55; }
+  .kame-fb-off { border-color: #f59e0b !important; color: #f59e0b; }
+  /* the card's title row: the title, the lane switch with counts, the lane's fallback switch / the preset */
+  .kame-titlebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6em; margin-bottom: 0.4em; }
+  .kame-titlebar-left { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8em; }
+  .kame-titlebar .kame-card-title { margin: 0; }
+  .kame-presetbar { display: inline-flex; align-items: center; gap: 0.5em; }
+  .kame-seg { display: inline-flex; border: 1px solid var(--color-border, #666); border-radius: 6px; overflow: hidden; }
+  .kame-seg button { padding: 0.25em 0.75em; border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 0.85em; opacity: 0.7; }
+  .kame-seg button.kame-seg-on { background: rgba(127, 127, 127, 0.25); opacity: 1; font-weight: 600; }
+  .kame-n { display: inline-block; min-width: 1.3em; margin-left: 0.3em; padding: 0 0.35em; border-radius: 1em; font-size: 0.8em; background: rgba(127, 127, 127, 0.25); }
+  .kame-switch { display: inline-flex; align-items: center; gap: 0.5em; border: 0; background: transparent; color: inherit; cursor: pointer; font-size: 0.85em; padding: 0; }
+  .kame-switch:disabled { opacity: 0.45; cursor: default; }
+  .kame-track { position: relative; display: inline-block; width: 2em; height: 1.1em; border-radius: 1em; background: rgba(127, 127, 127, 0.45); transition: background 0.15s; }
+  .kame-track-on { background: #10b981; }
+  .kame-knob { position: absolute; top: 0.15em; left: 0.15em; width: 0.8em; height: 0.8em; border-radius: 50%; background: #fff; transition: left 0.15s; }
+  .kame-track-on .kame-knob { left: 1.05em; }
+  /* one line per setting: its name, its control, a short sentence, "i" for the long text */
+  .kame-row1 { padding: 0.45em 0; border-bottom: 1px solid rgba(127, 127, 127, 0.18); }
+  .kame-row1:last-child { border-bottom: 0; }
+  .kame-row1-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4em 1em; }
+  .kame-row1-title { flex: none; width: 15em; font-weight: 600; }
+  .kame-row1-short { flex: 1 1 12em; }
+  .kame-info { flex: none; width: 1.4em; height: 1.4em; padding: 0; border: 1px solid rgba(127, 127, 127, 0.5); border-radius: 50%; background: transparent; color: inherit; font-style: italic; font-size: 0.75em; opacity: 0.7; cursor: pointer; }
+  .kame-info-on { opacity: 1; border-color: currentColor; }
+  /* 1.9.0.9: "Advanced (n) ▸" and "Show all" are links, not buttons (mockup a0.png); without this rule Agent Zero
+     drew them with the browser's default button box (seen in his container 2026-12-12). */
+  .kame-link-btn { display: inline-block; margin-top: 0.4em; padding: 0; border: 0; background: transparent; color: inherit; opacity: 0.7; cursor: pointer; }
+  .kame-link-btn:hover { opacity: 1; text-decoration: underline; }
+  .kame-row1-more { margin-top: 0.4em; padding: 0.5em 0.7em; border-radius: 6px; background: rgba(127, 127, 127, 0.1); display: flex; flex-direction: column; gap: 0.25em; }
   .kame-fb-provider { min-width: 11em; max-width: 14em; }
   .kame-fb-model { position: relative; flex: 1 1 18em; min-width: 14em; }
   .kame-fb-model input { width: 100%; }

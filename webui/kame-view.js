@@ -55,6 +55,7 @@ export const MOVE_ICON = {
   backup: "◐",
   cache_off: "○",
   denied_model: "!",
+  failure: "↻",
   gave_up: "■",
   invalid_key: "!",
   model_switch: "→",
@@ -83,6 +84,7 @@ export const KIND_WORDS = {
   setting: "Setting changed",
   model_switch: "Fallback",
   backup: "Backup key",
+  failure: "Next key",       // 1.9.0.9: no answer in time, another key asked (the stall leg)
   stitch: "Answer continued",
   gave_up: "Stopped waiting",
   cache_off: "Prompt cache off",
@@ -310,12 +312,26 @@ function isAnswering(model, view) {
   return Boolean(id) && Boolean(model.pool) && namesMatch(model.pool.identity, id);
 }
 
+/** 1.9.0.9 (decisions/0009, owner point 84): seconds a ring stays marked "answered just now" after its reply. */
+export const ANSWERED_FOR_S = 20;
+
+/** Whether this model's reply is the newest and ended under ANSWERED_FOR_S ago (and no call runs now). A reply row
+ *  names its model by label (`_kame_model_label`), so the label or the identity's model part is matched. Pure. */
+export function justAnswered(model, view, nowMs) {
+  if (view?.activity?.kind === "calling") return false;
+  const last = (view?.replies || [])[0];
+  if (!last || typeof last.at !== "number" || nowMs / 1000 - last.at > ANSWERED_FOR_S) return false;
+  const name = String(last.model || "").toLowerCase();
+  const id = String(model?.identity || model?.pool?.identity || "").toLowerCase();
+  return !!name && (name === String(model?.label || "").toLowerCase() || id.endsWith(`:${name}`) || id === name);
+}
+
 /** The sentence a screen reader gets for a ring (the SVG itself is hidden from it). */
 export function ringAria(model, view, nowMs) {
   const counts = keyCounts(model.pool);
   const state = modelState(model, view, nowMs);
   const parts = [
-    `${model.label}${model.rank === 1 ? ", your model" : model.rank ? `, number ${model.rank} in your list` : ""}`,
+    `${model.label}${model.rank === 1 ? ", your model (0)" : model.rank ? `, number ${model.rank - 1} in your fallback list` : ""}`,
     model.pool && model.pool.keys ? `${counts.r + counts.f} of ${model.pool.keys} keys ready` : "no key used yet",
     counts.s ? `${counts.s} resting` : "",
     counts.d ? `${counts.d} out for today` : "",
@@ -380,7 +396,15 @@ export function ringSvg(model, view, nowMs) {
   const parts = [];
   if (!pool) parts.push(`<circle cx="50" cy="50" r="40" fill="none" stroke="${RING_COLOUR.day}" stroke-width="3"/>`);
   if (answering) {
-    parts.push(`<circle cx="50" cy="50" r="47" fill="none" stroke="${busy ? RING_COLOUR.rest : RING_COLOUR.ready}" stroke-width="1.4"/>`);
+    // 1.9.0.9 (owner point 84): calling now = a thick halo that pulses, plain at a glance
+    parts.push(
+      `<circle cx="50" cy="50" r="47" fill="none" stroke="${busy ? RING_COLOUR.rest : RING_COLOUR.ready}" stroke-width="3">` +
+        `<animate attributeName="stroke-opacity" values="1;0.25;1" dur="1.2s" repeatCount="indefinite"/></circle>`,
+    );
+  } else if (justAnswered(model, view, nowMs)) {
+    // ... and answered just now = the same halo, still, with a soft glow behind it
+    parts.push(`<circle cx="50" cy="50" r="47" fill="none" stroke="${RING_COLOUR.ready}" stroke-width="6" stroke-opacity="0.25"/>`);
+    parts.push(`<circle cx="50" cy="50" r="47" fill="none" stroke="${RING_COLOUR.ready}" stroke-width="2.4"/>`);
   } else if (busy) {
     parts.push(
       `<circle cx="50" cy="50" r="47" fill="none" stroke="${RING_COLOUR.rest}" stroke-width="1.4"` +
@@ -469,6 +493,11 @@ export function oneCount(view, nowMs) {
     const counts = keyCounts(usable.pool);
     ready = counts.r + counts.f;
     total = Number(usable.pool.keys) || 0;
+  } else if (usable) {
+    // 1.9.0.9 (issue #1): a model not called yet - its keys are learned on its first call; the totals of every
+    // provider ("2 of 2" = one Gemini key + one local key) are not its count
+    return { model: modelName(usable), ready: 0, total: 0, unknown: true,
+             phrase: `keys of ${modelName(usable)} not known until its first call` };
   } else {
     ready = Number(view?.totals?.ready) || 0;
     total = Number(view?.totals?.keys) || 0;
@@ -887,7 +916,7 @@ export function chipSummary(data, nowMs) {
   if (!data.active) {
     tone = "idle";
     headline = data.layer === 3 ? "Not attached — Agent Zero is running natively" : "Waiting for the first call";
-  } else if (!keys) {
+  } else if (!keys && !one.unknown) {      // 1.9.0.9: a model not asked yet keeps the sentence about it
     tone = "idle";
     headline = "No key seen yet — API Rotation learns them on the first call";
   } else if (ready === 0) {
@@ -901,7 +930,7 @@ export function chipSummary(data, nowMs) {
     label: keys ? `${ready}/${keys}` : "–",
     tip: said.line1,
     ring: chipRingSvg(view),
-    aria: keys ? `KAME API Rotation: ${one.phrase}` : "KAME API Rotation: no key seen yet",
+    aria: (keys || one.unknown) ? `KAME API Rotation: ${one.phrase}` : "KAME API Rotation: no key seen yet",
     said,
     headline,
     counts,
@@ -1058,7 +1087,10 @@ const NAME = "API Rotation";
 /** One model's status, on the right of its row: `{ text, tone }`. */
 export function chipRowStatus(model, view, nowMs) {
   const { entry, pool } = model;
-  if (!pool || !pool.keys || pool.unused) return { text: "not used yet", tone: "quiet" };
+  // 1.9.0.9 (seen in his container 2026-12-12): keys Agent Zero holds for a model not called yet (`unused`) are
+  // counted as ready keys, as the header counts them and as Hermes' rows do; after any restart every row said
+  // "not used yet" with no count. Only a model with no key known says it. The Overview keeps its word under the ring.
+  if (!pool || !pool.keys) return { text: "not used yet", tone: "quiet" };
   const busy = untilEpoch(entry?.busy_until, nowMs);
   if (busy) {
     const again = untilEpoch(entry?.probe_at, nowMs);
@@ -1155,7 +1187,7 @@ export function chipPopover(data, nowMs) {
   const totals = view?.totals || {};
   const speed = SPEED_LABEL[view?.speed?.mode];
   const one = oneCount(view, nowMs);
-  const keysLine = one.total ? `${one.phrase}${speed ? ` · Speed: ${speed}` : ""}` : "No pooled key has been used yet";
+  const keysLine = (one.total || one.unknown) ? `${one.phrase}${speed ? ` · Speed: ${speed}` : ""}` : "No pooled key has been used yet";
   const models = all.slice(0, CHIP_MODELS_MAX).map((model) => {
     const status = chipRowStatus(model, view, nowMs);
     const isMain = hasList && model.rank === 1;
@@ -1195,6 +1227,65 @@ export function chipPopover(data, nowMs) {
     title: "API Rotation",
     tone: popoverTone(view, active, stale),
     version: has && data.version ? `API Rotation ${data.version}` : "API Rotation",
+  };
+}
+
+/** 1.9.0.9 (owner points 94, 100; mockup audit/2026-12-07-ui-review-mockups/mini.png): the chip's menu in the order
+ *  both ports share - the state, the keys line, the Main model | Utility model switch with its fallback switch, the
+ *  lane's models numbered from 0 with their keys, the preset, the button. `lane` is "main" or "utility". Pure. */
+export function chipMenu(data, nowMs, lane = "main") {
+  const base = chipPopover(data, nowMs);
+  const view = data?.view || {};
+  const lanes = view.lanes && Array.isArray(view.lanes.main) ? view.lanes : null;
+  const entries = view.fallback?.entries || [];
+  const primary = entries.find((e) => e.role === "primary");
+  const head = primary ? String(primary.identity).toLowerCase() : "";
+  const util = String(lanes?.utility_model || "").toLowerCase();
+  const ids = (first, list) => [first, ...(list || []).map((e) => String(e.identity).toLowerCase()).filter((id) => id !== first)].filter(Boolean);
+  const mainIds = lanes ? ids(head, lanes.main) : [];
+  const utilIds = lanes ? ids(util, lanes.utility || []) : [];
+  const off = new Set(lanes?.no_fallback || []);
+  const row = (id, index) => {
+    const pool = poolOf(view, id);
+    const entry = entries.find((e) => namesMatch(e.identity, id));
+    const status = chipRowStatus({ entry, pool }, view, nowMs);
+    const all = /^(\d+) of (\d+) ready$/.exec(status.text);
+    return {
+      identity: id,
+      index,
+      name: modelName({ identity: id }),
+      status: all ? (all[1] === all[2] ? `${all[2]} ready` : `${all[1]} of ${all[2]}`) : status.text,
+      title: status.text,
+      tone: status.tone,
+      noFallback: off.has(id),
+    };
+  };
+  const rows = (lane === "utility" ? utilIds : mainIds).map(row);
+  const last = (view.replies || [])[0];
+  const lastAt = last ? mainIds.findIndex((id) => modelName({ identity: id }) === String(last.model || "")) : -1;
+  const lastBits = last && !last.failed && last.total_s != null
+    ? [`last reply ${lastAt >= 0 ? lastAt : String(last.model || "")}`, `${Number(last.total_s).toFixed(1)} s`]
+    : [];
+  const one = oneCount(view, nowMs);
+  return {
+    title: "API Rotation",
+    version: data?.version ? String(data.version) : "",
+    sentence: base.sentence.replace(/^Ready - next reply: /, "Ready, next reply: "),
+    tone: base.tone,
+    live: base.live,
+    stale: base.stale,
+    keysLine: one.total ? [one.phrase, ...lastBits].join(" · ") : base.keysLine,
+    retired: base.retired,
+    lane,
+    hasLanes: Boolean(lanes),
+    mainCount: mainIds.length,
+    utilityCount: utilIds.length,
+    fallbackOn: lane === "utility" ? lanes?.utility_fallback !== false : Boolean(head) && !off.has(head),
+    head,
+    rows,
+    preset: lanes?.preset || "",
+    presets: lanes?.presets || [],
+    button: "Open Fallback models",
   };
 }
 

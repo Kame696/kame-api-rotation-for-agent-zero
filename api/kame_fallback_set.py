@@ -1,4 +1,4 @@
-"""`POST /plugins/api_rotation_by_kame/kame_fallback_set` - save the fallback list from its rows.
+"""`POST /plugins/api_rotation_by_kame/kame_fallback_set` - save a fallback list from its rows.
 
 1.8.2.9. The "Fallback models" tab edits the list as numbered rows (provider, model, an X to
 remove, "+ Add fallback model"). The rows are merged here, on the server, with the text that is
@@ -6,13 +6,61 @@ saved: a row that matches a saved line keeps that line as written (a hand-writte
 `@ api_base` stays), and a saved line nobody can read as an entry (a comment, a note) is kept
 after the list. Only rows with a provider AND a model are saved; at most 12.
 
+1.9.0.9 (decisions/0009, RULES P17): one list per lane. ``lane`` is ``main`` (the chat model's list,
+`fallback_models`) or ``utility`` (the utility model's own list, `utility_fallback_models`). With a
+``preset`` (an Agent Zero model preset's name) the list is that preset's own (`preset_lists`);
+``op: "use_plain"`` drops a preset's own list so it uses the plain one again. ``op: "no_fallback"``
+with ``model`` and ``on`` is the per-model "no fallback" switch (`no_fallback_models`).
+
 Saved through the same path as `kame_settings_set` and applied at once. It receives and returns
 provider names and model names only, never a key.
 """
 
+import json
+
 from helpers.api import ApiHandler, Input, Output, Request
 
 PLUGIN = "api_rotation_by_kame"
+LANE_KEYS = {"main": "fallback_models", "utility": "utility_fallback_models"}
+
+
+def _presets(config) -> dict:
+    try:
+        data = json.loads(config.get("preset_lists") or "{}")
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _preset_name(presets: dict, name: str) -> str:
+    """The stored spelling of a preset (names are matched without case, as the engine reads them)."""
+    return next((k for k in presets if str(k).casefold() == name.casefold()), name)
+
+
+def _no_fallback(engine, config: dict, model: str, on: bool) -> dict:
+    ids = engine.parse_no_fallback(config.get("no_fallback_models", ""))
+    one = engine.parse_no_fallback(model)
+    if not one:
+        return {"ok": False, "message": "which model?"}
+    ids = (ids | one) if on else (ids - one)
+    config["no_fallback_models"] = "\n".join(sorted(ids))
+    word = next(iter(one))
+    return {"ok": True, "message": f"{word} never falls back" if on else f"{word} may fall back",
+            "no_fallback": sorted(ids)}
+
+
+def _use_plain(config: dict, preset: str, lane: str) -> dict:
+    """A preset drops its own list for ``lane`` and uses the default list again."""
+    presets = _presets(config)
+    name = _preset_name(presets, preset)
+    own = presets.get(name) or {}
+    own.pop(lane, None)
+    if own:
+        presets[name] = own
+    else:
+        presets.pop(name, None)
+    config["preset_lists"] = json.dumps(presets, sort_keys=True) if presets else ""
+    return {"ok": True, "message": f"{preset or 'this preset'} uses the plain {lane} list again"}
 
 
 class KameFallbackSet(ApiHandler):
@@ -22,18 +70,27 @@ class KameFallbackSet(ApiHandler):
             from usr.plugins.api_rotation_by_kame import kame_settings as table
         except Exception as exc:  # pragma: no cover - import shape is host-side
             return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
-        rows = (input or {}).get("rows")
-        if not isinstance(rows, list):
+        body = input or {}
+        op = str(body.get("op") or "list")
+        lane = str(body.get("lane") or "main")
+        preset = str(body.get("preset") or "").strip()
+        if lane not in LANE_KEYS:
+            return {"ok": False, "message": "lane must be main or utility."}
+        rows = body.get("rows")
+        if op == "list" and not isinstance(rows, list):
             return {"ok": False, "message": "rows must be a list."}
         try:
             from helpers.plugins import get_plugin_config, save_plugin_config
 
             config = dict(get_plugin_config(PLUGIN, agent=None) or {})
-            merged = engine.merge_fallback_rows(rows, config.get("fallback_models", ""))
-            ok, value, message = table.parse("fallback_models", merged["text"])
-            if not ok:
-                return {"ok": False, "message": message}
-            config["fallback_models"] = value
+            if op == "no_fallback":
+                out = _no_fallback(engine, config, str(body.get("model") or ""), bool(body.get("on")))
+            elif op == "use_plain":
+                out = _use_plain(config, preset, lane)
+            else:
+                out = self._list(engine, table, config, rows, lane, preset)
+            if not out["ok"]:
+                return out
             save_plugin_config(PLUGIN, "", "", config)
         except Exception as exc:
             return {"ok": False, "message": f"could not save: {type(exc).__name__}: {exc}"}
@@ -43,6 +100,25 @@ class KameFallbackSet(ApiHandler):
             activate(None)
         except Exception:
             pass
+        return out
+
+    @staticmethod
+    def _list(engine, table, config: dict, rows, lane: str, preset: str) -> dict:
+        presets = _presets(config) if preset else {}
+        name = _preset_name(presets, preset) if preset else ""
+        existing = (presets.get(name) or {}).get(lane, "") if preset else config.get(LANE_KEYS[lane], "")
+        merged = engine.merge_fallback_rows(rows, existing)
+        ok, value, message = table.parse(LANE_KEYS[lane], merged["text"])
+        if not ok:
+            return {"ok": False, "message": message}
+        if preset:
+            presets.setdefault(name, {})[lane] = value
+            ok, text, message = table.parse("preset_lists", json.dumps(presets, sort_keys=True))
+            if not ok:
+                return {"ok": False, "message": message}
+            config["preset_lists"] = text
+        else:
+            config[LANE_KEYS[lane]] = value
         words = [f"{merged['saved']} model{'' if merged['saved'] == 1 else 's'} saved"]
         if merged["incomplete"]:
             words.append(f"{merged['incomplete']} row{'' if merged['incomplete'] == 1 else 's'} left out - "
@@ -50,5 +126,5 @@ class KameFallbackSet(ApiHandler):
         if merged["left_out"]:
             words.append(f"{merged['left_out']} left out - the list holds at most 12")
         return {"ok": True, "text": merged["text"], "entries": merged["entries"], "saved": merged["saved"],
-                "incomplete": merged["incomplete"], "left_out": merged["left_out"],
-                "message": "; ".join(words)}
+                "incomplete": merged["incomplete"], "left_out": merged["left_out"], "lane": lane,
+                "preset": name, "message": "; ".join(words)}

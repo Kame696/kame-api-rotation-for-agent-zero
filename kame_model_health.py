@@ -553,14 +553,19 @@ class ModelHealth:
         except Exception:
             return False
 
-    def summary(self, identity: str, now: Optional[float] = None) -> Tuple[int, int]:
-        """``(failures, total)`` of the same window ``risky`` reads."""
+    def summary(self, identity: str, now: Optional[float] = None,
+                max_age_s: Optional[float] = None) -> Tuple[int, int]:
+        """``(failures, total)`` of the same window ``risky`` reads; with ``max_age_s`` (1.9.0.9, the ranking's
+        ``RATE_FRESH_S``) only its outcomes that recent."""
         try:
             if disabled():
                 return (0, 0)
+            stamp = time.time() if now is None else float(now)
             with self._lock:
                 self.ensure_loaded()
                 window = self._window(identity, now)
+                if max_age_s is not None:
+                    window = [e for e in window if stamp - e[0] <= float(max_age_s)]
                 return (sum(1 for _at, ok in window if not ok), len(window))
         except Exception:
             return (0, 0)

@@ -209,7 +209,7 @@ except Exception:
 # Before 1.0.9 the version was typed by hand in the banner, in the patch-failure
 # line and in the docs; one of them always drifted. Everything that prints a
 # version reads THIS constant now.
-KAME_VERSION = "1.9.0.8"      # 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
+KAME_VERSION = "1.9.0.9"      # 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
 
 # --- GLOBAL REGISTRY ---
 _KAME_KEY_HEALTH = {}  # { "provider:model": { "keys": {key: {sick_until, last_used, request_log, last_sick_at, consecutive_rl}} } }
@@ -1066,7 +1066,7 @@ def set_hedge_number(name, value) -> None:
 #: person had to guess. The numbers above are read only under "timed".
 _KAME_MODEL_SWITCH = "auto"      # auto | timed | never
 _KAME_FIRST_TOKEN_MODE = "auto"  # auto | timed | off
-_KAME_REPLY_NOTICE = "always"    # always | switches | never
+_KAME_REPLY_NOTICE = "never"     # always | switches | never (1.9.0.9, owner point 89: off by default here)
 _KAME_CHOICES = {
     "model_switch": ("auto", "timed", "never"),
     "first_token_wait": ("auto", "timed", "off"),
@@ -1284,6 +1284,141 @@ def set_fallback_models(raw) -> None:
         pass
 
 
+# --- 1.9.0.9 (decisions/0009, RULES P17): one lane per role -------------------------------------------------
+# The chat (main) lane walks `fallback_models`; the utility lane (every background job: titles, memory,
+# compression, documents) walks `utility_fallback_models` and nothing else - never the chat's model or list unless
+# the user wrote them in the utility's own list. Lists may be kept per Agent Zero model preset (`preset_lists`):
+# choosing a preset in Agent Zero also chooses its lists. A model in `no_fallback_models` stays on its own keys.
+
+_KAME_UTILITY_FALLBACK_MODELS: list = []
+_KAME_UTILITY_FALLBACK = True            # the utility lane's own "Fallback" switch (off: its model's keys only)
+_KAME_NO_FALLBACK_IDS: set = set()       # identities whose lane never leaves them
+_KAME_PRESET_LISTS: dict = {}            # preset name (casefolded) -> {"main": [entries], "utility": [entries]}
+LANE_MAIN, LANE_UTILITY = "main", "utility"   # the embedding lane has no list: it rotates its own keys only
+
+
+def set_utility_fallback_models(raw) -> None:
+    """1.9.0.9: the utility model's own fallback list (same format as ``fallback_models``)."""
+    global _KAME_UTILITY_FALLBACK_MODELS
+    try:
+        _KAME_UTILITY_FALLBACK_MODELS = parse_fallback_models(raw)
+    except Exception:
+        pass
+
+
+def set_utility_fallback(value) -> None:
+    """1.9.0.9: the utility lane's switch: ``on`` walks its list, ``off`` keeps it on its model's keys."""
+    global _KAME_UTILITY_FALLBACK
+    text = str(value if value is not None else "").strip().lower()
+    if text in ("on", "true", "1", "yes"):
+        _KAME_UTILITY_FALLBACK = True
+    elif text in ("off", "false", "0", "no"):
+        _KAME_UTILITY_FALLBACK = False
+
+
+def parse_no_fallback(raw) -> set:
+    """``provider/model`` (or ``provider:model``) per line -> identities. Never raises."""
+    out = set()
+    try:
+        for item in (raw if isinstance(raw, (list, tuple, set)) else re.split(r"[\n,;]+", str(raw or ""))):
+            text = str(item or "").strip()
+            if not text or text.startswith("#"):
+                continue
+            head = text.split("/", 1)[0]
+            provider, sep, name = text.partition(":") if ":" in head else text.partition("/")
+            if sep and provider.strip() and name.strip():
+                out.add(f"{provider.strip().lower()}:{name.strip().lower()}")
+    except Exception:
+        pass
+    return out
+
+
+def set_no_fallback_models(raw) -> None:
+    """1.9.0.9: the models whose lane never leaves them (the per-model "no fallback" switch)."""
+    global _KAME_NO_FALLBACK_IDS
+    _KAME_NO_FALLBACK_IDS = parse_no_fallback(raw)
+
+
+def parse_preset_lists(raw) -> dict:
+    """``{preset: {"main": text|rows, "utility": text|rows}}`` (a dict or its JSON) -> parsed entries per preset,
+    keyed by the casefolded preset name. Junk is dropped; never raises."""
+    import json as _json
+    out = {}
+    try:
+        data = raw if isinstance(raw, dict) else (_json.loads(raw) if str(raw or "").strip() else {})
+        for name, lanes in dict(data or {}).items():
+            key = str(name or "").strip().casefold()
+            if not key or not isinstance(lanes, dict):
+                continue
+            row = {}
+            for lane in (LANE_MAIN, LANE_UTILITY):
+                if lane in lanes:
+                    row[lane] = parse_fallback_models(lanes.get(lane) or "")
+            if row:
+                out[key] = row
+    except Exception:
+        return {}
+    return out
+
+
+def set_preset_lists(raw) -> None:
+    """1.9.0.9: the lists kept for each Agent Zero model preset."""
+    global _KAME_PRESET_LISTS
+    _KAME_PRESET_LISTS = parse_preset_lists(raw)
+
+
+def _kame_effective_preset(agent=None) -> str:
+    """The Agent Zero preset this chat runs on (its own pick first), ``""`` when unknown. Never raises."""
+    try:
+        import importlib
+        mc = importlib.import_module("plugins._model_config.helpers.model_config")
+        agent = agent if agent is not None else _kame_frame_agent()
+        fn = getattr(mc, "get_effective_preset_name", None) or getattr(mc, "get_configured_preset_name", None)
+        return str(fn(agent) or "") if fn is not None else ""
+    except Exception:
+        return ""
+
+
+def lane_lists(preset="") -> dict:
+    """``{"main": [...], "utility": [...]}`` in force for ``preset``: the preset's own lists where it has them, else
+    the plain settings. Pure on the module state."""
+    own = _KAME_PRESET_LISTS.get(str(preset or "").strip().casefold()) or {}
+    return {LANE_MAIN: list(own.get(LANE_MAIN, _KAME_FALLBACK_MODELS)),
+            LANE_UTILITY: list(own.get(LANE_UTILITY, _KAME_UTILITY_FALLBACK_MODELS))}
+
+
+def _kame_lane(ctx) -> str:
+    """The call's lane: the conversation is the main lane, every background job the utility lane."""
+    return LANE_MAIN if _kame_main(ctx) else LANE_UTILITY
+
+
+def _kame_lane_list(ctx) -> list:
+    """The fallback list of THIS call's lane (its chat's preset), read once per call. A model the user marked "no
+    fallback" and a utility lane switched off have none (the main lane's switch is ``model_switch``)."""
+    if "lane_list" in ctx:
+        return ctx["lane_list"]
+    lane = _kame_lane(ctx)
+    out = []
+    try:
+        if not _kame_pinned(ctx.get("identity", "")):
+            if lane == LANE_MAIN or _KAME_UTILITY_FALLBACK:
+                preset = _kame_effective_preset() if _KAME_PRESET_LISTS else ""
+                out = lane_lists(preset)[lane]
+    except Exception:
+        out = list(_KAME_FALLBACK_MODELS) if lane == LANE_MAIN else list(_KAME_UTILITY_FALLBACK_MODELS)
+    ctx["lane_list"] = out
+    return out
+
+
+def _kame_pinned(identity) -> bool:
+    """1.9.0.9: the user's per-model "no fallback": a reply on this model stays on its keys."""
+    try:
+        ident = str(identity or "").strip().lower()
+        return bool(ident) and any(_kame_names_match(ident, p) for p in _KAME_NO_FALLBACK_IDS)
+    except Exception:
+        return False
+
+
 def set_failover_after(seconds) -> None:
     """v1.8.2.7: how long every key may rest before the next model answers (0-3600).
     v1.8.2.8: a number is a choice of its own - 0 is "never", a time other than
@@ -1337,6 +1472,16 @@ def current_settings() -> dict:
         "fallback_models": "\n".join(e["label"] + (f" @ {e['api_base']}" if e.get("api_base") else "")
                                      for e in _KAME_FALLBACK_MODELS),
         "model_switch": _KAME_MODEL_SWITCH,
+        "utility_fallback_models": "\n".join(e["label"] + (f" @ {e['api_base']}" if e.get("api_base") else "")
+                                             for e in _KAME_UTILITY_FALLBACK_MODELS),
+        "utility_fallback": "on" if _KAME_UTILITY_FALLBACK else "off",
+        "no_fallback_models": "\n".join(sorted(_KAME_NO_FALLBACK_IDS)),
+        # 1.9.0.9: each preset's own lists, as the labels the setting is written in
+        "preset_lists": json.dumps({preset: {lane: "\n".join(e["label"] + (f" @ {e['api_base']}" if e.get("api_base") else "")
+                                                             for e in entries)
+                                             for lane, entries in lanes.items()}
+                                    for preset, lanes in sorted(_KAME_PRESET_LISTS.items())}, sort_keys=True)
+                        if _KAME_PRESET_LISTS else "",
         "failover_after_seconds": _KAME_FAILOVER_AFTER_S,
         "max_total_wait_seconds": _KAME_MAX_TOTAL_WAIT_S,
         "first_token_wait": _KAME_FIRST_TOKEN_MODE,
@@ -2175,6 +2320,14 @@ def _kame_life_totals() -> dict:
     return zero
 
 
+def _kame_safe_lanes_view(context_id) -> dict:
+    """1.9.0.9: the lanes view, never taking the status report down with it."""
+    try:
+        return lanes_view(context_id)
+    except Exception:
+        return {}
+
+
 def _kame_safe_status_view(context_id, now) -> dict:
     """review L6: a view that fails must not take the whole status report (and every 1.8.2.8 field
     the Events and Background tabs read) down with it."""
@@ -2319,6 +2472,9 @@ def _kame_known_models(force=False) -> list:
               for role, provider, name, api_base in _kame_configured_slots()]
     wanted += [("fallback", e["provider"].lower(), e["name"], e.get("api_base", "") or "")
                for e in list(_KAME_FALLBACK_MODELS)]
+    # 1.9.0.9: the utility lane's own list, so its keys are known before its first call too
+    wanted += [("utility_fallback", e["provider"].lower(), e["name"], e.get("api_base", "") or "")
+               for e in list(_KAME_UTILITY_FALLBACK_MODELS)]
     models = []
     for role, provider, name, api_base in wanted:
         if not provider or not name:
@@ -2597,20 +2753,93 @@ def _kame_chat_models(context_id):
         return None, None
 
 
+def _kame_context_agent(context_id):
+    """The chat's first agent for ``context_id``, or None. Never raises."""
+    if not context_id:
+        return None
+    try:
+        from agent import AgentContext
+        chat = AgentContext.get(str(context_id))
+        return getattr(chat, "agent0", None) if chat is not None else None
+    except Exception:
+        return None
+
+
+def _kame_context_preset(context_id) -> str:
+    """1.9.0.9: the Agent Zero preset the chat on screen runs on ("" when unknown or no preset has lists)."""
+    if not _KAME_PRESET_LISTS:
+        return ""
+    agent = _kame_context_agent(context_id)
+    return _kame_effective_preset(agent) if agent is not None else ""
+
+
 def _kame_view_rows(context_id):
     """1.9.0.7.1: ``(rows, chat_main)``: the list's rows as ``(role, entry)`` in the walk's own order for the chat on
     screen - its model (``primary``), then the main model when the walk goes there (1.8.3.1 D1, the owner's "3, then
-    main, 1, 2, 4"; never the same model, a local one (1.9.0.6), or with no list), then the list without it."""
+    main, 1, 2, 4"; never the same model, a local one (1.9.0.6), or with no list), then the list without it.
+    1.9.0.9: the list is the chat's preset's own main list when it has one (``lane_lists``)."""
     chat_main, settings_main = _kame_chat_models(context_id)
+    main_list = lane_lists(_kame_context_preset(context_id))[LANE_MAIN]
     primary = _kame_known_spelling(chat_main["identity"]) if chat_main else _kame_primary_identity()
     head = [("primary", {"identity": primary})] if primary else []
-    if (chat_main and settings_main and _KAME_FALLBACK_MODELS and not _kame_entry_is_local(settings_main)
+    if (chat_main and settings_main and main_list and not _kame_entry_is_local(settings_main)
             and not _kame_names_match(settings_main["identity"], primary)):
         head.append(("main", settings_main))
     mains = [h["identity"] for r, h in head if r == "main"]
-    listed = [("fallback", e) for e in _KAME_FALLBACK_MODELS
+    listed = [("fallback", e) for e in main_list
               if not any(_kame_names_match(m, e["identity"]) for m in mains)]
     return head + listed, chat_main
+
+
+def _kame_slot_of(agent, reader_name) -> str:
+    """The identity of one of the chat's model slots (``get_utility_model_config`` ...), "" when unknown."""
+    try:
+        import importlib
+        mc = importlib.import_module("plugins._model_config.helpers.model_config")
+        reader = getattr(mc, reader_name, None)
+        return _kame_slot_identity(reader(agent) or {}) if callable(reader) else ""
+    except Exception:
+        return ""
+
+
+def _kame_preset_names() -> list:
+    """Agent Zero's model presets by name (its own list, Default first); [] on a host without presets."""
+    try:
+        import importlib
+        mc = importlib.import_module("plugins._model_config.helpers.model_config")
+        return [str(p.get("name") or "") for p in (mc.get_presets() or []) if isinstance(p, dict) and p.get("name")]
+    except Exception:
+        return []
+
+
+def lanes_view(context_id=None) -> dict:
+    """1.9.0.9 (decisions/0009): what the Fallback tab and the chip's menu show - the chat's preset, each lane's list
+    in force (the preset's own or the plain one), the lane switches, the per-model "no fallback", the embedding lane.
+    Model names and counts only."""
+    agent = _kame_context_agent(context_id)
+    preset = _kame_effective_preset(agent) if agent is not None else ""
+    own = _KAME_PRESET_LISTS.get(preset.casefold()) or {} if preset else {}
+    lists = lane_lists(preset)
+
+    def rows(entries):
+        return [{"identity": e["identity"], "label": e.get("label") or _kame_model_label(e["identity"]),
+                 "provider": e.get("provider", ""), "name": e.get("name", ""), "api_base": e.get("api_base", ""),
+                 "no_fallback": _kame_pinned(e["identity"])} for e in entries]
+    names = _kame_preset_names()
+    by_key = {n.casefold(): n for n in names}
+    return {
+        "preset": preset, "presets": names,
+        "own": {LANE_MAIN: LANE_MAIN in own, LANE_UTILITY: LANE_UTILITY in own},
+        LANE_MAIN: rows(lists[LANE_MAIN]), LANE_UTILITY: rows(lists[LANE_UTILITY]),
+        # the editor's sources: the default lists, and each preset's own lists (by Agent Zero's spelling of its name)
+        "plain": {LANE_MAIN: rows(_KAME_FALLBACK_MODELS), LANE_UTILITY: rows(_KAME_UTILITY_FALLBACK_MODELS)},
+        "preset_lists": {by_key.get(k, k): {lane: rows(v) for lane, v in lists_.items()}
+                         for k, lists_ in _KAME_PRESET_LISTS.items()},
+        "utility_model": _kame_slot_of(agent, "get_utility_model_config") if agent is not None else "",
+        "embedding_model": _kame_slot_of(agent, "get_embedding_model_config") if agent is not None else "",
+        "main_switch": _KAME_MODEL_SWITCH, "utility_fallback": bool(_KAME_UTILITY_FALLBACK),
+        "no_fallback": sorted(_KAME_NO_FALLBACK_IDS), "embedding": embedding_view(),
+    }
 
 
 def _kame_fallback_view(now, context_id=None) -> dict:
@@ -2634,7 +2863,7 @@ def _kame_fallback_view(now, context_id=None) -> dict:
             **(_kame_main_chat_row(identity, chat_main) if role == "primary" else {}),
         })
     mode = _KAME_MODEL_SWITCH
-    if not _KAME_FALLBACK_MODELS:
+    if not any(role == "fallback" for role, _entry in rows):       # 1.9.0.9: the chat's preset's own list counts
         state, why = "no_chain", ("Switching: off - no fallback models are set in Agent Zero, so API Rotation waits for your keys. "
                                   "Add some in the Fallback models tab and switching is automatic.")
     elif _KAME_NO_MODEL_FALLBACK:
@@ -2673,6 +2902,7 @@ def status_view(context_id=None, now=None) -> dict:
         "totals": keys["totals"],
         "activity": _kame_activity(keys, context_id, now),
         "fallback": _kame_fallback_view(now, context_id),
+        "lanes": _kame_safe_lanes_view(context_id),          # 1.9.0.9 (decisions/0009)
         "events": events,
         "lifetime": _kame_life_totals(),
         "moves": _kame_group_moves(events),
@@ -7183,6 +7413,14 @@ _KAME_AUTO_SWITCH_MAX_S = 20.0
 _KAME_AUTO_SWITCH_COLD_S = 10.0
 
 
+def _kame_lane_switch_on(ctx) -> bool:
+    """1.9.0.9: the lane's own switch. The chat follows "Fallback" (``model_switch``); the utility lane its own
+    switch (``utility_fallback``, read in ``_kame_lane_list``). "Ignore my fallback list" stops both."""
+    if _kame_lane(ctx) == LANE_MAIN:
+        return _kame_switch_on()
+    return _KAME_UTILITY_FALLBACK and not _KAME_NO_MODEL_FALLBACK
+
+
 def _kame_switch_on() -> bool:
     if _KAME_MODEL_SWITCH == "never" or _KAME_NO_MODEL_FALLBACK:
         return False
@@ -7434,7 +7672,7 @@ def _kame_main_entry(ctx):
     conversation, only when there is a list to walk. ``None`` for a background job, with no list, with
     no Agent Zero on the stack (a CLI run, a test) and where the seam is absent, fails or names no
     model. Settled where the reply starts, with its chat on the stack (`_kame_note_call`)."""
-    if not _kame_main(ctx) or not _KAME_FALLBACK_MODELS:
+    if not _kame_main(ctx) or not _kame_lane_list(ctx):
         return None
     if "main_entry" in ctx:
         return ctx["main_entry"]
@@ -7487,7 +7725,8 @@ def _kame_ladder(ctx, identity=None) -> list:
 
 def _kame_ladder_raw(ctx, identity=None) -> list:
     """``_kame_ladder_after`` in the user's own order, before the models remembered as failing are moved back."""
-    if not _KAME_FALLBACK_MODELS:
+    lane_list = _kame_lane_list(ctx)      # 1.9.0.9 (P17): this call's lane only, never another lane's list
+    if not lane_list:
         return []
     origin = identity or ctx.get("identity") or ""
     main = _kame_main_entry(ctx)
@@ -7500,7 +7739,7 @@ def _kame_ladder_raw(ctx, identity=None) -> list:
     hop = _KAME_FALLBACK_HOP.get()
     visited = list((hop or {}).get("visited") or [])
     out = []
-    for entry in ([main] if main else []) + list(_KAME_FALLBACK_MODELS):
+    for entry in ([main] if main else []) + list(lane_list):
         if _kame_names_match(entry["identity"], origin):
             continue
         if _kame_is_missing(entry["identity"]):      # 1.9.0.6 (0019 A6): a 404 in the last 6 h
@@ -7918,7 +8157,8 @@ class _KameStats:
     def answer_rate(self, entry):
         if _KMH is None:
             return (0, 0)
-        failed, total = _KMH.HEALTH.summary(str(entry))
+        # 1.9.0.9 (owner point 102): a storm's record stops ranking a model after the core's RATE_FRESH_S
+        failed, total = _KMH.HEALTH.summary(str(entry), max_age_s=getattr(_KD, "RATE_FRESH_S", None) if _KD else None)
         return (max(0, int(total) - int(failed)), int(total))
 
     def first_word_q(self, entry, q):
@@ -8007,7 +8247,8 @@ def _kame_walk_entries(owner, ctx, aux):
 
     entries = [_KameWalkEntry(identity, owner, home_keys, _kame_domain_of(identity.split(":", 1)[0], base),
                               home_run, _kame_model_label(identity))]
-    if not (_KAME_FALLBACK_MODELS and _kame_switch_on() and not _KAME_CAROUSEL_DISABLED and ctx.get("entry_name")):
+    if not (_kame_lane_list(ctx) and _kame_lane_switch_on(ctx) and not _KAME_CAROUSEL_DISABLED
+            and ctx.get("entry_name")):
         return entries
     seen = {identity}
     for entry in _kame_ladder_raw(ctx, identity):
@@ -9611,6 +9852,97 @@ def _unpatch_rate_limiters():
         pass
 
 
+# --- 1.9.0.9 (decisions/0009 item 5, RULES P17): the embedding lane -------------------------------------------
+# A provider embedding model rotates across ITS OWN keys: a refusal of a key (quota, rate, busy, credential) asks the
+# next key of the same model, one pass. Never another embedding model: different vectors would corrupt memory and
+# knowledge search. A local model (sentence-transformers) is another class and is never touched.
+
+_KAME_EMBED_REST = {}            # (identity, key fingerprint) -> wall time until which the key rests for this model
+_KAME_EMBED_REST_S = {"minute_spent": 60.0, "model_busy": 15.0, "credential": 3600.0, "billing": 3600.0}
+_KAME_EMBED_USE = {}             # identity -> {"sent": n, "answered": n, "refused": n, "last": wall, "key": fp}
+
+
+def _kame_embed_rest_s(kind, retry) -> float:
+    if _KD is not None and kind == _KD.DAY_SPENT:
+        return float(_KAME_DAILY_COOLDOWN_S)        # P5: the re-test interval, never a provider clock
+    if retry:
+        try:
+            return max(1.0, float(retry))
+        except Exception:
+            pass
+    return float(_KAME_EMBED_REST_S.get(str(kind), 0.0))
+
+
+def _kame_embed_order(identity, keys, now=None):
+    """The keys of an embedding model in the order to ask them: not resting first, the least recently refused."""
+    now = time.time() if now is None else now
+    fresh = [k for k in keys if _KAME_EMBED_REST.get((identity, _kame_key_fp(k)), 0.0) <= now]
+    resting = sorted((k for k in keys if k not in fresh),
+                     key=lambda k: _KAME_EMBED_REST.get((identity, _kame_key_fp(k)), 0.0))
+    return fresh + resting
+
+
+def _kame_embed(self, inputs, _original):
+    """``LiteLLMEmbeddingWrapper.embed`` with its own key rotation (see above). With one key, no key KAME can see,
+    or rotation off, Agent Zero's own call runs unchanged."""
+    if _KAME_CAROUSEL_DISABLED or _KD is None:
+        return _original(self, inputs)
+    try:
+        provider, _, name = str(getattr(self, "model_name", "") or "").partition("/")
+        identity = f"{provider}:{name}".lower()
+        keys = [k for k in (_kame_provider_keys(provider) or []) if k]
+    except Exception:
+        return _original(self, inputs)
+    if len(keys) < 2:
+        return _original(self, inputs)
+    import copy as _copy
+    use = _KAME_EMBED_USE.setdefault(identity, {"sent": 0, "answered": 0, "refused": 0, "last": 0.0, "key": ""})
+    last = None
+    for key in _kame_embed_order(identity, keys):
+        fp = _kame_key_fp(key)
+        twin = _copy.copy(self)
+        twin.kwargs = dict(getattr(self, "kwargs", {}) or {}, api_key=key)
+        use["sent"] += 1
+        use["last"], use["key"] = time.time(), fp[:8]
+        try:
+            out = _original(twin, inputs)
+            use["answered"] += 1
+            _KAME_EMBED_REST.pop((identity, fp), None)
+            return out
+        except Exception as exc:
+            kind, retry, _named = _kame_kind(exc)
+            if kind not in (_KD.DAY_SPENT, _KD.MINUTE_SPENT, _KD.MODEL_BUSY, _KD.CREDENTIAL, _KD.BILLING):
+                raise
+            use["refused"] += 1
+            rest = _kame_embed_rest_s(kind, retry)
+            _KAME_EMBED_REST[(identity, fp)] = time.time() + rest
+            _kame_event("rotation", identity, key=key, reason=(
+                f"embedding: {kind.replace('_', ' ')} on this key - the next key of {name} (never another model)"),
+                seconds=rest)
+            last = exc
+    raise last if last is not None else RuntimeError("kame: no embedding key answered")
+
+
+def _kame_embed_factory(original, binding):
+    def wrapped(self, inputs):
+        if not binding["active"]:
+            return original(self, inputs)
+        return _kame_embed(self, inputs, original)
+    wrapped._kame_implementation = _kame_embed
+    return wrapped
+
+
+def embedding_view() -> list:
+    """The embedding lane for the panel: ``[{identity, sent, answered, refused, resting, keys}]``. Counts only."""
+    out = []
+    now = time.time()
+    for identity, use in list(_KAME_EMBED_USE.items()):
+        resting = sum(1 for (ident, _fp), until in list(_KAME_EMBED_REST.items()) if ident == identity and until > now)
+        out.append({"identity": identity, "sent": use["sent"], "answered": use["answered"],
+                    "refused": use["refused"], "resting": resting, "last": use["last"]})
+    return out
+
+
 # --- PATCH APPLICATION ---
 
 # v1.0.9: the entry points KAME looked for by name before shape-detection existed.
@@ -9816,6 +10148,14 @@ def apply_kame_patch():
     except Exception:
         pass
 
+    try:
+        # 1.9.0.9: the embedding lane rotates its own keys (never another model)
+        from models import LiteLLMEmbeddingWrapper
+        if callable(getattr(LiteLLMEmbeddingWrapper, "embed", None)):
+            _kame_bind_owned(LiteLLMEmbeddingWrapper, "embed", _kame_embed_factory)
+    except Exception:
+        pass
+
     _KAME_PATCHED = True
     # v1.0.8: the banner is COSMETIC — it must never decide whether KAME is
     # considered installed. On a non-UTF-8 console (a native Windows run
@@ -9856,6 +10196,12 @@ def remove_kame_patch():
         pass
 
     _unpatch_rate_limiters()
+
+    try:
+        from models import LiteLLMEmbeddingWrapper
+        _kame_unbind_owned(LiteLLMEmbeddingWrapper)
+    except Exception:
+        pass
 
     _KAME_LAYER = 3
     _KAME_PATCHED = False

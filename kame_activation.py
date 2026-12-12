@@ -129,6 +129,11 @@ def activate(agent=None):
                 ("never_fall_back_to_another_model", "set_no_model_fallback", False),
                 # v1.8.2.7: the fallback list, speed and the wait bound.
                 ("fallback_models", "set_fallback_models", ""),
+                # 1.9.0.9 (decisions/0009): the utility lane, the per-model switch, the lists per preset.
+                ("utility_fallback_models", "set_utility_fallback_models", ""),
+                ("utility_fallback", "set_utility_fallback", "on"),
+                ("no_fallback_models", "set_no_fallback_models", ""),
+                ("preset_lists", "set_preset_lists", ""),
                 ("failover_after_seconds", "set_failover_after", 60),
                 ("max_total_wait_seconds", "set_max_total_wait", 0),
                 ("hedge_mode", "set_hedge_mode", "adaptive"),
@@ -163,7 +168,8 @@ def activate(agent=None):
                         (cfg.get(_choice) or "auto"))
             _reply = getattr(_kame_engine, "set_reply_notice", None)
             if _reply is not None:
-                _reply(cfg.get("reply_notice", "always"))
+                # 1.9.0.9 (owner point 89): off unless chosen; A0 shows progress in its own bar
+                _reply(cfg.get("reply_notice", "never"))
             _hedge_number = getattr(_kame_engine, "set_hedge_number", None)
             for _setting, _default in (("hedge_budget_pct", 10), ("hedge_burst", 3),
                                        ("hedge_quantile", 90), ("hedge_cold_s", 6),

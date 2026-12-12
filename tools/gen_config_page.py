@@ -29,8 +29,11 @@ POWER = {"high": "●●● High", "medium": "●●○ Medium", "low": "●○�
 FALLBACK_SENTENCE = (
     "When your chat model cannot answer and nothing has been shown yet, API Rotation answers with the first of these "
     "that can. One <code>provider/model</code> per line (Agent Zero's provider ids), optional "
-    "<code>@ api_base</code>. Empty: nothing ever switches. Background jobs such as memory or vision may move down it "
-    "too, to models with quota your chat can spare; compression always stays on its own model.")
+    "<code>@ api_base</code>. Empty: nothing ever switches. Background jobs never use this list: the utility model has "
+    "its own (1.9.0.9).")
+#: 1.9.0.9 (decisions/0009): the list settings, shown with the chat's list; the first two on show.
+LIST_ROWS = ["fallback_models", "utility_fallback_models", "utility_fallback", "no_fallback_models", "preset_lists"]
+TEXT_ROWS = set(LIST_ROWS) - {"utility_fallback"}
 
 
 def _row(name):
@@ -59,14 +62,14 @@ def _row(name):
         labels = table.choice_labels_now(name)
         opts = [(c, labels.get(c, c)) for c in (table.CHOICE_LABELS.get(name) and [v for v, _l in table.CHOICE_LABELS[name]] or choices)]
         return (name, "choice", repr(default), title_html, sentence_html, opts, shown, LEGACY_INIT.get(name, ""))
-    return (name, "text" if name == "fallback_models" else "line", "''", title_html, sentence_html, "", shown)
+    return (name, "text" if name in TEXT_ROWS else "line", "''", title_html, sentence_html, "", shown)
 
 
 rows = []
 adv = []
 trouble = []
 for _gid, _title, _note, _keys in table.GROUPS:
-    for _name in (["fallback_models"] if _gid == "extra" else []) + list(_keys):
+    for _name in (LIST_ROWS if _gid == "extra" else []) + list(_keys):
         (trouble if _gid == "off" else rows).append(_row(_name))
 
 
@@ -151,11 +154,11 @@ def grouped() -> str:
     by_name = {r[0]: r for r in rows + adv + trouble}
     out = ""
     for gid, title, note, keys in table.GROUPS:
-        names = (["fallback_models"] if gid == "extra" else []) + list(keys)
+        names = (LIST_ROWS if gid == "extra" else []) + list(keys)
         missing = [n for n in names if n not in by_name]
         assert not missing, f"settings in GROUPS without a row: {missing}"
         body = "".join(
-            field(by_name[n], "" if (n == "fallback_models" or n in table.VISIBLE or gid == "off") else "advanced")
+            field(by_name[n], "" if (n in LIST_ROWS[:3] or n in table.VISIBLE or gid == "off") else "advanced")
             for n in names)
         if gid == "off":
             out += ('      <details>\n'

@@ -159,11 +159,16 @@ def test_without_a_list_there_is_no_ladder_and_nothing_is_read(fake_models, reso
 
 
 def test_a_background_job_has_only_the_list(fake_models, resolver):
-    """A utility call is not the conversation: it has no 'main model' to go back to."""
-    K.set_fallback_models("groq/b")
-    ctx = {"call_type": "Utility", "main_chat": False, "identity": PICKED}
-    assert K._kame_ladder(ctx) == [PICKED, "groq:b"]
-    assert not resolver.calls
+    """A utility call is not the conversation: it has no 'main model' to go back to.
+    1.9.0.9 (RULES P17): its list is the utility's own, never the chat's `fallback_models`."""
+    K.set_fallback_models("groq/c")
+    K.set_utility_fallback_models("groq/b")
+    try:
+        ctx = {"call_type": "Utility", "main_chat": False, "identity": PICKED}
+        assert K._kame_ladder(ctx) == [PICKED, "groq:b"]
+        assert not resolver.calls
+    finally:
+        K.set_utility_fallback_models("")
 
 
 def test_no_agent_on_the_stack_is_the_1829_order(fake_models, monkeypatch):
@@ -349,9 +354,15 @@ def test_the_circle_looks_back_up_the_ladder_main_included(fake_models, resolver
 
 
 def test_a_background_job_walks_the_list_only(fake_models, resolver):
-    K.set_fallback_models("groq/a, groq/b")
-    ctx = {"call_type": "Utility", "main_chat": False, "identity": PICKED}
-    assert [e["identity"] for e in K._kame_ladder_after(ctx)] == ["groq:b"]
+    # 1.9.0.9 (RULES P17, owner 2026-12-07): "the list" of a background job is its own (utility) list, never the
+    # chat's: before, it walked `fallback_models`
+    K.set_fallback_models("groq/a, groq/c")
+    K.set_utility_fallback_models("groq/a, groq/b")
+    try:
+        ctx = {"call_type": "Utility", "main_chat": False, "identity": PICKED}
+        assert [e["identity"] for e in K._kame_ladder_after(ctx)] == ["groq:b"]
+    finally:
+        K.set_utility_fallback_models("")
 
 
 # -- what the screens say about it ----------------------------------------------------------------

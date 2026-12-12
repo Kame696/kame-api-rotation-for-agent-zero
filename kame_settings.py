@@ -28,6 +28,34 @@ SETTINGS: Dict[str, tuple] = {
         (
             "When your chat model cannot answer, API Rotation answers with the first of these that can, one "
             "provider/model per line. Empty: never switch.")),
+    # 1.9.0.9 (decisions/0009, RULES P17): the utility model's own lane. Agent Zero only: Hermes' secondaries keep
+    # their lists in `secondary_fallbacks` (its background models are per task, Agent Zero has one utility model).
+    "utility_fallback_models": (
+        "text", "", None, None, None, "KAME_UTILITY_FALLBACK_MODELS",
+        "Utility fallback models",
+        (
+            "When your utility model cannot answer a background job (naming a chat, memory, compression, a "
+            "document), API Rotation answers with the first of these that can, one provider/model per line. "
+            "Empty: the utility model's own keys only. Your chat model and its list are never used for these "
+            "jobs unless you write them here.")),
+    "utility_fallback": (
+        "choice", "on", None, None, ("on", "off"), "KAME_UTILITY_FALLBACK",
+        "Utility fallback",
+        (
+            "On: a background job your utility model cannot answer moves down the utility's own list. Off: it "
+            "stays on the utility model and still rotates its keys.")),
+    "no_fallback_models": (
+        "text", "", None, None, None, "KAME_NO_FALLBACK_MODELS",
+        "Models that never fall back",
+        (
+            "A reply or a job that starts on one of these models stays on it, one provider/model per line: API "
+            "Rotation still rotates its keys, it never moves to a list.")),
+    "preset_lists": (
+        "text", "", None, None, None, "KAME_PRESET_LISTS",
+        "Fallback lists per model preset",
+        (
+            "The fallback lists kept for each of Agent Zero's model presets, edited in the Fallback models tab: "
+            "choosing a preset in Agent Zero also chooses its lists.")),
     "model_switch": (
         "choice", "auto", None, None, ("auto", "timed", "never"), "KAME_MODEL_SWITCH",
         "Fallback",
@@ -49,7 +77,7 @@ SETTINGS: Dict[str, tuple] = {
             "Only with Fallback set to 'Set time'. Since 1.9.0.7 only 0 is read: it keeps every reply on the "
             "model you picked. Any other number works as Automatic.")),
     "reply_notice": (
-        "choice", "always", None, None, ("always", "switches", "never"), "KAME_REPLY_NOTICE",
+        "choice", "never", None, None, ("always", "switches", "never"), "KAME_REPLY_NOTICE",   # 1.9.0.9: off by default
         "Show which model answered",
         (
             "After a reply, a short notice says the model that wrote it and how long it took, and when a "
@@ -344,6 +372,10 @@ SETTINGS: Dict[str, tuple] = {
 #: medium = one situation, low = fine-tuning, escape = takes a job away from KAME, for diagnosis only.
 IMPACT: Dict[str, str] = {
     "fallback_models": "high",
+    "utility_fallback_models": "medium",
+    "utility_fallback": "medium",
+    "no_fallback_models": "low",
+    "preset_lists": "low",
     "model_switch": "high",
     "failover_after_seconds": "medium",
     "reply_notice": "medium",
@@ -394,6 +426,10 @@ WHEN: Dict[str, str] = {
         "Add the models you would accept when yours is busy or out of quota. Put your best second "
         "choice first."),
     "model_switch": "Leave on Automatic. Never if you would rather always wait for the model you picked.",
+    "utility_fallback_models": "Add cheap models you would accept for background jobs when your utility model is busy.",
+    "utility_fallback": "Leave on. Off if background jobs must always run on your utility model.",
+    "no_fallback_models": "Only for a model whose replies must never come from another model.",
+    "preset_lists": "Edit it in the Fallback models tab.",
     "failover_after_seconds": "Rarely. Since 1.9.0.7 only 0 matters: it turns switching off, as Never.",
     "reply_notice": "Only another model, if a notice after every reply is too much.",
     "max_total_wait_seconds": "Change only if you would rather get an error than wait for your keys to come back.",
@@ -589,6 +625,11 @@ GROUPS = (
 
 _GROUP_OF = {key: group for group, _title, _note, keys in GROUPS for key in keys}
 _GROUP_OF["fallback_models"] = "fallback"        # edited in its own tab, not on this shelf list
+#: 1.9.0.9 (decisions/0009): the lane settings, edited in the Fallback models tab (Main model | Utility model) and the
+#: chip's menu; Agent Zero-only (Hermes has no utility model), so on no shelf of the shared layout.
+LANE_SETTINGS = ("utility_fallback_models", "utility_fallback", "no_fallback_models", "preset_lists")
+for _own_tab in LANE_SETTINGS:
+    _GROUP_OF[_own_tab] = "fallback"
 _UNGROUPED = "tuning"                            # as in Hermes: a wrong shelf is a small confusion
 
 
@@ -615,6 +656,7 @@ CHOICE_LABELS = {
     "first_token_wait": (("auto", "Automatic"), ("timed", "Set time"), ("off", "Off")),
     "reply_notice": (("always", "Every reply"), ("switches", "Only another model"), ("never", "Never")),
     "prompt_caching": (("auto", "Automatic"), ("off", "Off")),
+    "utility_fallback": (("on", "On"), ("off", "Off")),
 }
 #: 1.8.2.8: a number shown only under one answer of a choice.
 DEPENDS_ON = {
@@ -736,8 +778,9 @@ def parse(name: str, raw: Any) -> Tuple[bool, Any, str]:
         return False, None, f"{name} takes true or false; {text!r} is neither"
     if kind == "text":
         value = text
-        if len(value) > 4000:
-            return False, None, f"{name} is at most 4000 characters."
+        limit = 32000 if name == "preset_lists" else 4000     # 1.9.0.9: two lists for each preset
+        if len(value) > limit:
+            return False, None, f"{name} is at most {limit} characters."
         return True, value, ""
     if kind == "choice":
         if lowered in choices:

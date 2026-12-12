@@ -38,7 +38,7 @@ def test_a_missing_model_is_one_line_with_the_name_as_written_and_the_hint():
 
 
 def test_both_shelves_of_the_page_show_the_lines():
-    assert PANEL.count("fallbackList.missing") == 2         # the Settings tab and the Fallback tab
+    assert PANEL.count("fallbackList.missing") == 2         # the Settings tab and the Fallback models card (1.9.0.9)
 
 
 def test_the_engine_view_says_the_same_lines_as_the_page():

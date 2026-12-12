@@ -55,10 +55,26 @@ unsized_backoff_max_seconds: 64
 #     openrouter/meta-llama/llama-4-maverick
 #     groq/llama-3.3-70b-versatile
 #     ollama/qwen3 @ http://host.docker.internal:11434
-# Empty (default): nothing ever switches. Background jobs such as memory or
-# vision may move down it too, to models with quota your chat can spare;
-# compression always stays on its own model. Environment: KAME_FALLBACK_MODELS.
+# Empty (default): nothing ever switches. This list is your chat model's only:
+# background jobs use the utility lane below (1.9.0.9). Environment:
+# KAME_FALLBACK_MODELS.
 fallback_models: ""
+
+# 1.9.0.9. The utility model's own fallback list (the same format). Background
+# jobs (naming a chat, memory, compression, a document) run on Agent Zero's
+# utility model and, when it cannot answer, on these - never on your chat model
+# or its list unless you write them here. Empty: the utility model's own keys
+# only. utility_fallback off keeps every job on the utility model's keys.
+utility_fallback_models: ""
+utility_fallback: "on"
+
+# 1.9.0.9. Models that never fall back: a reply or a job that starts on one of
+# them stays on it (its keys still rotate). One provider/model per line.
+no_fallback_models: ""
+
+# 1.9.0.9. The lists kept for each Agent Zero model preset (JSON, edited in the
+# Fallback models tab): {"Preset name": {"main": "...", "utility": "..."}}.
+preset_lists: ""
 
 # v1.8.2.8. When the next model of your list answers. auto (default): at once
 # when your model is busy, out of today's quota or has every key resting, and
@@ -109,10 +125,12 @@ first_token_wait: auto
 stream_silence_timeout_seconds: 0
 
 # v1.8.2.8. When a reply ends, one line in the chat log: its time and the model
-# that answered each step. always (default) / switches (only when a model of
-# your fallback list answered) / never. Never part of what the model reads.
+# that answered each step. always / switches (only when a model of your fallback
+# list answered) / never (default since 1.9.0.9: Agent Zero shows the agent's
+# progress in its own bar, and the chip's menu lists the last replies). Never
+# part of what the model reads.
 # Environment: KAME_REPLY_NOTICE.
-reply_notice: always
+reply_notice: never
 
 # An answer cut mid-stream is continued on the next key from where it stopped
 # and shown once (Chat Completions transport, Agent Zero's default). -1 (default)

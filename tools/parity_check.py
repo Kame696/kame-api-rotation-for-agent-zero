@@ -153,6 +153,16 @@ ALLOWED = {
         "1.9.0.7: the same as hedge_quantile: read in Agent Zero only by the job that names a chat",
     ("setting", "hedge_cold_reasoning_s", "title"):
         "1.9.0.7: the same as hedge_quantile: read in Agent Zero only by the job that names a chat",
+    ("setting", "utility_fallback_models", "exists"):
+        "1.9.0.9 (decisions/0009, RULES P17): one lane per role. Agent Zero keeps the utility model's list as a KAME "
+        "setting; Hermes keeps each background task's list in `lanes.json` beside Hermes' own `auxiliary.<task>`",
+    ("setting", "utility_fallback", "exists"):
+        "1.9.0.9: the same as utility_fallback_models: Hermes keeps the lane's switch in `lanes.json`",
+    ("setting", "no_fallback_models", "exists"):
+        "1.9.0.9: the per-model 'fallback off' is a setting here; Hermes keeps it in `lanes.json` (`no_fallback`)",
+    ("setting", "preset_lists", "exists"):
+        "1.9.0.9: Agent Zero has model presets of its own and KAME keeps a list per preset; Hermes has none, so its "
+        "presets are KAME's own, in `lanes.json`",
     ("constant", "a reading is called old after (s)"):
         "not the same clock: Hermes re-reads a file its backend republishes every 20 s (75 s = three misses); "
         "Agent Zero's page fetches the live status every second, so 30 s without a good read already means the "

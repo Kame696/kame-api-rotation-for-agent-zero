@@ -1,5 +1,37 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.0.9 - One list per role, lists per preset, the chip's menu, help and the star (2026-12-07)
+
+Released with Hermes 1.9.0.9. The decision core is 1.9.0.7's, unchanged.
+
+- **One lane per role.** The utility model (chat names, memory, summaries, documents) never moves to your chat's
+  fallback list any more: it has its own list (Fallback models → Utility model) and its own switch. The embedding
+  model rotates its own keys only. When you put the same model in both lists, the two roles share what is known
+  about its keys and take different free keys.
+- **Lists per Agent Zero preset.** Each of Agent Zero's model presets can keep its own lists (Fallback models → List
+  for); a preset without its own uses the default list. Choosing a preset in Agent Zero chooses its lists.
+- **Fallback off per model.** A model with fallback off stays on its own keys (it rotates them and waits for one)
+  and never moves to a list.
+- **The chip's menu is a small control panel**: each role with its chain and the model being called marked, the
+  main and utility fallback switches, Agent Zero's presets, and a model search that sets the chat's model through
+  Agent Zero's own per-chat override. It fits a phone.
+- **A model not called yet says its keys are not known yet** (#1): before, it showed every key of every provider
+  ("2 of 2": one Gemini key plus one local key).
+- **The overview shows which model is being called and which answered**: a thick halo that pulses while a model is
+  called, a still halo with "answered just now" for 20 s after its reply, and a Lanes card with each role's chain
+  (long chains folded to "+N"). A leg with no answer in time (the stall leg) is listed as "Next key", not by its raw
+  name.
+- **How to install:** one key per Google project (keys of one project share one quota), the lists per role, and the
+  common questions from the issues. A small "⭐ Like it? Star it on GitHub" in this panel's header (never on Agent
+  Zero's own screens).
+- **Your model is number 0.** In the Fallback models tab the role's own model (the chat model, or the utility model)
+  is row 0 above its fallbacks 1, 2, 3, with its Fallback on/off switch, and you can change it there: "Save model"
+  writes it in Agent Zero's own model settings, every other field kept. The rings and lists count the same way.
+- **The line after each reply that names the model is off by default** (`reply_notice: never`): Agent Zero shows
+  progress in its own bar, and the chip's menu lists the last replies. A setting you saved yourself is kept.
+- Tests: `tests/test_v1_9_0_9_lanes.py`, `test_v1_9_0_9_lane_api.py`, `test_v1_9_0_9_issue1.py`,
+  `test_v1_9_0_9_overview_lanes.py`, `test_v1_9_0_9_help_star.py`.
+
 ## 1.9.0.8 - Tooltips stay in Agent Zero's own boxes; the next reply is your chat's model (2026-12-07)
 
 From the reporter's test of 1.9.0.7.1 (#1, #2) and the same checks in a real Agent Zero v2.16. Released with Hermes
