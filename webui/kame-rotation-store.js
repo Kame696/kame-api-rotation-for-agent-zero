@@ -20,6 +20,8 @@
 import { createStore } from "/js/AlpineStore.js";
 import { callJsonApi } from "/js/api.js";
 import { chipMenu, chipSummary, steadyHtml, steadyTitle } from "/plugins/api_rotation_by_kame/webui/kame-view.js";
+import { installAimGrace } from "/plugins/api_rotation_by_kame/webui/kame-overflow-aim.js";
+
 
 const API_PATH = "/plugins/api_rotation_by_kame/kame_status";
 // 1.9.0.9: the chip's menu edits through KAME's own two APIs and Agent Zero's own model APIs (never its files)
@@ -182,6 +184,7 @@ const model = {
   },
 
   async onMount(watch) {
+    if (!this._unAim) this._unAim = installAimGrace(() => this.open);   // 1.9.1.0 defect A
     await this.refresh();
     // A turn that just ended is the moment the pool most likely changed.
     try {
@@ -208,6 +211,8 @@ const model = {
     this.loadSeq += 1;
     if (this._tick) clearInterval(this._tick);
     this._tick = null;
+    if (this._unAim) this._unAim();
+    this._unAim = null;
   },
 
   toggle() {

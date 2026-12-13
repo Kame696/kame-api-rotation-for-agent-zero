@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.0.9-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.0-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](#verified)
 [![Native host tests](https://img.shields.io/badge/remote_native_hosts-3%2F3_passed-brightgreen.svg)](#verified)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -65,7 +65,7 @@ Before you remove the plugin, run `/kame-keys undo`: Agent Zero then keeps one v
 /a0/usr/plugins/api_rotation_by_kame/
 ```
 
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.0.9 — ACTIVE` in the log.
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.0 — ACTIVE` in the log.
 
 | | |
 |---|---|
@@ -451,8 +451,13 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.0.9</b></summary>
+<summary><b>📣 What's new in 1.9.1.0</b></summary>
 
+> **1.9.1.0 — the main model comes back, a menu that stays open.** After a busy night the main model is asked again
+> beside your replies, so it comes back as soon as it answers. On a narrow screen the chip's menu inside "More
+> controls" stays open on the way to it, "next reply" names the model KAME will really use, and every model counts
+> all your keys. Released with Hermes 1.9.1.0.
+>
 > **1.9.0.9 — one list per role.** The utility model never moves to your chat's fallback list any more: it has its own
 > list (Fallback models → Utility model) and its own switch, and each Agent Zero preset can keep its own lists. A model
 > can have fallback off. The chip's menu shows each role's chain, the fallback switches, your presets and a model
@@ -644,6 +649,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
+| **v1.9.1.0** | The main comes back, true menu | After a busy night the main model is asked again beside the reply; the chip's menu stays open inside "More controls"; "next reply" is KAME's own choice; every model counts all its provider's keys |
 | **v1.9.0.9** | One list per role | The utility model has its own list and switch (never your chat's list); lists per Agent Zero preset; fallback off per model; the chip's menu with chains, switches, presets and model search; calling and answered shown on the rings; a model not called yet says its keys are not known yet (#1) |
 | **v1.9.0.8** | Tooltips stay; the next reply is your chat's model | Before a chat's first reply its own model is the next reply, its keys known yet or not, and a local model keeps the name you wrote (issue #1); Agent Zero v2.16 redraws its tooltip box each time a text is set; KAME now sets a tooltip only when its text changes and never under the pointer, so the chip's and the page's tooltips stay up (issue #2) |
 | **v1.9.0.7.1** | Tooltips stay; the list shows the open chat's model | Tooltips on the chip and the model rings no longer vanish while you read them (issue #2); the list and "next reply" follow the model of the chat you have open, its own preset included, instead of Agent Zero's Settings model (issue #1) |

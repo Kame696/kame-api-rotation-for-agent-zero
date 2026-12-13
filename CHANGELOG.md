@@ -1,6 +1,20 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
-## 1.9.0.9 - One list per role, lists per preset, the chip's menu, help and the star (2026-12-07)
+## 1.9.1.0 - The main model comes back, a menu that stays open, true counts (2026-12-13)
+
+Released with Hermes 1.9.1.0. Defects of 1.9.0.9, found in the owner's own Hermes and checked in Agent Zero.
+
+- **The main model comes back after a busy spell.** After a night of "model overloaded" answers KAME could keep the
+  main model off for hours (asking it again beside a reply needed a spare request in a day's budget learned too low).
+  It is asked again beside the reply on its normal clock; the reply never waits for it.
+- **The chip's menu stays open on a narrow screen.** When Agent Zero moves the chip into "More controls", the way to
+  KAME's menu crossed "Context window", which opened its own panel and closed KAME's. A move toward KAME's menu no
+  longer does; a resting hover still opens Context window. The entry reads "API Rotation" there, not "14/14".
+- **"Next reply" names the model the reply really goes to**, and a model KAME holds busy says so. "Nothing has been
+  asked yet" is said only when nothing was.
+- **Every model counts every key of its provider**, also keys it has not used yet.
+
+## 1.9.0.9 - One list per role, lists per preset, the chip's menu, help and the star (2026-12-12)
 
 Released with Hermes 1.9.0.9. The decision core is 1.9.0.7's, unchanged.
 
@@ -29,8 +43,14 @@ Released with Hermes 1.9.0.9. The decision core is 1.9.0.7's, unchanged.
   writes it in Agent Zero's own model settings, every other field kept. The rings and lists count the same way.
 - **The line after each reply that names the model is off by default** (`reply_notice: never`): Agent Zero shows
   progress in its own bar, and the chip's menu lists the last replies. A setting you saved yourself is kept.
+- **Rows count your keys.** A model of your list not called yet showed "not used yet" with 14 keys known; the
+  chip's menu and the Fallback models tab now show them ("14 ready", "14 keys ready").
+- **"Advanced" and "Show all" look like links** (they were drawn as plain white boxes).
+- **A small gear in the chip's menu** opens this page on its first tab, Overview, and the page's heading spells
+  the name out: Key-Aware Management Engine - API Rotation.
 - Tests: `tests/test_v1_9_0_9_lanes.py`, `test_v1_9_0_9_lane_api.py`, `test_v1_9_0_9_issue1.py`,
-  `test_v1_9_0_9_overview_lanes.py`, `test_v1_9_0_9_help_star.py`.
+  `test_v1_9_0_9_overview_lanes.py`, `test_v1_9_0_9_help_star.py`, `test_v1_9_0_9_panel_css.py`,
+  `test_v1_9_0_9_title_gear.py`.
 
 ## 1.9.0.8 - Tooltips stay in Agent Zero's own boxes; the next reply is your chat's model (2026-12-07)
 

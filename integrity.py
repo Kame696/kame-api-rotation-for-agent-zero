@@ -67,6 +67,8 @@ OPTIONAL = (
     "commands/kame_keys_command.py",
     "api/kame_status.py",
     "webui/kame-rotation-store.js",
+    # 1.9.1.0: the chip's menu inside Agent Zero's "More controls" (the store imports it: missing, the chip goes too).
+    "webui/kame-overflow-aim.js",
     "webui/config.html",
     "extensions/webui/model-context-strip-end/kame-rotation.html",
     "extensions/webui/apply_snapshot_before/refresh-kame-rotation.js",

@@ -199,6 +199,27 @@ export function count(n, one, many) {
 
 // -- models and keys ---------------------------------------------------------------------------
 
+/** 1.9.1.0 defect A (owner point 112): Agent Zero's "More controls" menu opens the panel of any entry the mouse
+ *  crosses, which closes KAME's; on a narrow strip KAME's panel is pushed up, and the way to it crosses "Context
+ *  window". True when `point` lies in the triangle from `exit` (where the mouse left KAME's entry) to the near side
+ *  of KAME's panel `rect` (the "aim" grace every submenu keeps): the mouse is on its way to the panel. Pure. */
+export const AIM_GRACE_MS = 1000;
+export function aimingAt(exit, point, rect) {
+  if (!exit || !point || !rect) return false;
+  const [ex, ey] = exit;
+  let a;
+  let b;
+  if (rect.left >= ex) [a, b] = [[rect.left, rect.top], [rect.left, rect.bottom]];
+  else if (rect.right <= ex) [a, b] = [[rect.right, rect.top], [rect.right, rect.bottom]];
+  else if (rect.bottom <= ey) [a, b] = [[rect.left, rect.bottom], [rect.right, rect.bottom]];
+  else [a, b] = [[rect.left, rect.top], [rect.right, rect.top]];
+  const side = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = side(exit, a, point);
+  const d2 = side(a, b, point);
+  const d3 = side(b, exit, point);
+  return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
+}
+
 /** The same model whether the list wrote it ("google:gemini-3.7-flash") or LiteLLM named it
  *  ("google:gemini/gemini-3.7-flash"): the twin of `_kame_names_match`. */
 export function namesMatch(a, b) {
@@ -290,6 +311,9 @@ export function modelState(model, view, nowMs) {
             : "overloaded (the provider said so) — asked again soon",
         };
   }
+  // 1.9.1.0 defect E (owner point 112): the decision core still holds it busy (its wait is over, it is not asked until
+  // a probe or a leg asks it), so it is not the next reply. Not a warning: a list model may stay so for days.
+  if (entry?.marked) return { tone: "quiet", word: "busy earlier — asked again before it is used" };
   const counts = keyCounts(pool);
   const ready = counts.r + counts.f;
   const total = pool.keys ?? 0;
@@ -475,6 +499,12 @@ export function totalsPhrase(totals) {
  *  ("next reply: gemini-3.1-flash-lite" while the chat ran its local qwen). A list model without a pool still never
  *  is. `undefined` when nothing is ready. Pure. */
 export function nextReplyModel(models, view, nowMs) {
+  // 1.9.1.0 defect E: the backend's `next_model` is the decision core's own rank; it wins when it names a list model
+  const named = view?.next_model;
+  if (named) {
+    const hit = models.find((model) => namesMatch(model.pool?.identity || model.entry?.identity || "", named));
+    if (hit) return hit;
+  }
   return models.find((model) =>
     model.pool
       ? model.pool.unused || modelState(model, view, nowMs).tone === "good"
@@ -697,7 +727,7 @@ export function nowSentences(view, nowMs, ageS = 0) {
     line2 = "API Rotation is loaded but not rotating — see the note below.";
     tone = "warn";
   } else if (models.length && !usable && !untouched) {
-    const everyoneBusy = models.every((model) => model.pool && untilEpoch(model.entry?.busy_until, nowMs));
+    const everyoneBusy = models.every((model) => model.pool && (untilEpoch(model.entry?.busy_until, nowMs) || model.entry?.marked));
     line2 = everyoneBusy
       ? "Every model is busy — API Rotation keeps asking, your best first, until one answers."
       : "No model can answer right now — API Rotation waits for the first key to come back.";
@@ -1181,8 +1211,10 @@ export function chipPopover(data, nowMs) {
     sentence = liveLineText(activity, activity.kind === "waiting" ? eta : null, elapsedOf(activity, nowMs));
   } else if (usable) {
     sentence = `Ready - next reply: ${modelName(usable)}`;
-  } else {
+  } else if (all.every((model) => !model.pool || !model.pool.keys || model.pool.unused)) {
     sentence = "Ready - nothing has been asked yet";
+  } else {
+    sentence = "Every model is busy or resting - see the list below";      // 1.9.1.0 defect E
   }
   const totals = view?.totals || {};
   const speed = SPEED_LABEL[view?.speed?.mode];

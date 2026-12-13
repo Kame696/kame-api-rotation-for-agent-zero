@@ -209,7 +209,7 @@ except Exception:
 # Before 1.0.9 the version was typed by hand in the banner, in the patch-failure
 # line and in the docs; one of them always drifted. Everything that prints a
 # version reads THIS constant now.
-KAME_VERSION = "1.9.0.9"      # 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
+KAME_VERSION = "1.9.1.0"      # 1.9.1.0: the main comes back after a busy night, menus that stay open, the right key count and next model (owner point 112); 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
 
 # --- GLOBAL REGISTRY ---
 _KAME_KEY_HEALTH = {}  # { "provider:model": { "keys": {key: {sick_until, last_used, request_log, last_sick_at, consecutive_rl}} } }
@@ -2505,6 +2505,38 @@ def _kame_primary_identity() -> str:
     return ""
 
 
+def _kame_add_unused_keys(table, model) -> bool:
+    """1.9.1.0 defect D (owner point 112): a model's table holds only the keys it has used (his Hermes said "11 of 11"
+    with 14 keys); a key of its provider it has not used yet joins its rows as ready. False when the model is not used
+    yet (its table rows are made elsewhere)."""
+    used = [i for i in table if _kame_names_match(i, model["identity"])]
+    for ident in used:
+        held = {r[0] for r in table[ident]}
+        table[ident] = table[ident] + [_kame_fresh_row(table, k) for k in model["keys"] if k not in held]
+    return bool(used)
+
+
+def _kame_fresh_row(table, key) -> tuple:
+    """A key's row on a model it has not been used on. Gemini's quota is per model and per key (RULES F1, F2, F6): its
+    day and minute on this model are untouched, so it is ready; but a key refused as a credential, or out of rotation,
+    is so for every model, and keeps that here (1.9.1.0, owner point 113)."""
+    for rows in table.values():
+        for k, sick_until, kind, retired, _used in rows:
+            if k == key and (retired or kind in _KAME_RETIRING_KINDS):
+                return (k, sick_until, kind, retired, 0.0)
+    return (key, 0.0, "", False, 0.0)
+
+
+def _kame_note_chat_cands(ctx, aux, entries, ledger, reasoning, stats) -> None:
+    """1.9.1.0 defect E (owner point 112): a chat call's candidates, for the panel's "next reply" (the core's rank)."""
+    if aux is not None or not _kame_main(ctx):
+        return
+    try:
+        _KAME_CHAT_CANDS[:] = [_kame_walk_candidates(entries, ledger, reasoning, False), stats, ledger]
+    except Exception:
+        pass
+
+
 def _kame_key_view(now=None, known=True) -> dict:
     """``{pools, key_groups, totals}`` over every model KAME has a key table for. 1.8.3.0: ``known``
     adds the models Agent Zero is configured with and that have not been called yet, with the keys in
@@ -2527,14 +2559,14 @@ def _kame_key_view(now=None, known=True) -> dict:
     if known:
         try:
             for model in _kame_known_models():
-                if any(_kame_names_match(i, model["identity"]) for i in table):
+                if _kame_add_unused_keys(table, model):
                     continue
                 base = model["api_base"]
                 for ident, held in table.items():     # a key a used model holds is the same physical key
                     if ident.split(":", 1)[0] == model["provider"] and any(r[0] in model["keys"] for r in held):
                         base = bases.get(ident, base)
                         break
-                table[model["identity"]] = [(k, 0.0, "", False, 0.0) for k in model["keys"]]
+                table[model["identity"]] = [_kame_fresh_row(table, k) for k in model["keys"]]
                 bases[model["identity"]] = base
                 unused.add(model["identity"])
         except Exception:
@@ -2842,6 +2874,34 @@ def lanes_view(context_id=None) -> dict:
     }
 
 
+#: 1.9.1.0 defect E: ``[candidates, stats, ledger]`` of the last chat call (empty before the first one)
+_KAME_CHAT_CANDS: list = []
+
+
+def _kame_next_model():
+    """1.9.1.0 defect E (owner point 112): the entry the decision core would start the next chat reply on
+    (``next_lead`` over the last chat call's candidates); None before the first chat call or when none is usable."""
+    try:
+        if not _KAME_CHAT_CANDS:
+            return None
+        cands, stats, ledger = _KAME_CHAT_CANDS
+        return _KD.next_lead(cands, ledger, stats, ledger.clock())
+    except Exception:
+        return None
+
+
+def _kame_core_marked(identity) -> bool:
+    """1.9.1.0 defect E: the decision core still holds the model busy (its probe due or not): it is only probed."""
+    try:
+        ledger = _kame_ledger_get()
+        if ledger is None:
+            return False
+        return any(_kame_names_match(e, identity) and ledger.model_state(e).get("state") == "busy"
+                   for e in list(getattr(ledger, "_models", {}) or {}))
+    except Exception:
+        return False
+
+
 def _kame_fallback_view(now, context_id=None) -> dict:
     entries = []
     rows, chat_main = _kame_view_rows(context_id)
@@ -2860,6 +2920,7 @@ def _kame_fallback_view(now, context_id=None) -> dict:
             "missing_provider": (str(identity).split(":", 1)[0] if _missing else ""),
             "busy_kind": kind if busy else None, "busy_until": until if busy else None,
             "probe_at": (probed + _KAME_PROBE_EVERY_S) if (busy and probed is not None) else None,
+            "marked": _kame_core_marked(identity),
             **(_kame_main_chat_row(identity, chat_main) if role == "primary" else {}),
         })
     mode = _KAME_MODEL_SWITCH
@@ -2902,6 +2963,7 @@ def status_view(context_id=None, now=None) -> dict:
         "totals": keys["totals"],
         "activity": _kame_activity(keys, context_id, now),
         "fallback": _kame_fallback_view(now, context_id),
+        "next_model": _kame_next_model(),                    # 1.9.1.0 defect E: the core's own next reply
         "lanes": _kame_safe_lanes_view(context_id),          # 1.9.0.9 (decisions/0009)
         "events": events,
         "lifetime": _kame_life_totals(),
@@ -8595,6 +8657,7 @@ async def _kame_carousel(self, ctx):
     if aux is not None:
         entries = _kame_aux_entries(entries, aux, ledger, ctx)
     by_id = {e.identity: e for e in entries}
+    _kame_note_chat_cands(ctx, aux, entries, ledger, reasoning, stats)     # 1.9.1.0 defect E
     conv = D.conversation_fp(_kame_message_dicts(ctx.get("messages")))
     max_wait = float(_KAME_MAX_TOTAL_WAIT_S) if _KAME_MAX_TOTAL_WAIT_S > 0 else None
     cs = D.CallState(conv=conv, started_at=time.monotonic(), stream=stream,

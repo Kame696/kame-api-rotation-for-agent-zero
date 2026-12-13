@@ -1128,6 +1128,16 @@ def rank(cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float, cal
         return []
 
 
+def next_lead(cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float) -> Optional[str]:
+    """The entry the next reply would start on: the first usable place of ``rank`` (R1-R4, R1a), ``None`` when none is
+    usable or nothing is known. For the panel only (1.9.1.0 defect E: the menu named a busy model whose probe was due,
+    which the core only probes; tests/test_1_9_1_0_next_model.py)."""
+    for c, place in rank(cands, ledger, stats, now):
+        if place in USABLE:
+            return c.entry
+    return None
+
+
 # ---------------------------------------------------------------------------------------------------- next_action
 def _send(c: Candidate, keys: Sequence[str], role: str, why: str, ledger: Ledger) -> Action:
     keys = tuple(keys)
@@ -1356,10 +1366,12 @@ def _stall_at(cs: CallState, by_entry: Dict[str, Candidate], stats: Any, x: floa
 
 def _probe_leg(cs, due, pool, racing, lead_c, ledger, stats, now, schedule, waits) -> Optional[Action]:
     """R6: a busy model that would lead is asked beside the reply once its probe is due; until then its due time is
-    one of ``waits`` (appended here)."""
+    one of ``waits`` (appended here). Never held by the spare (L6): a probe is one request on a key not resting, and
+    it is how the main comes back (1.9.1.0 defect B: learned limits of 4 against Google's 20 read 0.0 spare and kept
+    his main off for 11 h after one 503; tests/test_1_9_1_0_main_comes_back.py)."""
     index = {c.entry: i for i, c in reversed(list(enumerate(pool)))}
     for c in due:
-        if c.entry in racing or not _worth_probe(c, lead_c, stats, index) or not _spare_ok(c, ledger):
+        if c.entry in racing or not _worth_probe(c, lead_c, stats, index):
             continue
         gap = _leg_gap(c, cs, ledger, now)
         if gap > now:
