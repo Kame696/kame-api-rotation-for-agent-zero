@@ -1134,6 +1134,9 @@ export function chipRowStatus(model, view, nowMs) {
           tone: "warn",
         };
   }
+  // 1.9.1.2 (owner point 132): the core holds it busy (1.9.1.0 defect E), as the Overview and Hermes' menu say; the
+  // menu said "14 ready" beside an Overview saying "busy earlier" in his Agent Zero after a 503 storm
+  if (entry?.marked) return { text: "busy earlier · asked again before it is used", tone: "quiet" };
   const counts = keyCounts(pool);
   const ready = counts.r + counts.f;
   const total = pool.keys ?? 0;

@@ -1,5 +1,13 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.1.2 - The mini menu says what the Overview says (2026-12-14)
+
+Released with Hermes 1.9.1.2.
+
+- **A model held busy says so in the chip's menu.** After a Google "overloaded" storm the Overview said "busy
+  earlier — asked again before it is used" under the main model while the menu's row for the same model said
+  "14 ready". The menu now reads the same state as the Overview, as Hermes' menu does.
+
 ## 1.9.1.1 - An empty answer moves on, speed remembered, a clearer menu (2026-12-13)
 
 Released with Hermes 1.9.1.1.
