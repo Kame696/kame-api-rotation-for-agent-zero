@@ -42,7 +42,8 @@ SPEED = ("hedge_mode", "hedging_disabled", "hedge_max_legs", "thought_quiet_s", 
          "failover_after_seconds")
 #: read here only by the job that names a chat (``_kame_aux_leg``); Hermes reads them nowhere
 AUX_ONLY = ("hedge_quantile", "hedge_cold_s", "hedge_cold_reasoning_s")
-LABELS = {"off": "Saver · 1x", "adaptive": "Balanced", "max": "Faster = Balanced"}
+# 1.9.1.1 (owner points 124, 125): Speed is one switch, "Save requests (one at a time)"; a stored "max" is the switch off
+LABELS = {"off": "On", "adaptive": "Off", "max": "Off"}
 
 
 def _texts(key):
@@ -72,10 +73,13 @@ def test_no_speed_text_promises_a_budget_a_third_key_or_a_sooner_faster():
 
 
 def test_faster_says_it_is_balanced():
-    assert S.choice_labels_now("hedge_mode")["max"] == "Faster = Balanced"
-    assert "same as Balanced" in S.choice_help_now("hedge_mode")["max"]
-    assert "Faster does the same as Balanced" in S.DETAIL["hedge_mode"]
-    assert "Faster is the same as Balanced" in S.WHEN["hedge_mode"]
+    # 1.9.1.1 (owner points 124, 125): Faster is gone from the screen; a stored "max" is the switch off, in the same
+    # words as Balanced, and nothing names three modes any more
+    assert S.choice_labels_now("hedge_mode")["max"] == S.choice_labels_now("hedge_mode")["adaptive"] == "Off"
+    assert S.choice_help_now("hedge_mode")["max"] == S.choice_help_now("hedge_mode")["adaptive"]
+    assert S.SETTINGS["hedge_mode"][6] == "Save requests (one at a time)"
+    for text in (S.DETAIL["hedge_mode"], S.WHEN["hedge_mode"], S.SETTINGS["hedge_mode"][7], S.CHOICE_FOOTNOTE["hedge_mode"]):
+        assert "Faster" not in text and "Balanced" not in text and "Saver" not in text, text
 
 
 def test_the_three_timing_settings_say_only_the_job_that_names_a_chat_reads_them():
@@ -104,7 +108,8 @@ def test_the_status_api_serves_the_same_words_whatever_the_old_budget():
     finally:
         H.configure(hedge_budget_pct=10.0)
     speed = meta["hedge_mode"]
-    assert [speed["labels"][c] for c in speed["choice_order"]] == ["Saver · 1x", "Balanced", "Faster = Balanced"]
+    assert [speed["labels"][c] for c in speed["choice_order"]] == ["Off", "On"]       # 1.9.1.1: one switch
+    assert speed["switch"] == ["off", "adaptive"]
     assert speed["choice_help"] == S.choice_help_now("hedge_mode")
     assert speed["choice_footnote"] == S.CHOICE_FOOTNOTE["hedge_mode"]
     assert meta["hedge_max_legs"]["when"] == "Lower to 2 to allow at most one request beside a reply."
@@ -112,8 +117,10 @@ def test_the_status_api_serves_the_same_words_whatever_the_old_budget():
 
 def test_the_settings_page_has_the_new_words_and_equals_a_fresh_run():
     page = (ROOT / "webui" / "config.html").read_text(encoding="utf-8")
-    for value, label in LABELS.items():
-        assert f'<option value="{value}">{label}</option>' in page, label
+    # 1.9.1.1 (owner points 124, 125): one switch - checked stores "off" (save requests), unchecked "adaptive"
+    assert ":checked=\"config.hedge_mode === 'off'\"" in page
+    assert "config.hedge_mode = $event.target.checked ? 'off' : 'adaptive'" in page
+    assert "Faster = Balanced" not in page and "Saver · 1x" not in page
     for sentence in list(S.choice_help_now("hedge_mode").values()) + [S.CHOICE_FOOTNOTE["hedge_mode"]]:
         assert sentence in page
     for stale in ("up to 1.", "Speed allows", "at most about", "goes back to Balanced"):
@@ -135,12 +142,12 @@ def test_the_settings_tab_shows_the_new_speed_words_and_the_footnote_only_beside
         "const labels = store.choicesOf(m).map(c => store.choiceLabel(m, c));"
         "const sentences = {}; for (const c of store.choicesOf(m)) { store.drafts.hedge_mode = c; sentences[c] = store.choiceSentence(m); }"
         "return { labels, sentences };", loaded())
-    assert out["labels"] == ["Saver · 1x", "Balanced", "Faster = Balanced"]
+    assert out["labels"] == ["Off", "On"]                    # 1.9.1.1: one switch, drawn as a toggle (m.switch)
     help_now = S.choice_help_now("hedge_mode")
     assert out["sentences"]["off"] == help_now["off"]
     assert out["sentences"]["adaptive"].startswith(help_now["adaptive"])
     assert out["sentences"]["adaptive"].endswith(S.CHOICE_FOOTNOTE["hedge_mode"])
-    assert out["sentences"]["max"].startswith(help_now["max"])
+    assert "max" not in out["sentences"]                    # 1.9.1.1: no longer offered; a stored one still loads
 
 
 # -- the counter under the Speed buttons (the Hermes twin: hermes/tests/ui_1903.mjs C3) ------------------------------

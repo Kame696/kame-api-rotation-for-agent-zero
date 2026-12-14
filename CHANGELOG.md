@@ -1,5 +1,27 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.1.1 - An empty answer moves on, speed remembered, a clearer menu (2026-12-13)
+
+Released with Hermes 1.9.1.1.
+
+- **An empty answer goes to the next model at once.** In a computer-use chat of 12-13 one model answered with nothing
+  46 times, key after key, and four messages never got a reply. Now the first empty answer moves the call to the next
+  model of your list, and that model waits behind in that chat for 10 minutes (doubling while it repeats, up to an
+  hour); an answer of it there ends the wait. Alone, it is still asked on its next key: never a stop.
+- **Speed is remembered for a week**, so a fast model is not put behind a slow one after a quiet night.
+- **Each request's row says what the provider counted** (prompt, cached, thinking and output tokens, why it ended).
+- **The chip's menu:** every model with the Overview's ring, live, and "Last replies" again.
+- **Presets on the Fallback models tab:** "Save as new preset" stores the models in use and the lists on screen as an
+  Agent Zero preset; Update, Rename and Delete keep Agent Zero's preset and its lists together; each preset says
+  "main model → N fallbacks".
+- **Dark theme (issue #1, thanks to dark-penguin's screenshots):** the chip menu's "Agent Zero preset" list opened
+  white with unreadable text; it now follows Agent Zero's theme. The model search under a new fallback row showed the
+  page through it; it is solid again.
+- **Utility list with no chat open:** opened from the home page, the API Rotation window's Utility list left out its
+  own model (model 0, Agent Zero's utility model) and counted 1 instead of 2. It now reads Agent Zero's setting.
+- **Events fit a phone:** each event is two lines, the totals two by two; a click on an error still opens it.
+- **Speed is one switch:** "Save requests (one at a time)", off by default. A saved "Faster" loads as the switch off.
+
 ## 1.9.1.0 - The main model comes back, a menu that stays open, true counts (2026-12-13)
 
 Released with Hermes 1.9.1.0. Defects of 1.9.0.9, found in the owner's own Hermes and checked in Agent Zero.

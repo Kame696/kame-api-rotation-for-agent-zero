@@ -256,7 +256,9 @@ def agent_zero_rows():
             continue
         kind, default, lo, hi, choices, _env, title = spec[:7]
         rows[key] = {
-            "title": title, "kind": kind, "default": default, "choices": list(choices or []),
+            # the choices as shown, in order (Hermes' choice_order); 1.9.1.1: a switch shows two of its three values
+            "title": title, "kind": kind, "default": default,
+            "choices": ([v for v, _l in S.CHOICE_LABELS[key]] if key in getattr(S, "CHOICE_LABELS", {}) else list(choices or [])),
             "lo": lo if kind == "number" else None, "hi": hi if kind == "number" else None,
             "advanced": key in S.ADVANCED, "group": S.group_of(key),
         }

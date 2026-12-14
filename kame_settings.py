@@ -97,10 +97,10 @@ SETTINGS: Dict[str, tuple] = {
             "out; on: always wait for your keys.")),
     "hedge_mode": (
         "choice", "adaptive", None, None, ("off", "adaptive", "max"), "KAME_HEDGE_MODE",
-        "Speed",
+        'Save requests (one at a time)',
         (
-            "Whether API Rotation races a late reply with your next model. The line under the buttons says what "
-            "the chosen mode does.")),
+            'Off (default): when a model is slow, API Rotation asks a second key or model beside it and '
+            'shows the first answer. On: one request at a time, never more.')),
     "first_token_wait": (
         "choice", "auto", None, None, ("auto", "timed", "off"), "KAME_FIRST_TOKEN_WAIT",
         "Wait for the first token",
@@ -434,9 +434,7 @@ WHEN: Dict[str, str] = {
     "reply_notice": "Only another model, if a notice after every reply is too much.",
     "max_total_wait_seconds": "Change only if you would rather get an error than wait for your keys to come back.",
     "never_fall_back_to_another_model": "Only if you keep a fallback list but want API Rotation to wait for your keys anyway.",
-    "hedge_mode": (
-        "Leave on Balanced. Saver if every extra request costs you money. Faster is the same as Balanced "
-        "since 1.9.0.7."),
+    "hedge_mode": 'Leave off. Turn on only if every extra request costs you money.',
     "first_token_wait": (
         "Leave on Automatic. Set time only if a provider hangs in silence and Automatic is too "
         "patient for you."),
@@ -509,10 +507,9 @@ DETAIL: Dict[str, str] = {
         "With no list nothing ever switches."
         " On: your list is ignored and API Rotation waits for your keys however long that takes."),
     "hedge_mode": (
-        "When a reply is late, ask your next model beside it (another key of the same model when no other "
-        "model can answer) and use whichever answers first. Balanced learns each model's usual first word and "
-        "races only the late replies. Since 1.9.0.7 Faster does the same as Balanced: one decision sets when, "
-        "for both. Saver sends one request at a time."),
+        'When a reply is late, API Rotation asks your next model beside it (another key of the same model '
+        "when no other model can answer) and uses whichever answers first; it learns each model's usual "
+        'first word, so only a late reply gets a second request. On: one request at a time.'),
     # 1.9.0.7: no "stream_silence_timeout_seconds" tooltip - nothing here reads it (its sentence says so).
     "share_pool_health": (
         "Holds are written to one file beside the plugin's other state, as a hash of each key and "
@@ -649,9 +646,12 @@ def groups() -> tuple:
 #: ``_ADVANCED``). The rest is under "Show advanced settings"; a changed one is never hidden. The
 #: fallback list has its own tab; the switches of the last shelf are folded on a card of their own.
 VISIBLE = tuple(key for _g, _t, _n, keys in GROUPS if _g != "off" for key in keys if key not in ADVANCED)
+#: 1.9.1.1 (owner points 124, 125): a choice shown as one switch - the stored value when on, and when off (Hermes'
+#: settings.py SWITCH): "Save requests (one at a time)", off by default.
+SWITCH = {"hedge_mode": ("off", "adaptive")}
 #: 1.8.2.8: what each choice is called on screen, in the order it is shown.
 CHOICE_LABELS = {
-    "hedge_mode": (("off", "Saver"), ("adaptive", "Balanced"), ("max", "Faster")),
+    "hedge_mode": (("adaptive", "Off"), ("off", "On")),      # 1.9.1.1: one switch; "max" still loads as "Off"
     "model_switch": (("auto", "Automatic"), ("timed", "Set time"), ("never", "Never")),
     "first_token_wait": (("auto", "Automatic"), ("timed", "Set time"), ("off", "Off")),
     "reply_notice": (("always", "Every reply"), ("switches", "Only another model"), ("never", "Never")),
@@ -686,7 +686,7 @@ def choice_labels_now(name: str, pct: Optional[float] = None) -> Dict[str, str]:
     """The words each choice is shown with, by stored value. ``pct`` (the old budget) is ignored since 1.9.0.7."""
     labels = dict(CHOICE_LABELS.get(name, ()))
     if name == HEDGE_MODE:
-        labels = {"off": "Saver · 1x", "adaptive": "Balanced", "max": "Faster = Balanced"}
+        labels = {"off": "On", "adaptive": "Off", "max": "Off"}
     return labels
 
 
@@ -695,18 +695,19 @@ def choice_help_now(name: str, pct: Optional[float] = None) -> Dict[str, str]:
     if name != HEDGE_MODE:
         return {}
     return {
-        "off": "One request at a time, never more: the cheapest, and a slow reply simply waits.",
-        "adaptive": ("A reply that is late is raced on your next model and the first to answer is shown; the "
-                     "counter below shows what was really spent."),
-        "max": "Since 1.9.0.7 the same as Balanced: one decision sets when a late reply is raced, for both.",
+        "off": 'One request at a time, never more: the cheapest, and a slow reply simply waits.',
+        "adaptive": ('When a model is slow, API Rotation asks a second key or model beside it and shows '
+                      'the first answer; the line below shows what was really spent.'),
+        "max": ('When a model is slow, API Rotation asks a second key or model beside it and shows the '
+                 'first answer; the line below shows what was really spent.'),
     }
 
 
 #: 1.8.2.9. One line under the speed buttons (not for Saver): what the choice's sentence leaves out.
 CHOICE_FOOTNOTE: Dict[str, str] = {
-    HEDGE_MODE: ("Balanced and Faster may also ask a model of your list that is usually much faster at its own "
-                 "usual time, and a reply whose every request stays silent far past its usual time up to three "
-                 "more times, one at a time - the counter below shows what was really spent."),
+    HEDGE_MODE: ('It may also ask a model of your list that is usually much faster at its own usual time, '
+                 'and a reply whose every request stays silent far past its usual time up to three more '
+                 'times, one at a time - the line below shows what was really spent.'),
 }
 
 

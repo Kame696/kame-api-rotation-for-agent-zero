@@ -609,6 +609,57 @@ def quiet_history(now: Optional[float] = None) -> Dict[str, List[float]]:
     return {identity: list(samples) for identity, samples in out.items()}
 
 
+#: 1.9.1.1 K4: the usage fields a row may carry (Hermes ``timings.USAGE_FIELDS``, same names).
+USAGE_FIELDS = ("tokens_in", "tokens_cached", "tokens_thought", "tokens_out", "finish")
+
+
+def _field(obj: Any, name: str) -> Any:
+    if obj is None:
+        return None
+    if isinstance(obj, dict):
+        return obj.get(name)
+    return getattr(obj, name, None)
+
+
+def _count(value: Any) -> Optional[int]:
+    return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
+
+
+def _put_usage(row: Dict[str, Any], usage: Optional[Dict[str, Any]]) -> None:
+    """K4: the known usage fields into ``row``; anything else (never text) is left out."""
+    for name, value in (usage or {}).items():
+        if name in USAGE_FIELDS and value is not None:
+            row[name] = value
+
+
+def usage_fields(payload: Any) -> Dict[str, Any]:
+    """1.9.1.1 K4: the usage an answer carries: Agent Zero's ``LLMResult`` (``usage`` dict, ``finish_reason``) or an
+    OpenAI-shaped chunk/answer (``usage.prompt_tokens``, ``prompt_tokens_details.cached_tokens``,
+    ``completion_tokens_details.reasoning_tokens``, ``completion_tokens``, ``choices[0].finish_reason``). Only the
+    fields it has; never raises."""
+    out: Dict[str, Any] = {}
+    try:
+        usage = _field(payload, "usage")
+        if usage is not None:
+            for name, value in (
+                    ("tokens_in", _field(usage, "prompt_tokens")),
+                    ("tokens_cached", _field(_field(usage, "prompt_tokens_details"), "cached_tokens")),
+                    ("tokens_thought", _field(_field(usage, "completion_tokens_details"), "reasoning_tokens")),
+                    ("tokens_out", _field(usage, "completion_tokens"))):
+                n = _count(value)
+                if n is not None:
+                    out[name] = n
+        reason = _field(payload, "finish_reason")
+        if not reason:
+            choices = _field(payload, "choices") or []
+            reason = _field(choices[0], "finish_reason") if choices else None
+        if isinstance(reason, str) and reason:
+            out["finish"] = reason[:24]
+    except Exception:
+        pass
+    return out
+
+
 def record_call(*, identity: str = "", key: str = "", attempt: int = 0,
                 outcome: str = "", kind: str = "", status: Any = None,
                 started_at: Optional[float] = None, ended_at: Optional[float] = None,
@@ -620,7 +671,7 @@ def record_call(*, identity: str = "", key: str = "", attempt: int = 0,
                 call_id: str = "", channel: str = "main", task: str = "chat",
                 longest_quiet_s: Optional[float] = None, rescued: bool = False,
                 rescues_asked: int = 0, record_type: str = "", role: str = "", entry: str = "",
-                conv: str = "", bucket: str = "") -> None:
+                conv: str = "", bucket: str = "", usage: Optional[Dict[str, Any]] = None) -> None:
     """One attempt, as durations. Never a key, a prompt or an answer.
 
     1.8.2.9: ``channel`` is ``main`` (the conversation) or ``secondary`` (a background job of Agent
@@ -676,6 +727,8 @@ def record_call(*, identity: str = "", key: str = "", attempt: int = 0,
             row["conv"] = str(conv)[:8]
         if bucket:
             row["bucket"] = str(bucket)[:120]
+        # 1.9.1.1 K4 (= Hermes timings): what the provider said the request was, only when it said it
+        _put_usage(row, usage)
         _append(CALLS_FILE, CALLS_CEILING, row)
     except Exception:
         pass

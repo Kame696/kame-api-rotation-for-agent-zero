@@ -209,7 +209,7 @@ except Exception:
 # Before 1.0.9 the version was typed by hand in the banner, in the patch-failure
 # line and in the docs; one of them always drifted. Everything that prints a
 # version reads THIS constant now.
-KAME_VERSION = "1.9.1.0"      # 1.9.1.0: the main comes back after a busy night, menus that stay open, the right key count and next model (owner point 112); 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
+KAME_VERSION = "1.9.1.1"      # 1.9.1.0: the main comes back after a busy night, menus that stay open, the right key count and next model (owner point 112); 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
 
 # --- GLOBAL REGISTRY ---
 _KAME_KEY_HEALTH = {}  # { "provider:model": { "keys": {key: {sick_until, last_used, request_log, last_sick_at, consecutive_rl}} } }
@@ -2867,8 +2867,10 @@ def lanes_view(context_id=None) -> dict:
         "plain": {LANE_MAIN: rows(_KAME_FALLBACK_MODELS), LANE_UTILITY: rows(_KAME_UTILITY_FALLBACK_MODELS)},
         "preset_lists": {by_key.get(k, k): {lane: rows(v) for lane, v in lists_.items()}
                          for k, lists_ in _KAME_PRESET_LISTS.items()},
-        "utility_model": _kame_slot_of(agent, "get_utility_model_config") if agent is not None else "",
-        "embedding_model": _kame_slot_of(agent, "get_embedding_model_config") if agent is not None else "",
+        # 1.9.1.1: no chat on screen (the window opened from the home page) asks Agent Zero's global setting -
+        # its readers take agent=None - so the Utility list keeps its model 0 (was "", "Utility model 1")
+        "utility_model": _kame_slot_of(agent, "get_utility_model_config"),
+        "embedding_model": _kame_slot_of(agent, "get_embedding_model_config"),
         "main_switch": _KAME_MODEL_SWITCH, "utility_fallback": bool(_KAME_UTILITY_FALLBACK),
         "no_fallback": sorted(_KAME_NO_FALLBACK_IDS), "embedding": embedding_view(),
     }
@@ -6129,6 +6131,15 @@ def _kame_close_row(ctx, error) -> None:
         pass
 
 
+def _kame_usage(result):
+    """1.9.1.1 K4: the tokens (prompt, cached, thought, output) and finish reason Agent Zero's own result carries
+    (``LLMResult.usage`` / ``finish_reason``), for the calls.jsonl row. Empty when it says nothing; never raises."""
+    try:
+        return _KJ.usage_fields(result) if _KJ is not None and hasattr(_KJ, "usage_fields") else {}
+    except Exception:
+        return {}
+
+
 def _kame_timing(identity, key, attempt, outcome, kind, status, started_wall, ctx,
                  call_started_perf, st, rest, rest_source, call_id, role="", entry="", conv="", bucket="") -> None:
     """One row of calls.jsonl for the attempt that just ended. Never raises. 1.9.0.7 (A4): ``role``, ``entry``,
@@ -6155,6 +6166,7 @@ def _kame_timing(identity, key, attempt, outcome, kind, status, started_wall, ct
             longest_quiet_s=ctx.get("quiet_longest") if outcome == "ok" else None,
             rescued=bool(ctx.get("rescued")) if outcome == "ok" else False,
             rescues_asked=int(ctx.get("rescues_asked") or 0) if outcome == "ok" else 0,
+            usage=progress.get("usage") or None,
             **dict(extra, **{name: value for name, value in (("role", role), ("entry", entry), ("conv", conv),
                                                              ("bucket", bucket)) if value}),
         )
@@ -8844,7 +8856,7 @@ async def _kame_carousel(self, ctx):
             exc = task.exception()
             if exc is None:
                 result = task.result()
-                prog = race.progress.get(leg_no) or {}
+                prog = dict(race.progress.get(leg_no) or {}, usage=_kame_usage(result))     # 1.9.1.1 K4
                 if prog.get("any") or not _kame_result_is_empty(result):
                     race.winner = leg_no            # it answered without streaming: still the answer
                     race.claim_at = time.monotonic()
@@ -9181,7 +9193,8 @@ async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats,
     finally:
         if token is not None:
             _KAME_FALLBACK_HOP.reset(token)
-    _kame_walk_row(ctx, w, "ok", "", None, None, "", call_started, st, call_id, attempt_no, prog, cs)
+    _kame_walk_row(ctx, w, "ok", "", None, None, "", call_started, st, call_id, attempt_no,
+                   dict(prog, usage=_kame_usage(result)), cs)        # 1.9.1.1 K4
     if other:
         with _KAME_LOCK:
             _KAME_SPEED_STATS["model_switches"] += 1

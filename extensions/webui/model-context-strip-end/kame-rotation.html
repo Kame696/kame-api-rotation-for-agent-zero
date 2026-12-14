@@ -98,6 +98,7 @@
             <template x-for="m in p.rows" :key="m.identity">
               <div class="kame-rot-model">
                 <span class="kame-rot-idx" :class="m.index === 0 ? 'kame-rot-idx-0' : ''" x-text="m.index"></span>
+                <span class="kame-rot-mring" x-effect="$store.kameRotation.paint($el, m.ring)"></span>
                 <span class="kame-rot-mname" x-effect="$store.kameRotation.tip($el, m.identity)" x-text="m.name"></span>
                 <span class="kame-rot-t-warn" x-show="m.noFallback" title="No fallback: this model only rotates its own keys">&#8856;</span>
                 <span class="kame-rot-mstatus" :class="'kame-rot-t-' + m.tone" x-effect="$store.kameRotation.tip($el, m.title)" x-text="m.status"></span>
@@ -106,6 +107,19 @@
             <div class="kame-rot-empty" x-show="!p.rows.length" x-text="p.lane === 'utility' ? 'No utility model set.' : 'No model yet.'"></div>
           </div>
         </template>
+
+        <!-- 1.9.1.1 (owner point 119): the last replies are back in the menu - clock, model, the model it answered
+             for, first word / total -->
+        <div class="kame-rot-section" x-show="p.replies.length">
+          <div class="kame-rot-cap">Last replies <span class="kame-rot-capnote">first word / total</span></div>
+          <template x-for="(r, i) in p.replies" :key="i">
+            <div class="kame-rot-reply">
+              <span class="kame-rot-rtime" x-text="r.time"></span>
+              <span class="kame-rot-rmodel"><span x-text="r.model"></span><span class="kame-rot-rfor" x-show="r.forName" x-text="' \u21a9 ' + r.forName"></span></span>
+              <span class="kame-rot-rtimes" :class="r.failed ? 'kame-rot-t-bad' : ''" x-text="r.times"></span>
+            </div>
+          </template>
+        </div>
 
         <div class="kame-rot-section" x-show="p.presets.length">
           <div class="kame-rot-presetrow">
@@ -169,6 +183,11 @@
   .kame-rot-plabel { font-size: .76rem; color: color-mix(in srgb, var(--color-text) 66%, transparent); }
   .kame-rot-switch, .kame-rot-select, .kame-rot-found { font-size: .75rem; border: 1px solid var(--color-border, #555); border-radius: .4rem;
     background: transparent; color: var(--color-text); padding: .15rem .45rem; cursor: pointer; }
+  /* issue #1 (1.9.1.0, dark theme): a transparent select opened a white list with light text. Solid, and the list
+     follows Agent Zero's theme (it gives color-scheme to checkboxes only). */
+  .kame-rot-select { background-color: var(--color-background, #131313); color-scheme: dark; }
+  .light-mode .kame-rot-select { color-scheme: light; }
+  .kame-rot-select option { background: var(--color-background, #131313); color: var(--color-text); }
   .kame-rot-switch-on { border-color: #38bdf8; }
   .kame-rot-search { display: flex; flex-direction: column; gap: .25rem; margin-top: .5rem; }
   .kame-rot-search input { font-size: .8rem; padding: .2rem .4rem; border-radius: .4rem; border: 1px solid var(--color-border, #555);
@@ -302,7 +321,14 @@
     margin-top: .3rem;
     font-size: .76rem;
   }
-  .kame-rot-mring { flex: none; width: 1rem; height: 1rem; }
+  .kame-rot-mring { flex: none; width: 1.9rem; height: 1.9rem; }   /* 1.9.1.1: the Overview ring, readable */
+  .kame-rot-cap { font-size: .68rem; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; opacity: .7; }
+  .kame-rot-capnote { font-weight: 400; text-transform: none; letter-spacing: 0; opacity: .8; }
+  .kame-rot-reply { display: flex; gap: .45rem; align-items: baseline; margin-top: .25rem; font-size: .74rem; }
+  .kame-rot-rtime { flex: none; opacity: .6; font-variant-numeric: tabular-nums; }
+  .kame-rot-rmodel { flex: 1 1 auto; min-width: 0; font-family: var(--font-family-code); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kame-rot-rfor { opacity: .6; }
+  .kame-rot-rtimes { flex: none; font-variant-numeric: tabular-nums; opacity: .85; }
   .kame-rot-mring svg { width: 100%; height: 100%; display: block; }
   .kame-rot-mname {
     flex: 1 1 auto;

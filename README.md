@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.1.0-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.1-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](#verified)
 [![Native host tests](https://img.shields.io/badge/remote_native_hosts-3%2F3_passed-brightgreen.svg)](#verified)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -65,7 +65,7 @@ Before you remove the plugin, run `/kame-keys undo`: Agent Zero then keeps one v
 /a0/usr/plugins/api_rotation_by_kame/
 ```
 
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.0 — ACTIVE` in the log.
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.1 — ACTIVE` in the log.
 
 | | |
 |---|---|
@@ -301,7 +301,7 @@ On the author's own Gemini free-tier keys (four models of one provider × 14 key
 <details>
 <summary><b>💸 What can cost extra requests</b></summary>
 
-Speed has a price, and it is yours: some of what makes KAME fast sends a request **beyond the one you asked for**, and your provider may bill it. They are: a **backup key** for a slow first word, **the next model racing** a slow reply, **one more model joining** at the slow bound, a reply that thinks and then goes quiet **asked at most twice more**, an answer that goes silent half-way **continued once**, and the occasional **ask of a busy best model** (at most 3 a minute, only while replies are flowing). **Saver** sends no backup key, no race and no ask beside the reply (when every model is busy it still asks your best one on the 20-second clock, instead of key after key as before); **Balanced** spends up to 1.1× the requests of a day, **Faster** up to 1.3× (at the default budget). The *Extra requests this hour* line on the API Rotation page shows what was really spent. Background jobs (chat names, memory, compression) never send backups or races, and have a budget of their own; an important one also goes **down your list** to another model when your best model is busy, and again before it gives up (your provider may bill those requests). A job KAME does not recognise keeps the old endless wait. `KAME_AUX_UNBOUNDED=1` in the environment gives the conversation's endless wait back to every background job, as in 1.8.2.8.
+Speed has a price, and it is yours: some of what makes KAME fast sends a request **beyond the one you asked for**, and your provider may bill it. They are: a **backup key** for a slow first word, **the next model racing** a slow reply, **one more model joining** at the slow bound, a reply that thinks and then goes quiet **asked at most twice more**, an answer that goes silent half-way **continued once**, and the occasional **ask of a busy best model** (at most 3 a minute, only while replies are flowing). **"Save requests (one at a time)"** turned on sends none of them; off, the default, sends them only for a reply that is late. The *Extra requests this hour* line on the API Rotation page shows what was really spent. Background jobs (chat names, memory, compression) never send backups or races, and have a budget of their own; an important one also goes **down your list** to another model when your best model is busy, and again before it gives up (your provider may bill those requests). A job KAME does not recognise keeps the old endless wait. `KAME_AUX_UNBOUNDED=1` in the environment gives the conversation's endless wait back to every background job, as in 1.8.2.8.
 
 </details>
 
@@ -370,7 +370,7 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 | `failover_after_seconds` | `60` | *Fallback after*. With `model_switch: timed`, only `0` is read since 1.9.0.7: every reply stays on your chat model, as `never`; any other number works as `auto` (`KAME_FAILOVER_AFTER`) |
 | `reply_notice` | `never` | One line when a reply ends: its time and the model of each step; `switches` = only when a fallback model answered; `always` = every reply. Off by default since 1.9.0.9: Agent Zero shows progress in its own bar, and the chip's menu lists the last replies (`KAME_REPLY_NOTICE`) |
 | `max_total_wait_seconds` | `0` | *Give up after* (advanced): `0` = never give up, wait for a key or use the fallback list; a number gives up with the error after that long (`KAME_MAX_TOTAL_WAIT`) |
-| `hedge_mode` | `adaptive` | Speed: Saver · 1x (`off`) one request at a time; Balanced (`adaptive`) races a late reply on your next model (another key of the same model when no other model can answer); Faster (`max`) is the same as Balanced since 1.9.0.7. A good reply always sends one request; the panel's counter shows the extra requests really sent (`KAME_HEDGE_MODE`) |
+| `hedge_mode` | `adaptive` | "Save requests (one at a time)": off (`adaptive`, the default) a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on (`off`) one request at a time. A saved `max` reads as off. A good reply always sends one request; the panel's counter shows the extra requests really sent (`KAME_HEDGE_MODE`) |
 | `probe_burst_max_legs` | `16` | Not read since 1.9.0.7: a model out of quota is walked one key at a time beside your next model, never in a burst (`KAME_PROBE_BURST`) |
 | `first_token_wait` | `auto` | Wait for the first token: `auto` never cuts a silent request on a timer: a second request races it (your next model at about twice your model's usual first word, 6 s before it is measured, 12 s for a thinking model; alone, another key of the same model after 6 s, 30 s for thinking models, then at its slowest usual first word) and a request still silent after 600 s at least ends as a dead connection; never a local model. Since 1.9.0.7 `timed` and `off` work as `auto` in Agent Zero (`KAME_FIRST_TOKEN_WAIT`) |
 | `stream_silence_timeout_seconds` | `0` | Not read in Agent Zero since 1.9.0.7 (Hermes reads it with `first_token_wait: timed`); kept so an older configuration still loads (`KAME_STREAM_SILENCE_TIMEOUT`) |
@@ -395,7 +395,7 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 | `rotation_disabled` | off | Turn KAME off without uninstalling it (`KAME_ROTATION_DISABLED`) |
 | `spread_disabled` | off | First ready key in the order written, not the least loaded (`KAME_SPREAD_DISABLED`) |
 | `carousel_disabled` | off | One attempt per call; the error goes back to Agent Zero (`KAME_CAROUSEL_DISABLED`) |
-| `hedging_disabled` | off | No request beside a reply, everywhere: one request at a time, as Speed Saver (`KAME_HEDGING_DISABLED`) |
+| `hedging_disabled` | off | No request beside a reply, everywhere: one request at a time, as "Save requests" (`KAME_HEDGING_DISABLED`) |
 | `stream_stitch_disabled` | off | A cut reply starts again instead of continuing (`KAME_STREAM_STITCH_DISABLED`) |
 
 </details>
@@ -451,8 +451,14 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.1.0</b></summary>
+<summary><b>📣 What's new in 1.9.1.1</b></summary>
 
+> **1.9.1.1 — an empty answer moves on, speed remembered, a clearer menu.** A model that answers with nothing is
+> passed over at once for the next model of your list (in a computer-use chat one model had answered empty 46 times,
+> key after key), and waits behind in that chat for a while. Speed is remembered for a week. The chip's menu shows each
+> model's live ring and the last replies; the Fallback models tab saves Agent Zero presets with their lists; the preset
+> list and the model search read well on the dark theme (#1); Events fit a phone; Speed is one switch, "Save requests (one at a time)", off by default. Released with Hermes 1.9.1.1.
+>
 > **1.9.1.0 — the main model comes back, a menu that stays open.** After a busy night the main model is asked again
 > beside your replies, so it comes back as soon as it answers. On a narrow screen the chip's menu inside "More
 > controls" stays open on the way to it, "next reply" names the model KAME will really use, and every model counts
@@ -649,6 +655,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
+| **v1.9.1.1** | Empty answers move on, speed remembered | An empty answer goes to the next model at once and that model waits behind in the chat; speed remembered for a week; token counts per request; the menu's live rings and last replies; presets saved with their lists; Events fit a phone; Speed is one switch, "Save requests" |
 | **v1.9.1.0** | The main comes back, true menu | After a busy night the main model is asked again beside the reply; the chip's menu stays open inside "More controls"; "next reply" is KAME's own choice; every model counts all its provider's keys |
 | **v1.9.0.9** | One list per role | The utility model has its own list and switch (never your chat's list); lists per Agent Zero preset; fallback off per model; the chip's menu with chains, switches, presets and model search; calling and answered shown on the rings; a model not called yet says its keys are not known yet (#1) |
 | **v1.9.0.8** | Tooltips stay; the next reply is your chat's model | Before a chat's first reply its own model is the next reply, its keys known yet or not, and a local model keeps the name you wrote (issue #1); Agent Zero v2.16 redraws its tooltip box each time a text is set; KAME now sets a tooltip only when its text changes and never under the pointer, so the chip's and the page's tooltips stay up (issue #2) |

@@ -67,8 +67,10 @@ def test_the_stored_value_is_still_max_and_still_parses():
     assert S.parse("hedge_mode", "max") == (True, "max", "")
     assert S.parse("hedge_mode", "adaptive")[0] and S.parse("hedge_mode", "off")[0]
     assert S.parse("hedge_mode", "fastest")[0] is False
-    assert [v for v, _l in S.CHOICE_LABELS["hedge_mode"]] == ["off", "adaptive", "max"]
-    assert dict(S.CHOICE_LABELS["hedge_mode"])["max"] == "Faster"
+    # 1.9.1.1 (owner points 124, 125): shown as one switch, off then on; "max" still parses and loads as off
+    assert [v for v, _l in S.CHOICE_LABELS["hedge_mode"]] == ["adaptive", "off"]
+    assert S.SWITCH["hedge_mode"] == ("off", "adaptive")
+    assert "max" not in dict(S.CHOICE_LABELS["hedge_mode"])   # 1.9.1.1: no longer offered; still parses (above)
 
 
 def test_the_setting_sentence_no_longer_says_every_reply_races():

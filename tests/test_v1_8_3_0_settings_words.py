@@ -136,7 +136,12 @@ def test_kind_numbers_defaults_units_and_switches_are_hermes_ones(hermes_key):
         assert default == "never" == row["default"]
     else:
         assert default == row["default"], mine
-    assert tuple(choices or ()) == tuple(row["choice_order"] or ()), mine
+    if mine == "hedge_mode":
+        # 1.9.1.1 (owner points 124, 125): shown as one switch (Hermes "switch"); "max" still parses here and there
+        assert [v for v, _l in S.CHOICE_LABELS[mine]] == row["choice_order"] and S.SWITCH[mine] == ("off", "adaptive")
+        assert set(choices) == {"off", "adaptive", "max"}, mine        # every stored value still parses
+    else:
+        assert tuple(choices or ()) == tuple(row["choice_order"] or ()), mine
     assert env == row["env"], mine
     assert S.IMPACT[mine] == row["impact"], mine
     assert (mine in S.ADVANCED) == bool(row["advanced"]), mine

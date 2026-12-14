@@ -742,7 +742,7 @@ export function nowSentences(view, nowMs, ageS = 0) {
     line2 = `${count(sums.today, "key is", "keys are")} out of quota for today — the others carry on.`;
     tone = "warn";
   } else if (paused) {
-    line2 = `Faster is paused on ${labelOf(view, paused[0])} for ${fmtLeft(paused[1] - nowSec, nowMs)} — a key hit a rate limit.`;
+    line2 = `Backup requests are paused on ${labelOf(view, paused[0])} for ${fmtLeft(paused[1] - nowSec, nowMs)} — a key hit a rate limit.`;
     tone = "warn";
   }
 
@@ -1079,7 +1079,8 @@ export function replyFromRow(row) {
   return { kind: "answered", model, seconds };
 }
 
-const SPEED_LABEL = { adaptive: "Balanced", max: "Faster", off: "Saver" };
+// 1.9.1.1 (owner points 124, 125): Speed is one switch, "Save requests"; only that mode is named on the keys line
+const SPEED_LABEL = { off: "Saving requests" };
 
 /** The route LiteLLM puts in front of a model name when the provider's own name is not the route's
  *  (`google` -> `gemini`); the twin of `_KAME_ROUTE_ALIASES` in the engine. */
@@ -1219,7 +1220,7 @@ export function chipPopover(data, nowMs) {
   const totals = view?.totals || {};
   const speed = SPEED_LABEL[view?.speed?.mode];
   const one = oneCount(view, nowMs);
-  const keysLine = (one.total || one.unknown) ? `${one.phrase}${speed ? ` · Speed: ${speed}` : ""}` : "No pooled key has been used yet";
+  const keysLine = (one.total || one.unknown) ? `${one.phrase}${speed ? ` · ${speed}` : ""}` : "No pooled key has been used yet";
   const models = all.slice(0, CHIP_MODELS_MAX).map((model) => {
     const status = chipRowStatus(model, view, nowMs);
     const isMain = hasList && model.rank === 1;
@@ -1286,6 +1287,8 @@ export function chipMenu(data, nowMs, lane = "main") {
       identity: id,
       index,
       name: modelName({ identity: id }),
+      // 1.9.1.1 (owner point 121): the Overview's own ring, live - a segment per key, the halo while it is asked
+      ring: ringSvg({ identity: id, pool, entry }, view, nowMs),
       status: all ? (all[1] === all[2] ? `${all[2]} ready` : `${all[1]} of ${all[2]}`) : status.text,
       title: status.text,
       tone: status.tone,
@@ -1317,8 +1320,30 @@ export function chipMenu(data, nowMs, lane = "main") {
     rows,
     preset: lanes?.preset || "",
     presets: lanes?.presets || [],
+    replies: menuReplies(view),
     button: "Open Fallback models",
   };
+}
+
+/** 1.9.1.1 (owner point 119): the menu's "Last replies" - the clock, the model, the model it answered for, its first
+ *  word and total time (or why there was no answer). The newest first, up to MENU_REPLIES_MAX. Pure. */
+export const MENU_REPLIES_MAX = 4;
+export function menuReplies(view) {
+  const secs = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
+  return (view?.replies || []).slice(0, MENU_REPLIES_MAX).map((row) => {
+    const first = secs(row.first_s);
+    const total = secs(row.total_s);
+    const forName = row.for ? String(row.for_name || modelName({ identity: row.for })) : "";
+    return {
+      time: clockOf(row.at),
+      model: String(row.name ?? row.model ?? ""),
+      forName,
+      failed: Boolean(row.failed),
+      times: row.failed
+        ? String(row.reason || "no answer")
+        : [first === null ? "" : first.toFixed(1), total === null ? "" : `${total.toFixed(1)} s`].filter(Boolean).join(" / "),
+    };
+  });
 }
 
 // -- 1.9.0.7.1 (issue #2): nothing under the pointer changes while its tooltip is read -----------------------------

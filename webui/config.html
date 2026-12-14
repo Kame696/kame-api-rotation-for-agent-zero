@@ -106,14 +106,14 @@
       <div class="section-description">How API Rotation keeps answers fast. Already tuned; the first two are the ones worth knowing.</div>
       <div class="field">
         <div class="field-label">
-          <div class="field-title">Speed <span style="opacity:.55;font-size:.8em">●●● High</span></div>
-          <div class="field-description">Whether API Rotation races a late reply with your next model. The line under the buttons says what the chosen mode does.<br><i>When to change it: Leave on Balanced. Saver if every extra request costs you money. Faster is the same as Balanced since 1.9.0.7.</i></div>
+          <div class="field-title">Save requests (one at a time) <span style="opacity:.55;font-size:.8em">●●● High</span></div>
+          <div class="field-description">Off (default): when a model is slow, API Rotation asks a second key or model beside it and shows the first answer. On: one request at a time, never more.<br><i>When to change it: Leave off. Turn on only if every extra request costs you money.</i></div>
         </div>
-        <div class="field-control"><select x-model="config.hedge_mode" x-init="if (config.hedge_mode === undefined || config.hedge_mode === null) config.hedge_mode = 'adaptive'"><option value="off">Saver · 1x</option><option value="adaptive">Balanced</option><option value="max">Faster = Balanced</option></select>
+        <div class="field-control"><label class="toggle"><input type="checkbox" :checked="config.hedge_mode === 'off'" @change="config.hedge_mode = $event.target.checked ? 'off' : 'adaptive'" x-init="if (config.hedge_mode === undefined || config.hedge_mode === null) config.hedge_mode = 'adaptive'" /><span class="toggler"></span></label>
           <div class="field-description" x-show="config.hedge_mode === 'off'">One request at a time, never more: the cheapest, and a slow reply simply waits.</div>
-          <div class="field-description" x-show="config.hedge_mode === 'adaptive'">A reply that is late is raced on your next model and the first to answer is shown; the counter below shows what was really spent.</div>
-          <div class="field-description" x-show="config.hedge_mode === 'max'">Since 1.9.0.7 the same as Balanced: one decision sets when a late reply is raced, for both.</div>
-          <div class="field-description" x-show="config.hedge_mode !== 'off'">Balanced and Faster may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time - the counter below shows what was really spent.</div></div>
+          <div class="field-description" x-show="config.hedge_mode === 'adaptive'">When a model is slow, API Rotation asks a second key or model beside it and shows the first answer; the line below shows what was really spent.</div>
+          <div class="field-description" x-show="config.hedge_mode === 'max'">When a model is slow, API Rotation asks a second key or model beside it and shows the first answer; the line below shows what was really spent.</div>
+          <div class="field-description" x-show="config.hedge_mode !== 'off'">It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time - the line below shows what was really spent.</div></div>
       </div>
       <div class="field">
         <div class="field-label">

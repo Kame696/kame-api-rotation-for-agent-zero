@@ -90,6 +90,12 @@ def field(r, also=""):
         ctl = f'<input type="number" {extra} x-model.number="config.{name}" {init} />'
     elif kind == "line":
         ctl = f'<input type="text" style="width:100%;font-family:monospace" x-model="config.{name}" {init} />'
+    elif kind == "choice" and name in getattr(table, "SWITCH", {}):
+        # 1.9.1.1 (owner points 124, 125): a choice shown as one switch - checked stores the "on" value
+        on, off = table.SWITCH[name]
+        ctl = (f'<label class="toggle"><input type="checkbox" :checked="config.{name} === \'{on}\'" '
+               f'@change="config.{name} = $event.target.checked ? \'{on}\' : \'{off}\'" {init} />'
+               f'<span class="toggler"></span></label>')
     elif kind == "choice":
         opts = "".join(f'<option value="{c[0]}">{c[1]}</option>' if isinstance(c, tuple)
                        else f'<option value="{c}">{c}</option>' for c in extra)

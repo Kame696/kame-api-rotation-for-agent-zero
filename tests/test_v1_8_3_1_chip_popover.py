@@ -147,7 +147,7 @@ def test_a_ready_pool_reads_as_one_sentence_a_count_and_three_rows():
     assert v["sentence"] == "Ready - next reply: main-model"
     # 1.8.4.0 (U1): one count everywhere - the keys of the model that answers the next reply (3), not
     # the sum over every model (7)
-    assert v["keysLine"] == "3 of 3 keys ready · Speed: Balanced"
+    assert v["keysLine"] == "3 of 3 keys ready"          # 1.9.1.1: only "Saving requests" is named (owner point 124)
     assert [m["name"] for m in v["models"]] == ["main-model", "second", "third"]
     assert v["models"][0]["tags"] == ["main"] and v["models"][1]["tags"] == []
     assert [m["status"] for m in v["models"]] == ["3 of 3 ready", "3 of 3 ready", "1 of 1 ready"]
@@ -173,8 +173,9 @@ def test_a_refused_key_is_said_in_the_row_the_sentence_and_the_retired_paragraph
 
 
 def test_the_speed_mode_is_said_in_one_word():
-    assert popover(report(speed={"mode": "max"}))["keysLine"].endswith("Speed: Faster")
-    assert popover(report(speed={"mode": "off"}))["keysLine"].endswith("Speed: Saver")
+    # 1.9.1.1 (owner points 124, 125): one switch, "Save requests"; the line names only that mode
+    assert popover(report(speed={"mode": "max"}))["keysLine"] == "3 of 3 keys ready"
+    assert popover(report(speed={"mode": "off"}))["keysLine"].endswith(" · Saving requests")
 
 
 def test_the_live_line_is_the_sentence_while_a_call_runs():

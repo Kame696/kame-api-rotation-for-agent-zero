@@ -70,6 +70,8 @@ def _settings_meta():
             "choice_footnote": getattr(table, "CHOICE_FOOTNOTE", {}).get(name, ""),
             "choice_order": [v for v, _l in getattr(table, "CHOICE_LABELS", {}).get(name, ())] or None,
             "depends_on": list(getattr(table, "DEPENDS_ON", {}).get(name, ())) or None,
+            # 1.9.1.1: a choice shown as one switch, [value when on, value when off] (Hermes' "switch")
+            "switch": list(getattr(table, "SWITCH", {}).get(name, ())) or None,
         })
     return rows
 

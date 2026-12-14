@@ -59,7 +59,8 @@ ROLES = (LEAD, LEG, PROBE, RETRY)
 R_LEAD, R_HEALTHY, R_COLD, R_SICK = "lead", "healthy", "cold", "sick"           # usable, in this order (R1-R4)
 R_FASTER = "faster"          # R1a: the entry that beat a slow main leads before it while the main's window runs
 R_PROBE_DUE = "probe_due"                                                         # busy, its probe is due (R6)
-USABLE = (R_LEAD, R_FASTER, R_HEALTHY, R_COLD, R_SICK)
+R_EMPTY = "empty_held"       # 1.9.1.1 K1: answered empty in this conversation; usable, after every other usable one
+USABLE = (R_LEAD, R_FASTER, R_HEALTHY, R_COLD, R_SICK, R_EMPTY)
 #: Excluded (R5): busy, missing, spent (every key's day), resting (every free key rests), in_use (every free key
 #: already carries a leg of this call), window (too big), refused (this request), lock, foreign (not servable here).
 TERMINAL = ("refused", "missing", "window")
@@ -102,6 +103,8 @@ DROP_REST_SMALL_POOL_S = 5.0
 DEAD_TWICE_S = 600.0         # a second dead request on a model within this is its busy sign (STATE 73)
 SMALL_POOL = 3
 MISSING_S = 6 * 3600.0       # model_missing
+EMPTY_HOLD_S = 600.0         # 1.9.1.1 K1: a model that answered empty waits behind in that conversation; doubles
+EMPTY_HOLD_MAX_S = 3600.0    # while it repeats, up to this; an answer of it there ends it (owner point 117)
 DAY_WALK_KEYS = 4            # D1: keys of a main refused for the day asked per call, beside the reply (0003)
 COLD_LEG_S = 6.0             # the leg trigger of a model with no first words learned (1.9.0.6 stream_triggers)
 COLD_LEG_REASONING_S = 30.0  # the same for a model that thinks
@@ -247,6 +250,11 @@ class CallState:
     bad_keys: set = field(default_factory=set)        # (entry or "*", key) refused for this call
     copies: List[Tuple[float, str]] = field(default_factory=list)   # (sent at, domain): this call's own copies (L5)
     second_keys: set = field(default_factory=set)     # R7: the models this call asked on a second key after a 503
+    empty_noted: set = field(default_factory=set)     # K1: the models whose empty answer the ledger holds (once)
+
+    def empty_entries(self) -> set:
+        """K1: the models that answered empty in this call."""
+        return {r.entry for r in self.refusals if r.kind == EMPTY}
 
     def open(self, action: Action, key: str, at: float) -> Leg:
         """Note a request the port sent for ``action`` on ``key``."""
@@ -428,6 +436,7 @@ class Ledger:
         self._window: Dict[str, int] = {}                      # entry -> a prompt size it refused
         self._legs: Dict[str, deque] = {}                      # lead entry -> legs per lead call (last N calls)
         self._slow: Dict[str, List[Any]] = {}                  # main entry -> [since, n, last, by] (R1a); n 0: ended
+        self._empty: Dict[Tuple[str, str], List[float]] = {}   # (entry, conv) -> [held until (monotonic), n] (K1)
         self._cleared = 0.0                                     # when Clear pool last ran (wall; 0.0: never)
 
     # -- time ----------------------------------------------------------------------------------------------------
@@ -565,6 +574,7 @@ class Ledger:
             with self._lk:
                 self._end(self._models, entry, now)
                 self._end(self._slow, entry, now, slow=True)
+                self._empty.pop((entry, conv), None)          # K1: it answered in this conversation
                 row = self._q.get((key, b))
                 if row is not None and (row[1] or row[2]) and (sent_at is None or self._to_wall(sent_at) >= row[3]):
                     row[0] = [[now, 1]]
@@ -573,6 +583,27 @@ class Ledger:
                     row[3] = self._to_wall(now)
         except Exception as exc:  # noqa: BLE001
             _internal(exc)
+
+    def empty(self, entry: str, conv: str, at: Optional[float] = None) -> None:
+        """K1 (1.9.1.1, owner point 117): ``entry`` answered empty in ``conv``: it waits behind every other usable
+        model there for ``EMPTY_HOLD_S``, doubled each time it repeats (at most ``EMPTY_HOLD_MAX_S``); an answer of it
+        in that conversation ends the hold. Once per call (``next_action`` notes it)."""
+        try:
+            now = self._now(at)
+            with self._lk:
+                row = self._empty.get((entry, conv))
+                n = 1.0 if row is None else row[1] + 1.0
+                hold = min(EMPTY_HOLD_MAX_S, EMPTY_HOLD_S * 2.0 ** (n - 1.0))
+                self._empty[(entry, conv)] = [now + hold, n]
+                for k, v in list(self._empty.items()):
+                    if v[0] + EMPTY_HOLD_MAX_S < now:
+                        del self._empty[k]                  # long over: forget, so the table stays small
+        except Exception as exc:  # noqa: BLE001
+            _internal(exc)
+
+    def empty_until(self, entry: str, conv: str, now: Optional[float] = None) -> float:
+        row = self._empty.get((entry, conv))
+        return row[0] if row is not None else 0.0
 
     def serving(self, entry: str) -> None:
         """R6: a probe that lost the race was heard to its first working chunk (text, a tool call or reasoning): its
@@ -921,6 +952,38 @@ def _keep_later(table: Dict[str, List[Any]], entry: str, row: List[Any]) -> None
 
 
 # ------------------------------------------------------------------------------------------------------- the stats
+class _OneRead:
+    """1.9.1.1: one decision reads each model's record once. K3 and the three or four rankings of one decision asked
+    the port's record (Hermes: a path and a file stat each time) up to 666 times in one storm turn, about 50 ms a
+    request (tests/test_1_9_1_1_one_read_per_decision.py). The record cannot change inside one decision; nothing is
+    kept between decisions. A read that raises is not kept (the caller reads it as nothing known, as before)."""
+
+    __slots__ = ("_stats", "_seen")
+
+    def __init__(self, stats: Any) -> None:
+        self._stats = stats
+        self._seen: Dict[Tuple[Any, ...], Any] = {}
+
+    def answer_rate(self, entry: str) -> Any:
+        k = ("rate", entry)
+        if k not in self._seen:
+            self._seen[k] = self._stats.answer_rate(entry)
+        return self._seen[k]
+
+    def first_word_q(self, entry: str, q: float) -> Any:
+        k = ("words", entry, q)
+        if k not in self._seen:
+            self._seen[k] = self._stats.first_word_q(entry, q)
+        return self._seen[k]
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._stats, name)
+
+
+def _one_read(stats: Any) -> Any:
+    return stats if stats is None or isinstance(stats, _OneRead) else _OneRead(stats)
+
+
 def _rate(stats: Any, entry: str) -> Tuple[float, int]:
     """(answer rate (a+1)/(n+2), judged outcomes n). A stats object that fails reads as nothing known."""
     try:
@@ -1076,23 +1139,44 @@ def _calm_key(c: Candidate, stats: Any, i: int, main: Optional[bool] = None) -> 
     """The calm order of R1-R4 as one key (lower first), ``i`` the list index: ``(0)`` the main, ``(1, E)`` warm
     healthy, ``(2, -rate)`` cold (rate (a+1)/(n+2), 0.5 never judged, so unmeasured models keep the user's order),
     ``(3, E)`` warm sick. R3, R6's probe test and the probe-due order all use it (B0.4 C5). ``main`` False places a
-    main candidate by its record (a second main of the list, after the first has the lead)."""
+    main candidate by its record (a second main of the list, after the first has the lead).
+
+    1.9.1.1 K3 (owner point 125, study C6): a model cold in the last RATE_FRESH_S whose first words are remembered (the
+    last 20 of 7 days) is placed among the warm healthy ones by E with its prior rate (an unjudged model's E is twice
+    its median): his 12-13, 3.6 (3 s median on 12-12) asked twice while legs went to a warm 3.8 at 20 s."""
     if c.main if main is None else main:
         return (0, 0.0, i)
     rate, n = _rate(stats, c.entry)
     if n < WARM_MIN:
+        if _q(stats, c.entry, 0.5) is not None:
+            return (1, _e(stats, c.entry), i)
         return (2, -rate, i)
     if rate >= SICK_RATE:
         return (1, _e(stats, c.entry), i)
     return (3, _e(stats, c.entry), i)
 
 
+def _r1a(ranked: List[Tuple[Candidate, str]], main: str, ledger: Ledger, now: float) -> None:
+    """R1a: a slow main yields first place, while its window runs, to the usable entry that beat it; the main is
+    second and nothing else moves. When that entry is excluded, or held for an empty answer (K1), R1 holds."""
+    st = ledger.slow_state(main, now)
+    if st is not None and st[0]:
+        j = next((j for j, (c, w) in enumerate(ranked) if j > 0 and c.entry == st[1] and w != R_EMPTY), None)
+        if j is not None:
+            c, _w = ranked.pop(j)
+            ranked.insert(0, (c, R_FASTER))
+
+
 def _rank(cands, ledger, stats, now, call=None, conv=None, schedule=None, reuse=False):
     conv = call.conv if call is not None else (conv or "")
     schedule = tuple(schedule) if schedule else _schedule(cands)
     lead, usable, due, out = [], [], [], []
+    held = call.empty_entries() if call is not None else set()
     for i, c in enumerate(cands):
         why = _exclusion(c, ledger, now, call, conv, schedule, reuse)
+        if why is None and (c.entry in held or ledger.empty_until(c.entry, conv) > now):
+            usable.append(((4, 0.0, i), c, R_EMPTY))             # K1: behind every other usable model
+            continue
         if why is None:
             if c.main and not lead:
                 lead.append(c)                                   # R1
@@ -1106,14 +1190,7 @@ def _rank(cands, ledger, stats, now, call=None, conv=None, schedule=None, reuse=
     ranked = [(c, R_LEAD) for c in lead]
     ranked += [(c, why) for _k, c, why in sorted(usable, key=lambda t: t[0])]
     if lead:
-        # R1a: a slow main yields first place, while its window runs, to the usable entry that beat it; the main is
-        # second and nothing else moves. When that entry is excluded, R1 holds.
-        st = ledger.slow_state(lead[0].entry, now)
-        if st is not None and st[0]:
-            j = next((j for j, (c, _w) in enumerate(ranked) if j > 0 and c.entry == st[1]), None)
-            if j is not None:
-                c, _w = ranked.pop(j)
-                ranked.insert(0, (c, R_FASTER))
+        _r1a(ranked, lead[0].entry, ledger, now)
     ranked += [(c, R_PROBE_DUE) for _k, c in sorted(due, key=lambda t: t[0])]
     return ranked + out
 
@@ -1122,7 +1199,7 @@ def rank(cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float, cal
          conv: Optional[str] = None, schedule: Optional[Sequence[float]] = None) -> List[Tuple[Candidate, str]]:
     """Every candidate with its place (R1-R4 usable, then R6 probe-due, then R5 excluded with the reason)."""
     try:
-        return _rank(list(cands), ledger, stats, now, call=call, conv=conv, schedule=schedule)
+        return _rank(list(cands), ledger, _one_read(stats), now, call=call, conv=conv, schedule=schedule)
     except Exception as exc:  # noqa: BLE001
         _internal(exc)
         return []
@@ -1619,7 +1696,11 @@ def _next_action(cs: CallState, cands: Sequence[Candidate], ledger: Ledger, stat
 def next_action(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float) -> Action:
     """The one thing to do now for this call (sections 1.3-1.5). Never raises."""
     try:
-        return _next_action(call_state, cands, ledger, stats, now)
+        for r in call_state.refusals:                      # K1: an empty answer holds its model in this conversation
+            if r.kind == EMPTY and r.entry not in call_state.empty_noted:
+                call_state.empty_noted.add(r.entry)
+                ledger.empty(r.entry, call_state.conv, at=r.at)
+        return _next_action(call_state, cands, ledger, _one_read(stats), now)
     except Exception as exc:  # noqa: BLE001
         _internal(exc)
         return Action("wait", until=now + INTERNAL_WAIT_S, why="internal")

@@ -60,6 +60,8 @@ const FALLBACK_SET = "/plugins/api_rotation_by_kame/kame_fallback_set";
 // 1.9.0.9 (owner point 90): Agent Zero's own model settings, the same calls its model settings page makes
 const MODEL_CONFIG_GET = "/plugins/_model_config/model_config_get";
 const MODEL_CONFIG_SET = "/plugins/_model_config/model_config_set";
+// 1.9.1.1 (owner point 120): Agent Zero's own presets (its preset manager uses the same API; a preset holds no key)
+const MODEL_PRESETS = "/plugins/_model_config/model_presets";
 const MODEL_CONFIG = "/plugins/_model_config/webui/model-config-store.js";
 const REFRESH_MS = 1000;       // 1.8.3.1 (D4): as often as the Hermes panel (a status read costs ~2 ms)
 const SEARCH_DEBOUNCE_MS = 250;
@@ -383,6 +385,10 @@ const model = {
   editLane: "main",
   editPreset: "",
   ownDraft: false,
+  // 1.9.1.1 (owner point 120): Agent Zero's presets as its API gives them, and the name typed for a new one
+  a0Presets: [],
+  presetName: "",
+  presetBusy: false,
   hasSearch: false,
   providers: [],
   _timer: null,
@@ -1121,7 +1127,9 @@ const model = {
   /** What the percentages leave out; not shown for the cheapest answer (the first one). */
   choiceFoot(m) {
     const chosen = String(this.value(m.name));
-    return m.choice_footnote && chosen !== (m.choice_order || [])[0] ? m.choice_footnote : "";
+    // 1.9.1.1: a switch's cheapest answer is its "on" value ("Save requests"), not the first of its order
+    const cheapest = Array.isArray(m.switch) ? m.switch[0] : (m.choice_order || [])[0];
+    return m.choice_footnote && chosen !== cheapest ? m.choice_footnote : "";
   },
   choiceSentence(m) {
     return [this.choiceNote(m), this.choiceFoot(m)].filter(Boolean).join(" ");
@@ -1474,6 +1482,127 @@ const model = {
   async setNoFallback(identity, on) {
     await this.laneCall({ op: "no_fallback", model: identity, on: !!on });
   },
+  // -- 1.9.1.1 (owner point 120; mockup audit/2026-12-13-1.9.1.1-mockups, panel 2): a preset = the main model + its
+  // fallback lists (+ the utility model). Saved in Agent Zero's own presets (`model_presets`, the API its preset manager
+  // uses: a preset never holds a key); the lists are KAME's per-preset lists (`kame_fallback_set` with `preset`).
+
+  async loadA0Presets() {
+    try {
+      const res = await callJsonApi(MODEL_PRESETS, { action: "get" });
+      if (res?.ok && Array.isArray(res.presets)) this.a0Presets = res.presets;
+    } catch (_e) { /* Agent Zero without presets: the bar stays as it was */ }
+  },
+  /** "gemini-4-hydrogen → 4 fallbacks · utility gemini-3.5-flash-lite" for one of Agent Zero's presets. Pure on state. */
+  presetLine(preset) {
+    const lanes = this.view?.lanes || {};
+    const own = lanes.preset_lists?.[preset?.name] || {};
+    const count = (lane) => (own[lane] !== undefined ? own[lane] : lanes.plain?.[lane] || []).length;
+    const head = String(preset?.chat?.name || "");
+    const util = String(preset?.utility?.name || "");
+    const n = count("main");
+    return [head ? `${head} → ${n} ${n === 1 ? "fallback" : "fallbacks"}` : "", util ? `utility ${util}` : ""]
+      .filter(Boolean).join(" · ");
+  },
+  /** The lists a preset of `name` should keep: the preset shown in the editor's own lists, when it has them. */
+  _listsOf(name) {
+    const own = this.view?.lanes?.preset_lists?.[name] || {};
+    return ["main", "utility"].filter((lane) => own[lane] !== undefined).map((lane) => ({ lane, rows: own[lane] }));
+  },
+  /** The model slots of Agent Zero's settings in use, as a preset's slots (what its own "save as preset" stores). */
+  async _slotsNow() {
+    const got = await callJsonApi(MODEL_CONFIG_GET, {});
+    const config = got?.config;
+    if (!config || typeof config !== "object") throw new Error("Agent Zero's model settings did not answer");
+    const slots = {};
+    for (const [slot, section] of [["chat", "chat_model"], ["utility", "utility_model"], ["vision", "vision_model"],
+                                   ["embedding", "embedding_model"]]) {
+      if (config[section] && typeof config[section] === "object") slots[slot] = { ...config[section] };
+    }
+    return slots;
+  },
+  async _savePresets(presets, renames) {
+    const res = await callJsonApi(MODEL_PRESETS, { action: "save", presets, ...(renames ? { renames } : {}) });
+    if (!res || res.ok === false) throw new Error(res?.error || "not saved");
+    this.a0Presets = Array.isArray(res.presets) ? res.presets : presets;
+  },
+  async _copyLists(lists, name) {
+    for (const { lane, rows } of lists) {
+      await callJsonApi(FALLBACK_SET, { rows: rows.map((r) => ({ provider: r.provider, name: r.name, api_base: r.api_base || "" })),
+                                        lane, preset: name });
+    }
+  },
+  async _presetStep(work, done) {
+    if (this.presetBusy) return;
+    this.presetBusy = true;
+    try {
+      await work();
+      this.message = done;
+      this.rowsNote = done;
+      await this.refresh();
+      await this.loadA0Presets();
+    } catch (e) {
+      this.message = `not saved (${e?.message || e})`;
+      this.rowsNote = this.message;
+    } finally {
+      this.presetBusy = false;
+    }
+  },
+  /** "Save as new preset": the models in use now and the lists on screen, under a new name. */
+  async saveAsPreset() {
+    const name = String(this.presetName || "").trim();
+    if (!name) { this.rowsNote = "Type a name for the new preset first."; return; }
+    await this.loadA0Presets();
+    if (this.a0Presets.some((p) => String(p.name || "").toLowerCase() === name.toLowerCase())) {
+      this.rowsNote = `A preset named "${name}" exists: choose it and use Update, or type another name.`;
+      return;
+    }
+    const lists = this._listsOf(this.editPreset);
+    await this._presetStep(async () => {
+      await this._savePresets([...this.a0Presets, { name, ...(await this._slotsNow()) }]);
+      await this._copyLists(lists, name);
+      this.presetName = "";
+      this.setEditPreset(name);
+    }, `Preset "${name}" saved: your models now and ${lists.length ? "the lists on screen" : "the default lists"}.`);
+  },
+  /** "Update": the chosen preset takes the models in use now (its lists are edited below, as before). */
+  async updatePreset() {
+    const name = this.editPreset;
+    if (!name) return;
+    await this._presetStep(async () => {
+      const slots = await this._slotsNow();
+      await this._savePresets(this.a0Presets.map((p) => (String(p.name) === name ? { ...p, ...slots, name } : p)));
+    }, `Preset "${name}" now holds the models in use.`);
+  },
+  /** "Rename": Agent Zero moves every chat that uses it; KAME moves its lists to the new name. */
+  async renamePreset() {
+    const from = this.editPreset;
+    const to = String(this.presetName || "").trim();
+    if (!from || !to || from === to) { this.rowsNote = "Type the new name first."; return; }
+    if (this.a0Presets.some((p) => String(p.name || "").toLowerCase() === to.toLowerCase())) {
+      this.rowsNote = `A preset named "${to}" exists.`;
+      return;
+    }
+    const lists = this._listsOf(from);
+    await this._presetStep(async () => {
+      await this._savePresets(this.a0Presets.map((p) => (String(p.name) === from ? { ...p, name: to } : p)), [{ from, to }]);
+      await this._copyLists(lists, to);
+      for (const { lane } of lists) await callJsonApi(FALLBACK_SET, { op: "use_plain", lane, preset: from });
+      this.presetName = "";
+      this.setEditPreset(to);
+    }, `Preset "${from}" is now "${to}".`);
+  },
+  /** "Delete": Agent Zero sends its chats back to Default; KAME drops the preset's own lists. */
+  async deletePreset() {
+    const name = this.editPreset;
+    if (!name || name === "Default") return;
+    const lists = this._listsOf(name);
+    await this._presetStep(async () => {
+      await this._savePresets(this.a0Presets.filter((p) => String(p.name) !== name));
+      for (const { lane } of lists) await callJsonApi(FALLBACK_SET, { op: "use_plain", lane, preset: name });
+      this.setEditPreset("");
+    }, `Preset "${name}" deleted; its chats use Default.`);
+  },
+
   async laneCall(body) {
     try {
       const res = await callJsonApi(FALLBACK_SET, body);
