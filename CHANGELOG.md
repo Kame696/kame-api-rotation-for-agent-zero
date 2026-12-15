@@ -1,5 +1,32 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.1.3 - The main model leads again only when it is as fast (2026-12-15)
+
+Released with Hermes 1.9.1.3.
+
+- **A main model that comes back slow does not take the lead back.** Since 1.9.1.0 the main model, once it answered
+  again beside a reply after a busy spell, led the next reply at once, even when it now took several times longer
+  than the model that had been answering. Now the answer it gives beside
+  the reply is timed: within twice the other model's first word, it leads again at once, as before; slower, the next
+  replies start on the faster model for a while (30 s, then 1, 2, 4 and at most 5 minutes) and the main is tried
+  first again after that. Nothing waits for this: the times are the ones the request already gave.
+  When that window is over and the main leads again, its own first word is timed the same way against the faster
+  model's usual one: still twice as slow or more, the window starts again, one step longer, instead of ending (until
+  now any answer of the main ended it, so a main back slow led reply after reply at its slow pace).
+- **The chip's menu is shorter.** The "Agent Zero preset" list and the model search are gone from the menu (the
+  Fallback models tab keeps them; the chat's model is changed in Agent Zero's own model field). Each row says its
+  state in a word or two ("14 ready", "8 of 14", "busy earlier") and the whole sentence in its tooltip, so a long
+  state no longer cuts the model's name.
+- **"Overloaded" says "overloaded".** A model the provider called overloaded (503, 529) read "busy earlier" in grey
+  here even while its wait ran, because the page read only the window a lost race opens; Hermes read the decision
+  core's own wait and said "overloaded · asked again in ..." in yellow. Agent Zero now reads the same wait, and once it
+  is over both ports say "overloaded earlier" in yellow, on the menu's row and on the Overview (the page's line still
+  says "Nothing wrong.": a list model may stay so for days). A 429 is a key's limit in both, never "overloaded".
+- **"Events ›" beside "Last replies"** opens the API Rotation window on its Events tab.
+- **The ring that pulses is the model being asked.** While another model answered because the main was busy, the
+  halo stayed on the main; it now marks every model asked at that moment, and only the one answering once a reply
+  started.
+
 ## 1.9.1.2 - The mini menu says what the Overview says (2026-12-14)
 
 Released with Hermes 1.9.1.2.

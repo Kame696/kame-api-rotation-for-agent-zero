@@ -28,7 +28,8 @@ def test_a_model_the_core_holds_busy_is_never_the_next_reply():
     out = run_js("return [V.nextReplyModel(V.ringModels(data.v).main, data.v, data.n * 1000)?.pool?.identity,"
                  " V.modelState(V.ringModels(data.v).main[1], data.v, data.n * 1000)];", {"v": data["view"], "n": NOW})
     assert out[0] == "gemini:main-model"
-    assert out[1] == {"tone": "quiet", "word": "busy earlier — asked again before it is used"}
+    # 1.9.1.3: the word says "overloaded" in yellow (both ports alike)
+    assert out[1] == {"tone": "warn", "word": "overloaded earlier — asked again before it is used"}
 
 
 def test_the_cores_own_choice_wins():

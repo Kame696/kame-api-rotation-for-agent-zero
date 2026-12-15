@@ -265,8 +265,9 @@ def test_the_chip_draws_the_popover_from_that_model_and_the_per_key_blocks_are_g
     # the Main model | Utility model switch, the lane's numbered models, the preset, the button
     store = (ROOT / "webui" / "kame-rotation-store.js").read_text(encoding="utf-8")
     assert "chipMenu(" in store and "chipPopover(" in (ROOT / "webui" / "kame-view.js").read_text(encoding="utf-8")
-    for section in ("$store.kameRotation.menu", "Main model", "Utility model", "p.rows", "Agent Zero preset", "p.button"):
+    for section in ("$store.kameRotation.menu", "Main model", "Utility model", "p.rows", "p.button"):
         assert section in CHIP_HTML, section
+    assert "Agent Zero preset" not in CHIP_HTML     # 1.9.1.3 (owner point 134): the preset left the menu
     assert "kame-rot-pool" not in CHIP_HTML.split("<style>", 1)[0], "the per-key blocks stay on the full page"
     assert "view.providers" not in CHIP_HTML and "kame-rot-key" not in CHIP_HTML.split("<style>", 1)[0]
 

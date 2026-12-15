@@ -312,8 +312,9 @@ export function modelState(model, view, nowMs) {
         };
   }
   // 1.9.1.0 defect E (owner point 112): the decision core still holds it busy (its wait is over, it is not asked until
-  // a probe or a leg asks it), so it is not the next reply. Not a warning: a list model may stay so for days.
-  if (entry?.marked) return { tone: "quiet", word: "busy earlier — asked again before it is used" };
+  // a probe or a leg asks it), so it is not the next reply. 1.9.1.3: it says "overloaded" in yellow, as while its wait
+  // ran, in both ports alike; "busy earlier" in grey read as another state.
+  if (entry?.marked) return { tone: "warn", word: "overloaded earlier — asked again before it is used" };
   const counts = keyCounts(pool);
   const ready = counts.r + counts.f;
   const total = pool.keys ?? 0;
@@ -332,8 +333,15 @@ export function modelState(model, view, nowMs) {
 }
 
 function isAnswering(model, view) {
-  const id = view?.activity?.identity;
-  return Boolean(id) && Boolean(model.pool) && namesMatch(model.pool.identity, id);
+  const activity = view?.activity;
+  if (!model.pool) return false;
+  // 1.9.1.3: the models the reply really asks now (its lead, a leg, a probe; the winner once one won). Before, the
+  // model the reply started on was lit even while it was held busy and another model answered in its place.
+  if (Array.isArray(activity?.asking)) {
+    return activity.asking.some((id) => namesMatch(model.pool.identity, id));
+  }
+  const id = activity?.identity;
+  return Boolean(id) && namesMatch(model.pool.identity, id);
 }
 
 /** 1.9.0.9 (decisions/0009, owner point 84): seconds a ring stays marked "answered just now" after its reply. */
@@ -712,7 +720,8 @@ export function nowSentences(view, nowMs, ageS = 0) {
   );
   const busyModel = models.find((model) => {
     const word = modelState(model, view, nowMs).word;
-    return word.startsWith("overloaded") || word.startsWith("slow");
+    // 1.9.1.3: "overloaded earlier" (the wait is over) is the row's word, not a line of its own: it may stay for days
+    return (word.startsWith("overloaded") && !word.startsWith("overloaded earlier")) || word.startsWith("slow");
   });
   const paused = Object.entries(view?.speed?.paused_until || {}).find(([, until]) => until > nowSec);
   let line2 = "Nothing wrong.";
@@ -1136,7 +1145,7 @@ export function chipRowStatus(model, view, nowMs) {
   }
   // 1.9.1.2 (owner point 132): the core holds it busy (1.9.1.0 defect E), as the Overview and Hermes' menu say; the
   // menu said "14 ready" beside an Overview saying "busy earlier" in his Agent Zero after a 503 storm
-  if (entry?.marked) return { text: "busy earlier · asked again before it is used", tone: "quiet" };
+  if (entry?.marked) return { text: "overloaded earlier · asked again before it is used", tone: "warn" };   // 1.9.1.3
   const counts = keyCounts(pool);
   const ready = counts.r + counts.f;
   const total = pool.keys ?? 0;
@@ -1153,6 +1162,18 @@ export function chipRowStatus(model, view, nowMs) {
     return { text: Number.isFinite(soonest) ? `resting · back in ${durationWords(soonest)}` : "resting", tone: "bad" };
   }
   return { text: `${ready} of ${total} ready`, tone: ready === total ? "good" : "warn" };
+}
+
+/** 1.9.1.3 (owner point 137): the short word a menu row shows on the right of its model; the whole status is its
+ *  tooltip. A long status took the row's width and cut the model's name ("overloaded earlier · asked again before it is
+ *  used" left "ge…"). "3 of 3 ready" reads "3 ready", "2 of 3 ready" reads "2 of 3". Pure. */
+export function chipRowWord(text) {
+  const t = String(text || "");
+  const all = /^(\d+) of (\d+) ready$/.exec(t);
+  if (all) return all[1] === all[2] ? `${all[2]} ready` : `${all[1]} of ${all[2]}`;
+  const refused = /^(\d+) keys? refused\b/.exec(t);
+  if (refused) return `${refused[1]} refused`;
+  return t.split(" · ")[0].replace(/\s*\(.*\)\s*$/, "").trim();
 }
 
 /** A small ring for a popover row, as SVG text (Alpine cannot repeat an element inside an <svg>): one arc
@@ -1268,7 +1289,8 @@ export function chipPopover(data, nowMs) {
 
 /** 1.9.0.9 (owner points 94, 100; mockup audit/2026-12-07-ui-review-mockups/mini.png): the chip's menu in the order
  *  both ports share - the state, the keys line, the Main model | Utility model switch with its fallback switch, the
- *  lane's models numbered from 0 with their keys, the preset, the button. `lane` is "main" or "utility". Pure. */
+ *  lane's models numbered from 0 with their keys, the last replies, the button. `lane` is "main" or "utility". Pure.
+ *  1.9.1.3 (owner point 134): no preset and no model search - Agent Zero has both, and its chat's model is model 0. */
 export function chipMenu(data, nowMs, lane = "main") {
   const base = chipPopover(data, nowMs);
   const view = data?.view || {};
@@ -1285,14 +1307,13 @@ export function chipMenu(data, nowMs, lane = "main") {
     const pool = poolOf(view, id);
     const entry = entries.find((e) => namesMatch(e.identity, id));
     const status = chipRowStatus({ entry, pool }, view, nowMs);
-    const all = /^(\d+) of (\d+) ready$/.exec(status.text);
     return {
       identity: id,
       index,
       name: modelName({ identity: id }),
       // 1.9.1.1 (owner point 121): the Overview's own ring, live - a segment per key, the halo while it is asked
       ring: ringSvg({ identity: id, pool, entry }, view, nowMs),
-      status: all ? (all[1] === all[2] ? `${all[2]} ready` : `${all[1]} of ${all[2]}`) : status.text,
+      status: chipRowWord(status.text),
       title: status.text,
       tone: status.tone,
       noFallback: off.has(id),
@@ -1321,8 +1342,6 @@ export function chipMenu(data, nowMs, lane = "main") {
     fallbackOn: lane === "utility" ? lanes?.utility_fallback !== false : Boolean(head) && !off.has(head),
     head,
     rows,
-    preset: lanes?.preset || "",
-    presets: lanes?.presets || [],
     replies: menuReplies(view),
     button: "Open Fallback models",
   };

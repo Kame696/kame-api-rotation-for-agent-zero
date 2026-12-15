@@ -24,11 +24,10 @@ import { installAimGrace } from "/plugins/api_rotation_by_kame/webui/kame-overfl
 
 
 const API_PATH = "/plugins/api_rotation_by_kame/kame_status";
-// 1.9.0.9: the chip's menu edits through KAME's own two APIs and Agent Zero's own model APIs (never its files)
+// 1.9.0.9: the chip's menu edits through KAME's own two APIs (never Agent Zero's files). 1.9.1.3 (owner point 134):
+// the preset and the model search left the menu - Agent Zero has both, and its chat's model is model 0
 const FALLBACK_SET = "/plugins/api_rotation_by_kame/kame_fallback_set";
 const SETTINGS_SET = "/plugins/api_rotation_by_kame/kame_settings_set";
-const MODEL_OVERRIDE = "/plugins/_model_config/model_override";
-const MODEL_SEARCH = "/plugins/_model_config/model_search";
 
 /** A chip with nothing open and no chat running reads the status every this many seconds. */
 const IDLE_EVERY_TICKS = 5;
@@ -121,9 +120,6 @@ const model = {
 
   busyLane: false,
   laneNote: "",
-  query: "",
-  found: [],
-  _catalog: null,
 
   async laneCall(path, body) {
     this.busyLane = true;
@@ -145,44 +141,6 @@ const model = {
   setUtilityFallback(on) {
     return this.laneCall(SETTINGS_SET, { name: "utility_fallback", value: on ? "on" : "off" });
   },
-  /** Agent Zero's own preset for this chat, through Agent Zero's own API (its switcher does the same). */
-  async usePreset(name) {
-    const context = selectedContextId();
-    if (!context || !name) return;
-    await this.laneCall(MODEL_OVERRIDE, { context_id: context, action: "set_preset", preset_name: name });
-  },
-  /** The models this Agent Zero can reach (a provider with a key), searched once per open, then filtered as typed. */
-  async search(text) {
-    this.query = text;
-    const q = String(text || "").trim().toLowerCase();
-    if (!q) {
-      this.found = [];
-      return;
-    }
-    if (!this._catalog) {
-      const providers = [...new Set((this.data?.pools || []).map((p) => String(p.identity || "").split(":")[0]).filter(Boolean))];
-      const all = [];
-      await Promise.all(providers.map(async (provider) => {
-        try {
-          const res = await callJsonApi(MODEL_SEARCH, { provider, model_type: "chat", query: "" });
-          for (const name of res?.models || []) all.push({ provider, name: String(name?.id ?? name?.name ?? name) });
-        } catch {
-          /* a provider that cannot list its models is left out */
-        }
-      }));
-      this._catalog = all;
-    }
-    this.found = this._catalog.filter((m) => `${m.provider}/${m.name}`.toLowerCase().includes(q)).slice(0, 8);
-  },
-  /** Picking a model sets this chat's model through Agent Zero's own per-chat override. */
-  async pickModel(m) {
-    const context = selectedContextId();
-    if (!context || !m) return;
-    await this.laneCall(MODEL_OVERRIDE, { context_id: context, action: "set", override: { chat: { provider: m.provider, name: m.name } } });
-    this.query = "";
-    this.found = [];
-  },
-
   async onMount(watch) {
     if (!this._unAim) this._unAim = installAimGrace(() => this.open);   // 1.9.1.0 defect A
     await this.refresh();
@@ -217,7 +175,6 @@ const model = {
 
   toggle() {
     this.open = !this.open;
-    this._catalog = null;
     if (this.open) void this.refresh();
   },
 

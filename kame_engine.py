@@ -209,7 +209,7 @@ except Exception:
 # Before 1.0.9 the version was typed by hand in the banner, in the patch-failure
 # line and in the docs; one of them always drifted. Everything that prints a
 # version reads THIS constant now.
-KAME_VERSION = "1.9.1.2"      # 1.9.1.0: the main comes back after a busy night, menus that stay open, the right key count and next model (owner point 112); 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
+KAME_VERSION = "1.9.1.3"      # 1.9.1.3: a main that comes back slow waits behind the model that beat it (R1a); the mini menu: Events link, short row words, the models really asked; 1.9.1.0: the main comes back after a busy night, menus that stay open, the right key count and next model (owner point 112); 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
 
 # --- GLOBAL REGISTRY ---
 _KAME_KEY_HEALTH = {}  # { "provider:model": { "keys": {key: {sick_until, last_used, request_log, last_sick_at, consecutive_rl}} } }
@@ -2692,6 +2692,23 @@ def _kame_group_moves(events) -> list:
     return out
 
 
+def _kame_flight_asking(ctx, entries) -> None:
+    """1.9.1.3 (owner, 2026-12-15: does the live model in the menu show what is really called?): the models the
+    reply's open requests ask now (its lead, a leg beside it, a probe), the winner alone once one won. The page's
+    rings light these; ``identity`` stays the model the reply started on (the live line's "can't answer now").
+    Never raises."""
+    try:
+        fl = ctx.get("flight") if isinstance(ctx, dict) else None
+        if isinstance(fl, dict):
+            seen = []
+            for e in entries:
+                if e and e not in seen:
+                    seen.append(str(e))
+            fl["asking"] = seen
+    except Exception:
+        pass
+
+
 def _kame_activity(key_view, context_id, now) -> dict:
     """What the selected chat (else the newest conversation call) is doing right now."""
     with _KAME_LOCK:
@@ -2699,7 +2716,7 @@ def _kame_activity(key_view, context_id, now) -> dict:
     if context_id:
         flights = [f for f in flights if f.get("context") == str(context_id)]
     out = {"kind": "idle", "identity": None, "model": None, "attempt": None, "healthy": None,
-           "keys": None, "key": None, "started_at": None, "eta_s": None, "racing": [], "probe": None,
+           "keys": None, "key": None, "started_at": None, "eta_s": None, "racing": [], "probe": None, "asking": [],
            "waiting_since": None, "text": None, "name": None, "phase": None, "other": None,
            "resume": None, "budget": None, "duration_s": None, "blocking": None}
     if not flights:
@@ -2720,6 +2737,8 @@ def _kame_activity(key_view, context_id, now) -> dict:
         "keys": pool["keys"] if pool else None, "key": fl.get("key"),
         "started_at": fl.get("started"), "eta_s": eta, "racing": list(fl.get("racing") or []),
         "probe": fl.get("probe"), "waiting_since": fl.get("waiting_since"), "text": fl.get("status"),
+        # 1.9.1.3: the models really asked now (``_kame_flight_asking``); empty before the first send and while waiting
+        "asking": [] if fl.get("waiting") else list(fl.get("asking") or []),
         # 1.8.3.1 (D2): the live line's words, so the page says what the heading says. ``name`` is the model
         # as the user wrote it (the line's ``{model}``); for a ladder model answering it is the model the
         # reply started on, and ``identity`` stays the model in use.
@@ -2904,6 +2923,27 @@ def _kame_core_marked(identity) -> bool:
         return False
 
 
+def _kame_core_busy_until(identity) -> float:
+    """1.9.1.3: the wall time the decision core asks a model it holds busy again (its next probe), or 0.0.
+
+    The core holds a model busy on the provider's "overloaded" (503, 529) and asks it again on its probe clock; the
+    page's busy window (``_KAME_BUSY_UNTIL``) is set only by a race the model lost, so a 503 on the lead left the menu
+    and the Overview reading "busy earlier" while Hermes' read "overloaded · asked again in ..." from the same core
+    (``transport.busy_view``). Never raises."""
+    try:
+        ledger = _kame_ledger_get()
+        if ledger is None:
+            return 0.0
+        mono = ledger.clock()
+        due = [float(ledger.model_state(e).get("probe_due") or 0.0)
+               for e in list(getattr(ledger, "_models", {}) or {})
+               if _kame_names_match(e, identity) and ledger.model_state(e).get("state") == "busy"]
+        due = [d for d in due if d > mono]
+        return ledger._to_wall(max(due)) if due else 0.0
+    except Exception:
+        return 0.0
+
+
 def _kame_fallback_view(now, context_id=None) -> dict:
     entries = []
     rows, chat_main = _kame_view_rows(context_id)
@@ -2913,6 +2953,10 @@ def _kame_fallback_view(now, context_id=None) -> dict:
             busy, probed = _kame_busy_state(identity, now)
             until = max([u for i, u in _KAME_BUSY_UNTIL.items() if _kame_names_match(i, identity)] or [0.0])
             kind = next((k for i, k in _KAME_BUSY_KIND.items() if _kame_names_match(i, identity)), "busy")
+        core_until = _kame_core_busy_until(identity)
+        if core_until > now and not busy:
+            # 1.9.1.3: the core's own overloaded wait, as Hermes' rows read it ("overloaded · asked again in ...")
+            busy, kind, until, probed = True, "busy", core_until, core_until - _KAME_PROBE_EVERY_S
         _missing = _kame_missing_row(identity, now)      # 1.9.0.6 (0019 A6)
         entries.append({
             "identity": identity, "label": _kame_model_label(identity), "role": role,
@@ -8938,6 +8982,7 @@ async def _kame_carousel(self, ctx):
             if aux is not None and aux.spent() and not cs.legs:
                 await _kame_walk_cancel(state["race"])
                 return await _kame_aux_stop(self, ctx, aux, identity)
+            _kame_flight_asking(ctx, [x.entry for x in legs_open()])
             now = time.monotonic()
             act = D.next_action(cs, candidates(), ledger, stats, now)
             if aux is not None and aux.budget.klass == "cosmetic" and entries:
@@ -9008,6 +9053,7 @@ async def _kame_carousel(self, ctx):
                     fl["attempt"] = state["attempt_no"]
                     fl["key"] = _key_short_id(key)
                     fl["racing"] = [by_id[x.entry].label for x in legs_open() if x.entry != identity]
+                _kame_flight_asking(ctx, [x.entry for x in legs_open()])
                 _kame_ledger_touch()
                 await asyncio.sleep(0)
                 continue
@@ -9093,6 +9139,7 @@ async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats,
     by_id = {e.identity: e for e in entries}
     cands = _kame_walk_candidates(entries, ledger, reasoning, True)
     D.note_win(cs, cands, ledger, stats, w.entry, w.fp, now, first_word_s=first_s)
+    _kame_flight_asking(ctx, [w.entry])       # 1.9.1.3: from here the reply is this model's
     _kame_ledger_touch()
     _kame_learn_quiet(ctx, race, leg_no, w.entry)
     # the losers: closed at the win (their requests are paid; they lost); a probe is heard, never cut (R6, M4)
@@ -9414,10 +9461,17 @@ async def _kame_heard(race, w, ledger, stats, conv, pool, call_id, row) -> None:
             _kame_heard_failure(w, seen[1], ledger, conv, pool, call_id, heard_row)
             return
         verdict = D.HEARD_SILENT if seen is None else (D.HEARD_OK if seen[0] == "ok" else None)
-        D.note_heard(ledger, w.entry, w.fp, verdict, conv, w.domain, at=time.monotonic())
+        # 1.9.1.3: when its first working token came, so a main back but slower than the winner does not lead again
+        first_at = race.first_work.get(w.leg_no) or race.word_at.get(w.leg_no) or None
+        faster = D.note_heard(ledger, w.entry, w.fp, verdict, conv, w.domain, at=time.monotonic(), first_at=first_at)
         if verdict is not None:
             _kame_health_note(w.entry, verdict == D.HEARD_OK, call_id)
-        if verdict == D.HEARD_OK:
+        if verdict == D.HEARD_OK and faster:
+            _kame_event("recovery", w.entry, w.key,
+                        reason=f"{_kame_model_label(w.entry)} answered again beside the last reply, but slower than "
+                               f"{_kame_model_label(faster)} - the next replies start on "
+                               f"{_kame_model_label(faster)} for a while")
+        elif verdict == D.HEARD_OK:
             _kame_event("recovery", w.entry, w.key,
                         reason=f"{_kame_model_label(w.entry)} answered again beside the last reply - "
                                "the next reply starts on it")

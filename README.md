@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.1.2-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.3-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](#verified)
 [![Native host tests](https://img.shields.io/badge/remote_native_hosts-3%2F3_passed-brightgreen.svg)](#verified)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -65,7 +65,7 @@ Before you remove the plugin, run `/kame-keys undo`: Agent Zero then keeps one v
 /a0/usr/plugins/api_rotation_by_kame/
 ```
 
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.2 — ACTIVE` in the log.
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.3 — ACTIVE` in the log.
 
 | | |
 |---|---|
@@ -451,8 +451,13 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.1.2</b></summary>
+<summary><b>📣 What's new in 1.9.1.3</b></summary>
 
+> **1.9.1.3 — the main model leads again only when it is as fast:** after a busy spell, a main model that answers
+> again but much slower than the model that took over waits behind it for a while instead of slowing every reply.
+> The chip's menu is shorter (no preset list or model search, a word or two per row, "Events ›" beside Last replies)
+> and its pulsing ring marks the model really being asked.
+>
 > **1.9.1.2 — the mini menu says what the Overview says:** a model held busy after an "overloaded" storm reads
 > "busy earlier" in the chip's menu too, not "14 ready".
 >
@@ -658,6 +663,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
+| **v1.9.1.3** | The main leads again only when as fast | A main model back from a busy spell but much slower than the model that answered waits behind it for 30 s to 5 min; a shorter chip menu with an Events link; the ring marks the model really asked |
 | **v1.9.1.2** | Mini menu like the Overview | A model held busy says "busy earlier" in the chip's menu, as on the Overview. |
 | **v1.9.1.1** | Empty answers move on, speed remembered | An empty answer goes to the next model at once and that model waits behind in the chat; speed remembered for a week; token counts per request; the menu's live rings and last replies; presets saved with their lists; Events fit a phone; Speed is one switch, "Save requests" |
 | **v1.9.1.0** | The main comes back, true menu | After a busy night the main model is asked again beside the reply; the chip's menu stays open inside "More controls"; "next reply" is KAME's own choice; every model counts all its provider's keys |

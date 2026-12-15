@@ -137,6 +137,9 @@ IDLE_CHECK_S = 15.0          # with nothing timed ahead, ask again after this (t
 MIN_WAIT_S = 0.05            # a wait always ends after now
 INTERNAL_WAIT_S = 0.5        # the answer to an internal error
 LIMITS_KEPT = 7              # learned daily limits kept per bucket (their median is the limit)
+#: 1.9.1.3: a probe heard to its first working chunk is kept against the reply that beat it this long at most; a probe
+#: heard later is judged by nothing (its model simply serves again, as before).
+BACK_KEPT_S = 600.0
 # B0.6: a daily refusal rests that key and model for the re-test interval, then the key is asked again when it is next
 # selected: how KAME finds out the quota is back, for any provider, trusting no one's clock (1.9.0.6's re-test:
 # carousel DAILY_COOLDOWN_S 3600, the setting ``daily_quota_cooldown_seconds``, which the port writes here). A return
@@ -425,6 +428,9 @@ class Ledger:
         # return (wall, display), when the count last restarted (wall; 0.0: since this ledger began)]
         self._q: Dict[Tuple[str, str], List[Any]] = {}
         self._limits: Dict[str, List[int]] = {}                # bucket -> learned daily limits
+        # main entry -> [its probe sent at (monotonic), the winner's own first word f_w, winner, noted at]: a probe
+        # still silent when another entry won its call (1.9.1.3, ``note_win``), until it is heard (``note_heard``)
+        self._back: Dict[str, List[Any]] = {}
         # entry -> [since, n, last] while busy; n 0: the busy state ended at ``last`` (an answer, a probe heard, Clear
         # pool), kept so that a save and a load keep whichever is later, the end or a busy row (``_keep_later``)
         self._models: Dict[str, List[float]] = {}
@@ -562,18 +568,23 @@ class Ledger:
             _internal(exc)
 
     def answered(self, entry: str, key: str, conv: str, domain: str, first_word_s: Optional[float] = None,
-                 at: Optional[float] = None, bucket: Optional[str] = None, sent_at: Optional[float] = None) -> None:
+                 at: Optional[float] = None, bucket: Optional[str] = None, sent_at: Optional[float] = None,
+                 still_slow_by: Optional[str] = None) -> None:
         """An answer: the model is ok again, the key's day on that bucket is evidently not spent (the first answer after
         a rest starts the new day's count at this request), and a slow window of the entry ends (it won a call: R1a).
         A request ``sent_at`` before the day refusal it would clear proves nothing about the day after it: two requests
         of one call on one key and model (S1 on one key, decisions/0006), the later one refused, the earlier one
-        answering; the rest stays."""
+        answering; the rest stays.
+
+        1.9.1.3: ``still_slow_by`` (``note_win``): the main won its first reply after a slow window but was still slow
+        against that entry; its window starts again one step longer instead of ending."""
         try:
             b = bucket or self.bucket_of(entry)
             now = self._now(at)
             with self._lk:
                 self._end(self._models, entry, now)
-                self._end(self._slow, entry, now, slow=True)
+                if not still_slow_by:
+                    self._end(self._slow, entry, now, slow=True)
                 self._empty.pop((entry, conv), None)          # K1: it answered in this conversation
                 row = self._q.get((key, b))
                 if row is not None and (row[1] or row[2]) and (sent_at is None or self._to_wall(sent_at) >= row[3]):
@@ -581,6 +592,8 @@ class Ledger:
                     row[1] = 0.0
                     row[2] = 0.0
                     row[3] = self._to_wall(now)
+            if still_slow_by:
+                self.slow(entry, str(still_slow_by), at=now)
         except Exception as exc:  # noqa: BLE001
             _internal(exc)
 
@@ -614,6 +627,36 @@ class Ledger:
                 self._end(self._models, entry, float(self.clock()))
         except Exception as exc:  # noqa: BLE001
             _internal(exc)
+
+    def beat_probe(self, entry: str, sent_at: float, f_w: float, by: str, at: Optional[float] = None) -> None:
+        """1.9.1.3: ``entry``'s probe, sent at ``sent_at``, was still silent when ``by`` won the call ``f_w`` seconds
+        after its own send. ``heard_back`` compares the probe's first working chunk with it."""
+        try:
+            now = self._now(at)
+            with self._lk:
+                for e, row in list(self._back.items()):
+                    if now - float(row[3]) > BACK_KEPT_S:
+                        del self._back[e]
+                self._back[entry] = [float(sent_at), max(0.0, float(f_w)), str(by), now]
+        except Exception as exc:  # noqa: BLE001
+            _internal(exc)
+
+    def heard_back(self, entry: str, first_at: float) -> Optional[str]:
+        """1.9.1.3: ``entry``'s probe was heard to its first working chunk at ``first_at``. When it took at least
+        SPEED_RATIO times the winner's first word, the main is slow (``slow``, R1a): the winner leads the next replies
+        while the window runs, the main second. Returns the winner then; else ``None`` (the main leads again)."""
+        try:
+            with self._lk:
+                row = self._back.pop(entry, None)
+            if row is None or float(first_at) - float(row[3]) > BACK_KEPT_S:
+                return None
+            if float(first_at) - float(row[0]) >= SPEED_RATIO * float(row[1]):
+                self.slow(entry, str(row[2]), at=float(first_at))
+                return str(row[2])
+            return None
+        except Exception as exc:  # noqa: BLE001
+            _internal(exc)
+            return None
 
     def _strike(self, entry: str, now: float) -> None:
         """One more busy sign of ``entry`` (the lock is held): a busy state starts, or counts one more. An end later
@@ -1715,6 +1758,7 @@ def note_win(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, 
     (``Ledger.slow``). A main that streams reasoning has a first sign and is never judged. Then the answer is noted.
     Never raises."""
     winner = None
+    still_slow_by = None
     try:
         winner = next((leg for leg in call_state.legs if leg.entry == entry and leg.key == key), None)
         if winner is not None:
@@ -1731,6 +1775,25 @@ def note_win(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, 
                 median = _q(stats, leg.entry, 0.5) or 0.0
                 if max(now - leg.started_at, median) >= SPEED_RATIO * f_w:
                     ledger.slow(leg.entry, entry, now)
+            # 1.9.1.3 (owner point 112's side effect): a probe of the main still silent at the win is heard after it
+            # (R6); its first working chunk is then held against this winner's (``note_heard``), so a main that comes
+            # back slow does not take the lead back from a clearly faster model. Nothing waits for it.
+            for leg in call_state.legs:
+                if leg is winner or leg.entry in skip or leg.role != PROBE or leg.first_sign_at is not None:
+                    continue
+                c = by_entry.get(leg.entry)
+                if c is not None and c.main:
+                    ledger.beat_probe(leg.entry, leg.started_at, f_w, entry, at=now)
+            # 1.9.1.3: when a main judged slow (R1a) leads again after its window and wins, its own first working
+            # chunk is held against the median first word of the entry that beat it: at SPEED_RATIO times that or
+            # more it is still slow and its window starts again one step longer (SLOW_S); faster, it ends as always.
+            c = by_entry.get(entry)
+            st = ledger.slow_state(entry, now) if c is not None and c.main and winner.role == LEAD else None
+            if st is not None and not st[0] and st[1] and st[1] != entry:
+                f_m = (winner.first_sign_at if winner.first_sign_at is not None else now) - winner.started_at
+                m_by = _q(stats, st[1], 0.5)
+                if m_by is not None and m_by > 0 and f_m >= SPEED_RATIO * m_by:
+                    still_slow_by = st[1]
     except Exception as exc:  # noqa: BLE001
         _internal(exc)
     try:
@@ -1741,27 +1804,36 @@ def note_win(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, 
         domain = winner.domain if winner is not None else (cand.domain if cand is not None else "")
         ledger.answered(entry, key, call_state.conv, domain, first_word_s=first_word_s, at=now,
                         bucket=cand.bucket if cand is not None else None,
-                        sent_at=getattr(winner, "started_at", None))
+                        sent_at=getattr(winner, "started_at", None), still_slow_by=still_slow_by)
     except Exception as exc:  # noqa: BLE001
         _internal(exc)
 
 
 def note_heard(ledger: Ledger, entry: str, key: str, verdict: Optional[str], conv: str, domain: str,
-               at: Optional[float] = None) -> None:
+               at: Optional[float] = None, first_at: Optional[float] = None) -> Optional[str]:
     """R6 (MECHANISMS M4): a port does not cut a probe that lost the race; it hears it until its first working chunk
     (HEARD_OK), its error, or ``hear_s`` of silence (HEARD_SILENT), closes it and notes the verdict here. Its first word
     comes after the reply's own, so a probe cut at the win could never show that its model serves again: one 503 kept
     the main off the list for good (the 1.9.0.7 walk, live A/B 2026-12-04). HEARD_OK ends the busy state; HEARD_SILENT
     is a busy sign (the next probe one step later); a failure is the port's to read as any refusal; ``None`` (a probe
-    cut by a stop, or one that ended with no word) teaches nothing. Never raises."""
+    cut by a stop, or one that ended with no word) teaches nothing.
+
+    1.9.1.3: ``first_at`` is when the probe showed its first working chunk (``at`` when not given). A main probe that
+    was silent when another entry won (``note_win``) and took at least SPEED_RATIO times that winner's first word is
+    slow (R1a): the winner leads the next replies while the window runs. Returns that winner, else ``None``. Never
+    raises."""
     try:
         if verdict == HEARD_OK:
             ledger.serving(entry)
-        elif verdict == HEARD_SILENT:
+            heard = first_at if first_at is not None else (at if at is not None else float(ledger.clock()))
+            return ledger.heard_back(entry, float(heard))
+        ledger.heard_back(entry, float("inf"))         # forget the bar: a silent or failed probe is judged as before
+        if verdict == HEARD_SILENT:
             ledger.refused(Refusal(MODEL_BUSY, entry, key, float(ledger.clock()) if at is None else float(at)),
                            conv, domain)
     except Exception as exc:  # noqa: BLE001
         _internal(exc)
+    return None
 
 
 def blocking(cands: Sequence[Candidate], ledger: Ledger, conv: str, now: float) -> Optional[Blocking]:

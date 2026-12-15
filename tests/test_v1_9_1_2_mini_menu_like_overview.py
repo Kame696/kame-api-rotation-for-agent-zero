@@ -17,8 +17,9 @@ def test_a_model_the_core_holds_busy_says_so_in_the_menu_as_in_the_overview():
     out = run_js("const m = V.ringModels(data.v).main[1];"
                  " return [V.chipRowStatus(m, data.v, data.n * 1000), V.modelState(m, data.v, data.n * 1000)];",
                  {"v": data["view"], "n": NOW})
-    assert out[0] == {"text": "busy earlier · asked again before it is used", "tone": "quiet"}
-    assert out[1]["word"] == "busy earlier — asked again before it is used"
+    # 1.9.1.3: both say "overloaded" in yellow (the owner saw "busy" in one port and "overloaded" in the other)
+    assert out[0] == {"text": "overloaded earlier · asked again before it is used", "tone": "warn"}
+    assert out[1]["word"] == "overloaded earlier — asked again before it is used"
 
 
 def test_a_ready_model_still_shows_its_key_count():

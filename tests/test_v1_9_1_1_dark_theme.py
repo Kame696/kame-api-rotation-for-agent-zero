@@ -26,6 +26,11 @@ def rules(path: Path, selector: str) -> list[str]:
 
 
 def test_the_menu_preset_list_is_drawn_dark_on_a_dark_theme():
+    # 1.9.1.3: the chip menu has no preset list any more (it is set in the panel). A list put back in the menu keeps
+    # the dark-theme rules below.
+    if "<select" not in MENU.read_text(encoding="utf-8"):
+        assert 'aria-label="Agent Zero preset"' not in MENU.read_text(encoding="utf-8")
+        return
     sel = " ".join(rules(MENU, ".kame-rot-select"))
     assert "color-scheme: dark" in sel, "the open list follows the dark theme"
     assert re.search(r"background(-color)?:\s*var\(--color-background", sel), "a solid background, never transparent"
