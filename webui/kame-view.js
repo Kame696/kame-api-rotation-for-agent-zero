@@ -1320,8 +1320,10 @@ export function chipMenu(data, nowMs, lane = "main") {
     };
   };
   const rows = (lane === "utility" ? utilIds : mainIds).map(row);
-  const last = (view.replies || [])[0];
-  const lastAt = last ? mainIds.findIndex((id) => modelName({ identity: id }) === String(last.model || "")) : -1;
+  // 1.9.1.4 (owner, 2026-12-17): on Utility, the last replies are the background jobs' own, numbered on its list
+  const laneIds = lane === "utility" ? utilIds : mainIds;
+  const last = laneReplies(view, lane)[0];
+  const lastAt = last ? laneIds.findIndex((id) => modelName({ identity: id }) === String(last.model || "")) : -1;
   const lastBits = last && !last.failed && last.total_s != null
     ? [`last reply ${lastAt >= 0 ? lastAt : String(last.model || "")}`, `${Number(last.total_s).toFixed(1)} s`]
     : [];
@@ -1342,7 +1344,7 @@ export function chipMenu(data, nowMs, lane = "main") {
     fallbackOn: lane === "utility" ? lanes?.utility_fallback !== false : Boolean(head) && !off.has(head),
     head,
     rows,
-    replies: menuReplies(view),
+    replies: menuReplies(view, lane),
     button: "Open Fallback models",
   };
 }
@@ -1350,9 +1352,14 @@ export function chipMenu(data, nowMs, lane = "main") {
 /** 1.9.1.1 (owner point 119): the menu's "Last replies" - the clock, the model, the model it answered for, its first
  *  word and total time (or why there was no answer). The newest first, up to MENU_REPLIES_MAX. Pure. */
 export const MENU_REPLIES_MAX = 4;
-export function menuReplies(view) {
+/** 1.9.1.4 (owner, 2026-12-17): the rows a lane's "Last replies" lists - the chat's on Main, the background jobs'
+ *  (the utility model and its list) on Utility. Pure. */
+export function laneReplies(view, lane = "main") {
+  return (lane === "utility" ? view?.utility_replies : view?.replies) || [];
+}
+export function menuReplies(view, lane = "main") {
   const secs = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? null : Number(v));
-  return (view?.replies || []).slice(0, MENU_REPLIES_MAX).map((row) => {
+  return laneReplies(view, lane).slice(0, MENU_REPLIES_MAX).map((row) => {
     const first = secs(row.first_s);
     const total = secs(row.total_s);
     const forName = row.for ? String(row.for_name || modelName({ identity: row.for })) : "";
@@ -1361,6 +1368,7 @@ export function menuReplies(view) {
       model: String(row.name ?? row.model ?? ""),
       forName,
       failed: Boolean(row.failed),
+      job: row.job === "compress" ? "compression" : "",
       times: row.failed
         ? String(row.reason || "no answer")
         : [first === null ? "" : first.toFixed(1), total === null ? "" : `${total.toFixed(1)} s`].filter(Boolean).join(" / "),
