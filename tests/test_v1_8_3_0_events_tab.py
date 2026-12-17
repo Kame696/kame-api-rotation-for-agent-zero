@@ -158,7 +158,9 @@ def test_only_a_failure_can_be_opened_and_the_inspector_closes():
         "store.inspect(rows[1]); const open = store.inspecting && store.inspecting.seq;"
         "const head = store.inspectorHead; store.closeInspect();"
         "return { can, open, head, closed: store.inspecting };", with_events(EVENTS))
-    assert out["can"] == [False, True, True, True]         # 1.9.0.3 (C1): every bad or warning row opens, a good one never
+    # 1.9.0.3 (C1): every bad row opens, a good one never; 1.9.1.4: a fallback (row 3) with nothing from the provider
+    # is not an error and stays closed
+    assert out["can"] == [False, True, False, True]
     assert out["open"] == 2 and out["closed"] is None
     assert out["head"]["label"] == "Key rests"
 

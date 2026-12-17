@@ -209,7 +209,7 @@ except Exception:
 # Before 1.0.9 the version was typed by hand in the banner, in the patch-failure
 # line and in the docs; one of them always drifted. Everything that prints a
 # version reads THIS constant now.
-KAME_VERSION = "1.9.1.3"      # 1.9.1.3: a main that comes back slow waits behind the model that beat it (R1a); the mini menu: Events link, short row words, the models really asked; 1.9.1.0: the main comes back after a busy night, menus that stay open, the right key count and next model (owner point 112); 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
+KAME_VERSION = "1.9.1.4"      # 1.9.1.4: a warning in Events opens only when the provider said something (since 1.9.0.3 every one did); the fallback model field keeps its focus and list (issue #1); the menu's Utility switch lists the background jobs' last replies; 1.9.1.3: a main that comes back slow waits behind the model that beat it (R1a); the mini menu: Events link, short row words, the models really asked; 1.9.1.0: the main comes back after a busy night, menus that stay open, the right key count and next model (owner point 112); 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
 
 # --- GLOBAL REGISTRY ---
 _KAME_KEY_HEALTH = {}  # { "provider:model": { "keys": {key: {sick_until, last_used, request_log, last_sick_at, consecutive_rl}} } }
@@ -3015,6 +3015,7 @@ def status_view(context_id=None, now=None) -> dict:
         "lifetime": _kame_life_totals(),
         "moves": _kame_group_moves(events),
         "replies": replies_report(),
+        "utility_replies": utility_replies_report(),      # 1.9.1.4: the menu's Utility switch
         "speed": speed_report(),
         "quota_use": quota_use_view(now),
         "generated_at": now,
@@ -6955,6 +6956,11 @@ def _kame_identity_with_region(identity, owner, kwargs, model, keys):
 #: for the panel, and per Agent Zero context the steps of the turn in flight,
 #: for the one line shown when the turn ends.
 _KAME_REPLIES = collections.deque(maxlen=30)
+#: 1.9.1.4 (owner, 2026-12-17): the background jobs' own last answers (the utility model and its list), for the
+#: menu's "Last replies" while its switch is on Utility. Kept apart: the conversation's rows, the reply line, the
+#: lifetime counters and the speed ledger stay the chat's only.
+_KAME_UTILITY_REPLIES = collections.deque(maxlen=30)
+_KAME_UTILITY_FAILED_ROWS = {}
 #: 1.8.3.1 (review R8): ``chat|model -> (when, row)`` of the failed-reply row written last, and how long a
 #: repeat of the same failure is the same reply (Agent Zero retries; Hermes: 90 s as well).
 _KAME_FAILED_ROWS = {}
@@ -6989,8 +6995,9 @@ def _kame_note_failed(ctx, error) -> None:
     background job, not a call inside a ladder hop. The reason is one of three fixed sentences, never the
     provider's own text, which can carry anything."""
     try:
-        if not isinstance(ctx, dict) or not _kame_main(ctx) or _KAME_FALLBACK_HOP.get() is not None:
+        if not isinstance(ctx, dict) or _KAME_FALLBACK_HOP.get() is not None:
             return
+        background = not _kame_main(ctx)
         if not isinstance(error, Exception) or isinstance(error, (_KameSwitchModel, asyncio.CancelledError)):
             return
         if _KAME_PASSTHROUGH_EXC and isinstance(error, _KAME_PASSTHROUGH_EXC):
@@ -7006,6 +7013,9 @@ def _kame_note_failed(ctx, error) -> None:
         else:
             reason = "the request failed"
         identity = ctx.get("identity")
+        if background:
+            _kame_note_utility_failed(ctx, identity, reason)
+            return
         # 1.8.3.1 (review R8): Agent Zero retries a failed reply, each retry a new call - one reply, one row.
         # The same chat failing on the same model again within the window refreshes the row (Hermes does the same).
         chat = getattr(getattr(_kame_frame_agent(), "context", None), "id", "") or ""
@@ -7045,6 +7055,7 @@ def _kame_after_answer(identity, ctx, call_started_perf) -> None:
     # 1.8.4.2 (S1b): an answer is evidence, a background job's too (a title that answered counts)
     _kame_health_note(identity, True, ctx.get("kame_call_id"))
     if not _kame_main(ctx):
+        _kame_note_utility_reply(identity, ctx, call_started_perf)   # 1.9.1.4: the Utility switch's last replies
         return
     _kame_ledger("replies")   # 1.8.2.9: one answered reply of the conversation
     try:
@@ -7170,6 +7181,58 @@ def _kame_main_pair(identity) -> dict:
 def replies_report() -> list:
     with _KAME_LOCK:
         rows = list(_KAME_REPLIES)
+    return [dict(r) for r in reversed(rows[-12:])]
+
+
+def _kame_utility_job(ctx) -> str:
+    return str((ctx.get("flight") or {}).get("job") or "utility")
+
+
+def _kame_note_utility_reply(identity, ctx, call_started_perf) -> None:
+    """1.9.1.4 (owner, 2026-12-17): a background job answered - one row for the Utility switch's "Last replies":
+    the model, the model it stood in for (the utility list), the job and its time. Display only. Never raises."""
+    try:
+        total = time.perf_counter() - float(call_started_perf)
+        hop = _KAME_FALLBACK_HOP.get()
+        origin = hop.get("origin") if hop else None
+        row = {"at": time.time(), "model": _kame_model_label(identity), "name": _kame_live_name(identity),
+               "for": _kame_model_label(origin) if origin else "",
+               "first_s": None, "total_s": total, "job": _kame_utility_job(ctx)}
+        if origin:
+            row["for_name"] = _kame_live_name(origin)
+        with _KAME_LOCK:
+            _KAME_UTILITY_REPLIES.append(row)
+    except Exception:
+        pass
+
+
+def _kame_note_utility_failed(ctx, identity, reason) -> None:
+    """A background job that ended without an answer: its row, refreshed (not repeated) when Agent Zero asks the
+    same job of the same model again within the window, as for the chat's rows (1.8.3.1, R8). Never raises."""
+    try:
+        key = f"{identity}|{_kame_utility_job(ctx)}"
+        now = time.time()
+        with _KAME_LOCK:
+            held = _KAME_UTILITY_FAILED_ROWS.get(key)
+            if held is not None and now - held[0] < _KAME_FAILED_ROW_WINDOW_S:
+                held[1].update({"at": now, "reason": reason})
+                _KAME_UTILITY_FAILED_ROWS[key] = (now, held[1])
+                return
+            row = {"at": now, "model": _kame_model_label(identity), "name": _kame_live_name(identity), "for": "",
+                   "first_s": None, "total_s": None, "failed": True, "reason": reason, "job": _kame_utility_job(ctx)}
+            _KAME_UTILITY_REPLIES.append(row)
+            _KAME_UTILITY_FAILED_ROWS[key] = (now, row)
+            for old in [k for k, (at, _row) in _KAME_UTILITY_FAILED_ROWS.items()
+                        if now - at >= _KAME_FAILED_ROW_WINDOW_S]:
+                _KAME_UTILITY_FAILED_ROWS.pop(old, None)
+    except Exception:
+        pass
+
+
+def utility_replies_report() -> list:
+    """1.9.1.4: the background jobs' last answers, newest first (the menu shows the first four)."""
+    with _KAME_LOCK:
+        rows = list(_KAME_UTILITY_REPLIES)
     return [dict(r) for r in reversed(rows[-12:])]
 
 

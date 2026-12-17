@@ -119,7 +119,7 @@
           <template x-for="(r, i) in p.replies" :key="i">
             <div class="kame-rot-reply">
               <span class="kame-rot-rtime" x-text="r.time"></span>
-              <span class="kame-rot-rmodel"><span x-text="r.model"></span><span class="kame-rot-rfor" x-show="r.forName" x-text="' \u21a9 ' + r.forName"></span></span>
+              <span class="kame-rot-rmodel"><span x-text="r.model"></span><span class="kame-rot-rfor" x-show="r.forName" x-text="' \u21a9 ' + r.forName"></span><span class="kame-rot-rfor" x-show="r.job" x-text="' \u00b7 ' + r.job"></span></span>
               <span class="kame-rot-rtimes" :class="r.failed ? 'kame-rot-t-bad' : ''" x-text="r.times"></span>
             </div>
           </template>

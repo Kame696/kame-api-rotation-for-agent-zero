@@ -1,5 +1,20 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.1.4 - Events lists only real errors as errors; the fallback field keeps its focus (2026-12-17)
+
+Released with Hermes 1.9.1.4.
+
+- **A row in Events opens only when there is something to read.** Since 1.9.0.3 every yellow row of the Events tab
+  could be clicked, also a hand-over to the next model, a wait for a key or a burst of 503s, which carry no words of
+  the provider's: the row looked like an error and opened on nothing. A red row still always opens, a green one
+  never; a yellow one opens only when the provider said something (its text, a code or an error type).
+- **The "Fallback models" field keeps its focus (issue #1).** The page refreshes every second and drew the saved
+  list again each time, so the field you typed in lost the cursor and its suggestions closed after a click. The list
+  is drawn again only when it really changed.
+- **On the chip menu's Utility switch, "Last replies" lists the background jobs' own answers**: the model, the one
+  it stood in for, compression when it was one, and its time (or why there was no answer). On Main it lists the
+  chat's replies, as before. The chat's reply line, counters and speed figures are unchanged.
+
 ## 1.9.1.3 - The main model leads again only when it is as fast (2026-12-15)
 
 Released with Hermes 1.9.1.3.
