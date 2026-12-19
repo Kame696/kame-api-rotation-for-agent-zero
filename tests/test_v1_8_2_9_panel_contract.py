@@ -38,8 +38,10 @@ READ = re.compile(r"(?<![\w\-/])view\s*\??\.\s*([a-z_][a-z0-9_]*)((?:\s*\??\.\s*
 # a failed one); `back_to` is Hermes-only (its pill puts the selector back; Agent Zero has no per-reply selector)
 # credentials.providers[]: 1.9.0.9, Hermes' header counts the keys its pool binding saw when no call has run yet
 # (after a restart). Agent Zero's totals already count the configured keys (_kame_key_view), so it has no such gap.
+# aux_replies[]: the background jobs' replies, which Agent Zero reports beside the view as `utility_replies` (1.9.1.4)
 HERMES_ONLY_PATHS = {"replies[].back_to", "credentials.providers[].keys", "credentials.providers[].benched",
-                     "credentials.providers[].provider"}
+                     "credentials.providers[].provider"} | {
+    "aux_replies[]." + name for name in ("at", "failed", "first_s", "for", "model", "reason", "task", "total_s")}
 
 
 def SEED_REPLIES():

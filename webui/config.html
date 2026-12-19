@@ -113,7 +113,7 @@
           <div class="field-description" x-show="config.hedge_mode === 'off'">One request at a time, never more: the cheapest, and a slow reply simply waits.</div>
           <div class="field-description" x-show="config.hedge_mode === 'adaptive'">When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.</div>
           <div class="field-description" x-show="config.hedge_mode === 'max'">When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.</div>
-          <div class="field-description" x-show="config.hedge_mode !== 'off'">It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. With several free keys (the provider told their daily limit) the same request leaves on up to four of them at once and again every few seconds while all stay silent: twelve copies at most, fewer when the day is running out - the line below shows what was really spent.</div></div>
+          <div class="field-description" x-show="config.hedge_mode !== 'off'">It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. On free keys (the provider told their daily limit) another model of your list is asked with the request, the rest of the list when all stay silent, and more keys of the same model while its day has requests to spare: twelve at most - the line below shows what was really spent.</div></div>
       </div>
       <div class="field">
         <div class="field-label">
@@ -132,7 +132,7 @@
       <div class="field" x-show="advanced">
         <div class="field-label">
           <div class="field-title">Most parallel requests per call <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
-          <div class="field-description">1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').<br><i>When to change it: Lower to 2 to allow at most one request beside a reply.</i></div>
+          <div class="field-description">1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may ask several models at once (see 'Save requests').<br><i>When to change it: Lower to 2 to allow at most one request beside a reply.</i></div>
         </div>
         <div class="field-control"><input type="number" step="1" min="1" max="3" x-model.number="config.hedge_max_legs" x-init="if (config.hedge_max_legs === undefined || config.hedge_max_legs === null) config.hedge_max_legs = 3" /></div>
       </div>

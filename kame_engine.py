@@ -8778,8 +8778,8 @@ class _KameWalked:
 
 
 def _kame_to_hear(why, role) -> bool:
-    """Whether a request that lost the race is heard to its first word, not cut: a probe (R6, MECHANISMS M4), or a
-    model nobody has timed (1.9.1.5): cut, it would never be timed."""
+    """Whether a request that lost the race is heard to its first word, not cut: a probe (R6, MECHANISMS M4), or a model
+    nobody has timed or marked busy, asked beside the reply (1.9.1.5): cut, it would never be timed, nor come back."""
     return role == _KD.PROBE or why == _KD.WHY_TRY
 
 
@@ -9130,7 +9130,7 @@ async def _kame_carousel(self, ctx):
                 if key is None:
                     if act.role == D.FAN and e is not None:
                         # a copy that finds no key is skipped: the key it wanted is the one the reply asks next
-                        cs.copied(e.identity, now)
+                        cs.copied(e.identity, act.why)
                         continue
                     # the pool could not give a key the core allowed (a leg and only a reserve key): no leg now
                     await asyncio.sleep(_KAME_WALK_TICK_S)
@@ -9193,7 +9193,7 @@ async def _kame_carousel(self, ctx):
                     # v1.8.1.0: the half of the story the timeline used to miss - which key took over
                     _kame_event("switch", e.identity, key, reason="took over")
                     state["last_failed"] = None
-                _kame_walk_say_send(ctx, st, w, identity, state["attempt_no"], said, by_id, lead)
+                _kame_walk_say_send(ctx, st, w, identity, state["attempt_no"], said, by_id, lead, cs.raced)
                 fl = ctx.get("flight")
                 if isinstance(fl, dict):
                     fl["attempt"] = state["attempt_no"]
@@ -9371,7 +9371,7 @@ async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats,
             D.note_refusal(cs, ledger, _kame_core_refusal(kind, w, exc, retry, named), leg=w.cs_leg, domain=w.domain,
                            pool_size=len(by_id[w.entry].keys) if w.entry in by_id else None)
             cs.close(w.entry, w.fp, w.cs_leg)
-            cs.fans = {}            # the next answer has its own copies: the silence is on screen again
+            cs.new_race()
             if _lvl_normal():
                 PrintStyle.warning(f"[KAME] {ctx['call_type']}|{ctx.get('model_short', '')} {_key_display(w.key)} "
                                    "⚠️ mid-stream drop after partial output → rotating + retrying")
@@ -9725,8 +9725,8 @@ def _kame_walk_row(ctx, w, outcome, kind, status, rest, rest_source, call_starte
         ctx["kame_closed"] = True      # answered: no closing row after it (1.9.0.2, H5 parity)
 
 
-def _kame_walk_say_send(ctx, st, w, identity, attempt_no, said, by_id, lead) -> None:
-    """The live line and the events for one send."""
+def _kame_walk_say_send(ctx, st, w, identity, attempt_no, said, by_id, lead, raced=0) -> None:
+    """The live line and the events for one send. ``raced``: how many requests of this race asked another model."""
     try:
         if w.role in ("lead", "retry") and w.entry == identity:
             _kame_say_attempt(ctx, st, attempt_no)
@@ -9739,10 +9739,15 @@ def _kame_walk_say_send(ctx, st, w, identity, attempt_no, said, by_id, lead) -> 
             _kame_event("model_switch", w.entry,
                         reason=f"{by_id[w.entry].label} is due another look - asked beside the reply; "
                                "the first to answer is shown")
-        elif w.role == _KD.WHY_TRY:
-            _kame_event("model_switch", w.entry,
-                        reason=f"{by_id[w.entry].label}: its speed is not known yet - asked beside the reply to learn "
-                               "it; the first to answer is shown")
+        elif not w.own and w.cs_leg.why != _KD.FAN:     # another model of the list: one row for the first, one for the rest
+            which = "race" if raced < 2 else "list"
+            if which not in said:
+                said.add(which)
+                label = by_id[w.entry].label
+                _kame_event("model_switch", w.entry,
+                            reason=f"{label} is asked at the same time - the first to answer is shown" if which == "race"
+                            else f"no answer yet - the rest of your list is asked too, {label} first; "
+                                 "the first to answer is shown")
         elif w.role == _KD.FAN:
             if ("copies", w.entry) not in said:     # one row for all the copies of a model: a row each would bury the rest
                 said.add(("copies", w.entry))

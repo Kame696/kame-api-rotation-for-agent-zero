@@ -407,6 +407,18 @@ HOST_FACTS = (
                "riding the snapshot becomes possible and is strictly cheaper.",
     },
     {
+        "id": "LiteLLM is the one whose Gemini reader the lost tool calls were read through",
+        "file": "requirements.txt",
+        "needle": "litellm==1.104.0",
+        "severity": "degraded",
+        "why": "1.9.1.5 reads a tool call Gemini put in the finish message "
+               "(MALFORMED_FUNCTION_CALL) by wrapping LiteLLM's "
+               "ModelResponseIterator.chunk_parser. With another LiteLLM, run "
+               "tests/test_v1_9_1_5_lost_call.py against its real reader and "
+               "change this line. If the name is gone, KAME leaves the answer "
+               "as it came: an empty answer, asked again as before.",
+    },
+    {
         "id": "Agent Zero still handles its own empty responses",
         "file": "extensions/python/message_loop_result/_20_empty_response.py",
         "needle": "fw.msg_empty_response.md",

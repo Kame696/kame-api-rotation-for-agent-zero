@@ -1,9 +1,9 @@
-"""1.9.1.5 in Agent Zero: a model of the list nobody has timed, through the real walk (the core's own rules:
-test_v1_9_1_5_quick_models.py; the same shapes in Hermes: ``hermes/tests/test_1_9_1_5_walk_try.py``).
+"""1.9.1.5 in Agent Zero: another model of the list beside the reply, through the real walk (the core's own rules:
+test_v1_9_1_5_race.py; the same shapes in Hermes: ``hermes/tests/test_1_9_1_5_walk_race.py``).
 
-A model is timed only when it is asked, and one nobody has timed was asked last: a quick model added to the end of the
-list was never found. Now it is asked beside a silent reply on free keys; when it loses, it is heard to its first word
-as a probe is, so five replies time it, and it costs the reply nothing: no place, no busy sign. A virtual clock.
+One leaves with the request, the rest of the list when the reply stays silent, all on free keys; the first to speak is the
+reply. A model nobody has timed, or one marked busy, is heard to its first word when it loses, as a probe is: so it is
+timed, or comes back. It costs the reply nothing: no place, no busy sign. A virtual clock.
 """
 from __future__ import annotations
 
@@ -21,8 +21,9 @@ import kame_engine as K
 
 
 @pytest.fixture(autouse=True)
-def soon(monkeypatch):
-    monkeypatch.setattr(D, "CROSS_FAST_MIN_S", 0.5)
+def race(world, monkeypatch):
+    monkeypatch.setattr(D, "FAN_LIST", 4)
+    monkeypatch.setattr(D, "FAN_LIST_S", 1.0)
     yield
 
 
@@ -48,7 +49,8 @@ def test_it_is_timed_though_the_reply_came_first(world, monkeypatch, rows_on):
     tries = [r for r in rows_on() if r.get("role") == "try"]
     assert sorted(r["entry"] for r in tries) == sorted([NEXT_ID, THIRD_ID]), "as many as the copies left"
     assert {r["outcome"] for r in tries} == {"lost"}
-    assert len([1 for _k, r in events() if "speed is not known" in r]) == 2
+    assert len([1 for _k, r in events() if "asked at the same time" in r]) == 1, events()
+    assert len([1 for _k, r in events() if "rest of your list" in r]) == 1, events()
     assert len([1 for _k, r in events() if "other free keys" in r]) == 1, events()
     assert not [1 for _k, r in events() if "answered again" in r], "it was never away"
     assert ctx["facts"]["attempts"] == 1
@@ -64,13 +66,13 @@ def test_it_answers_the_reply_when_it_speaks_first(world, monkeypatch, rows_on):
     t0 = world.vt.elapsed()
     result, _ctx, _ = reply(world)
     assert result[0] == f"answer from {NEXT}" and world.vt.elapsed() - t0 < 1.5
-    assert words == [(NEXT_ID, pytest.approx(0.6, abs=0.2))]
+    assert (NEXT_ID, pytest.approx(0.6, abs=0.2)) in words
     hour = K._KH.SPEED_LEDGER.view()["hour"]
-    assert hour["race"] - before["race"] == 2 and hour["backup"] - before["backup"] == 3
+    assert hour["race"] - before["race"] == 1 and hour["backup"] - before["backup"] == 3
     assert [r["role"] for r in rows_on() if r["outcome"] == "ok"] == ["try"]
 
 
-def test_its_silence_ends_the_tries_and_is_no_busy_sign(world, monkeypatch):
+def test_its_silence_is_no_busy_sign(world, monkeypatch):
     K.set_fallback_models(NEXT)
     ldg = free()
     judged = noted(monkeypatch)
@@ -107,7 +109,7 @@ def test_a_refusal_heard_after_the_reply_is_its_models_alone(world, rows_on):
         ("try", "refused", 503)]
 
 
-def test_an_empty_one_is_not_tried_on_every_reply(world, monkeypatch):
+def test_an_empty_one_counts_against_it(world, monkeypatch):
     K.set_fallback_models(NEXT)
     free()
     judged, real = noted(monkeypatch), world.serve
@@ -130,9 +132,23 @@ def test_not_without_free_keys(world):
     assert not world.asked(NEXT)
 
 
-def test_a_small_pool_keeps_its_keys(world):
+def test_a_model_marked_busy_comes_back_when_it_answers(world):
+    """Unasked it would stay busy for ever; it lost the race, it is heard, and it is no longer busy."""
     K.set_fallback_models(NEXT)
-    free(KEYS[:2])
+    ldg = free()
+    ldg.refused(D.Refusal(D.MODEL_BUSY, NEXT_ID, "k", ldg.clock() - 5.0), "other", "google")
+    assert ldg.model_state(NEXT_ID)["state"] == "busy"
+    script(world, "home", r1=("answer", 2.0))
+    world.plan[NEXT] = lambda key, n: ("answer", 4.0)
+    result, _ctx, _ = reply(world)
+    assert result[0] == "answer from home"
+    world.vt.advance(10.0)
+    assert ldg.model_state(NEXT_ID)["state"] == "ok"
+
+
+def test_on_the_responses_transport_no_other_model_is_asked(world):
+    K.set_fallback_models(NEXT)
+    free()
     script(world, "home", r1=("answer", 1.5))
-    reply(world)
+    reply(world, kwargs={"a0_responses_function_tools": [{"type": "function"}]})
     assert not world.asked(NEXT)

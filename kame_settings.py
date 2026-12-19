@@ -130,8 +130,8 @@ SETTINGS: Dict[str, tuple] = {
         (
             "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is "
             "still silent ask a third (your next models first). At 3, a reply whose every request stays silent "
-            "far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave "
-            "on several of them at once (see 'Save requests').")),
+            "far past its usual time may ask up to three more, one at a time, and a reply on free keys may ask "
+            "several models at once (see 'Save requests').")),
     "probe_burst_max_legs": (
         "number", 16, 0, 32, None, "KAME_PROBE_BURST",
         "Quota-run burst (no longer used)",
@@ -512,8 +512,8 @@ DETAIL: Dict[str, str] = {
     "hedge_mode": (
         'When a reply is late, API Rotation asks your next model beside it (another key of the same model '
         "when no other model can answer) and uses whichever answers first; it learns each model's usual "
-        'first word. On several free keys (a daily limit, no bill) the request leaves on a few of them at '
-        'once, so one slow key does not hold the reply. On: one request at a time.'),
+        'first word. On free keys (a daily limit, no bill) another model of your list is asked at the same '
+        'time, so one slow model does not hold the reply. On: one request at a time.'),
     # 1.9.0.7: no "stream_silence_timeout_seconds" tooltip - nothing here reads it (its sentence says so).
     "share_pool_health": (
         "Holds are written to one file beside the plugin's other state, as a hash of each key and "
@@ -711,10 +711,10 @@ def choice_help_now(name: str, pct: Optional[float] = None) -> Dict[str, str]:
 CHOICE_FOOTNOTE: Dict[str, str] = {
     HEDGE_MODE: ('It may also ask a model of your list that is usually much faster at its own usual time, '
                  'and a reply whose every request stays silent far past its usual time up to three more '
-                 'times, one at a time. With several free keys (the provider told their daily limit) the same '
-                 'request leaves on up to four of them at once and again every few seconds while all stay '
-                 'silent: twelve copies at most, fewer when the day is running out - the line below shows what '
-                 'was really spent.'),
+                 'times, one at a time. On free keys (the provider told their daily limit) another model of '
+                 'your list is asked with the request, the rest of the list when all stay silent, and more keys '
+                 'of the same model while its day has requests to spare: twelve at most - the line below shows '
+                 'what was really spent.'),
 }
 
 

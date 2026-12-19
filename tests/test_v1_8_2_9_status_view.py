@@ -25,8 +25,10 @@ OPENAI_MODELS = ["claude-sonnet-5", "deepseek-v4-pro", "gpt-5.4-nano", "kimi-k3"
 # 1.8.3.1 (A3): the reply rows carry the facts the popover tells (an answered row with every optional field, and
 # a failed one); `back_to` is Hermes-only (its pill puts the selector back; Agent Zero has no per-reply selector)
 # credentials.providers[]: 1.9.0.9, Hermes-only (see test_v1_8_2_9_panel_contract.py).
+# aux_replies[]: the background jobs' replies, which Agent Zero reports beside the view as `utility_replies` (1.9.1.4)
 HERMES_ONLY_PATHS = {"replies[].back_to", "credentials.providers[].keys", "credentials.providers[].benched",
-                     "credentials.providers[].provider"}
+                     "credentials.providers[].provider"} | {
+    "aux_replies[]." + name for name in ("at", "failed", "first_s", "for", "model", "reason", "task", "total_s")}
 
 
 def SEED_REPLIES():

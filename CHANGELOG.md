@@ -4,23 +4,24 @@
 
 Released with Hermes 1.9.1.5. 1.9.1.4 was never published on its own: everything under it ships here.
 
-- **On several free keys, a reply leaves on more than one at once.** The wait for the first word on a free key is the
-  provider's queue, drawn again for every key: at the same instant one key spoke after 2 s and another after 40 s.
-  When the provider itself said that your keys have a free daily limit, the request now leaves on up to four of them at
-  once and again every few seconds while all stay silent (twelve copies at most); the first to speak is the answer and
-  the others are cut. The copies go to the model of your list expected to speak first. Past half of that model's day
-  they leave one at a time, and the last fifth of the day is kept for a reply that is already late. Paid keys are never
-  copied. "Save requests", or fewer than 3 in "Most parallel requests per call", turns it off; the panel counts every
-  copy as an extra request, and each one counts in the key's daily limit, also when it is cut.
-- **A much faster model of your list leaves with the request**, when it is usually at least twice as fast as the model
-  in front and its keys are free. Until now it was asked only at its own usual time.
-- **Every model of your list gets its speed measured.** One nobody has timed is asked beside a silent reply and heard
-  to its first word; five such answers give it its place. The reply never waits for it.
+- **A reply no longer leaves alone.** The wait for the first word on a free key is the provider's queue, and it is
+  long for one model at a time. When the provider itself said that your keys have a free daily limit, another model of
+  your list is now asked at the same moment as the one in front, and the rest of the list (up to four more) when all
+  stay silent for six seconds; the first to speak is the answer and the others are cut. A model that usually speaks
+  within two seconds is given its time first.
+- **More keys of the same model only from what its day can spare.** The same request also leaves on other free keys of
+  the model while more than nine tenths of its day is left, or three times the part of the day still to come. Never
+  more than twelve requests beside a reply. Paid keys are never used for this. "Save requests", or fewer than 3 in
+  "Most parallel requests per call", turns it all off; the panel counts each one as an extra request, and each one
+  counts in its key's daily limit, also when it is cut.
+- **Every model of your list gets its speed measured.** One nobody has timed, or one marked busy, is heard to its first
+  word when another answers first, so it takes its place or comes back. The reply never waits for it.
+- **The day is counted from when it begins.** When a provider says when a key comes back, KAME takes that as the end
+  of the day, so a new morning no longer pays for the evening before.
 - **The list is asked in a better order.** Your main model first, as always; then the quick models in your own order,
   then the others by how soon they usually answer, then the ones never measured, then the ones that keep failing.
 - **An answer cut by an overload goes on at once.** Its model was asked again only after ten seconds, with half an
   answer on the screen.
-- **A request is never repeated on a model that another running request already got refused on for the day.**
 - **Agent Zero: tool calls that arrived as "empty answers" are read.** Gemini may call a tool its own way instead of
   writing the JSON Agent Zero asks for. Google ends that answer with no text and the whole call in a message Agent
   Zero's library drops, so the step looked empty, was asked again, and the model was set aside for ten minutes or more.

@@ -269,7 +269,7 @@
       "title": "Save requests (one at a time)",
       "help": "Off (default): when a model is slow, API Rotation asks other keys or models beside it and shows the first answer. On: one request at a time, never more.",
       "when": "Leave off. Turn on only if every extra request costs you money.",
-      "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first; it learns each model's usual first word. On several free keys (a daily limit, no bill) the request leaves on a few of them at once, so one slow key does not hold the reply. On: one request at a time.",
+      "detail": "When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first; it learns each model's usual first word. On free keys (a daily limit, no bill) another model of your list is asked at the same time, so one slow model does not hold the reply. On: one request at a time.",
       "impact": "high",
       "advanced": false,
       "units": "",
@@ -295,7 +295,7 @@
         "adaptive": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.",
         "max": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent."
       },
-      "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. With several free keys (the provider told their daily limit) the same request leaves on up to four of them at once and again every few seconds while all stay silent: twelve copies at most, fewer when the day is running out - the line below shows what was really spent."
+      "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. On free keys (the provider told their daily limit) another model of your list is asked with the request, the rest of the list when all stay silent, and more keys of the same model while its day has requests to spare: twelve at most - the line below shows what was really spent."
     },
     {
       "key": "first_token_wait",
@@ -355,9 +355,9 @@
       "key": "hedge_max_legs",
       "kind": "number",
       "title": "Most parallel requests per call",
-      "help": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').",
+      "help": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may ask several models at once (see 'Save requests').",
       "when": "Lower to 2 to allow at most one request beside a reply.",
-      "detail": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').",
+      "detail": "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may ask several models at once (see 'Save requests').",
       "impact": "medium",
       "advanced": true,
       "units": "legs",

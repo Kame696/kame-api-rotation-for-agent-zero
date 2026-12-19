@@ -58,7 +58,7 @@ LEAD = "lead"        # the request that carries the reply when no other is open
 LEG = "leg"          # an extra request beside an open one (a trigger leg, or the replacement of a refused leg)
 PROBE = "probe"      # a busy model asked again beside the reply, because it would lead when calm
 RETRY = "retry"      # a busy model asked again because nothing else can answer (or a cache-free resend)
-FAN = "fan"          # a copy of the request that carries the reply, on another free key (1.9.1.5); also its why
+FAN = "fan"          # a request beside the reply's own path, on a free key (1.9.1.5); as a why, a copy of that request
 ROLES = (LEAD, LEG, PROBE, RETRY, FAN)
 
 # ----------------------------------------------------------------------------------------------- what rank() says
@@ -139,33 +139,33 @@ MAX_STALL_LEGS = 3
 # stall leg (MAX_REUSE_STALLS): on one key every request spends the same day (decisions/0008: three cost answers).
 REUSE_STALL_X = 1.0
 MAX_REUSE_STALLS = 1
-# The fan (1.9.1.5, decisions/0011): the request that carries the reply leaves on several keys at about the same moment
-# and the first to speak is the reply. The wait for a first word is a queue at the provider and another key is another
-# draw in it: on his keys (2026-12-18/19) one request waited 20.9 s on average in slow rounds and 5.0 in calm ones,
-# with these copies 6.5 and 3.2. Only on keys the provider itself called free (``Ledger.is_free``), so no bill grows.
-# On his own list (task_sim.py, four steps of one task, waits measured on 12-18 and 12-19) the waiting went from 36 to
-# 18 s at dawn, 28 to 17 in the evening and 163 to 55 in the worst hour. A bigger first wave bought nothing more.
-FAN_COPIES = 12              # copies a call may send in all, refused ones included
+# The race (1.9.1.5, decisions/0011): the request that carries the reply does not leave alone. Another model of the
+# user's list is asked at the same moment, and the first to speak is the reply. The wait for a first word is a queue at
+# the provider, long for one model at a time, so another model is a better second draw than another key; and each model
+# has a day of its own, most of it never used. His 13 busiest days through this core (research/1.9.1.5/tools/day_sim.py:
+# 20 requests a key, model and day, the waits measured on 12-18 and 12-19): 10.1 s of waiting a step with 1.9.1.3 and
+# 8.4 so, the middle step 5.8 and 3.7. Only on keys the provider itself called free (``Ledger.is_free``): no bill grows.
+FAN_COPIES = 12              # requests a call may send beside the reply's own path in all, refused ones included
+FAN_LIST_S = 6.0             # a reply silent for this long asks the rest of the list too, each model once
+FAN_LIST = 4                 # at most this many of them
+FAN_DAY = 350                # another model is asked beside while the whole list has this many requests left, times the
+#                              share of the day still to come: his busiest day had 345 steps, and a small pool keeps it
+# Copies of one model on other keys leave only from what its day has to spare. They save the most when its queue is long
+# (at dawn, in a storm); sent freely, they emptied the fastest model by the afternoon of a busy day (13.6 s a step).
+FAN_KEEP = 0.9               # they leave while more than this share of its day is left,
+FAN_PACE = 3.0               # or more than this many times the share of the day still to come
 FAN_KEYS = 2                 # one copy for this many usable keys beside the first: a small pool keeps its keys
-FAN_LATER_S = (4.0, 4.0, 8.0, 8.0)   # the later copies, this long after the request they copy
-FAN_AGAIN_S = 6.0            # and one more this often while every request is silent and FAN_KEYS keys are free: the
-#                              longest waits were the fastest model left unasked for a minute after its copies
-FAN_QUICK_S = 2.0            # a model whose usual first word is within this is copied only once it is late (2 x it)
-FAN_SLOW_S = 4.0             # above this, or never measured, three copies leave with the request; else two do as much
-FAN_HALF_DAY = 0.5           # under this share of the free keys' day copies leave one at a time, FAN_SPARE_S after the
-#                              first (a model within QUICK_S only once late); under SPARE_SHARE only those late ones: the
-#                              last fifth of a day is kept for the replies that need a push (owner point 152)
-FAN_SPARE_S = (4.0, 8.0)
-FAN_BIG_TOKENS = 150_000     # a prompt this big sends one copy at a time: each is uploaded whole beside the request (his
+FAN_SLOW_S = 4.0             # a model whose usual first word is above this, or never measured, has three copies at once;
+#                              a quicker one a single copy, once it is late (twice its usual first word)
+FAN_LATER_S = (4.0, 4.0, 8.0, 8.0)   # and the later ones, this long after the first
+FAN_BIG_TOKENS = 150_000     # a prompt this big sends one at a time: each is uploaded whole beside the request (his
 #                              line: four of 350 kB at once cost the first 0.3 s, research/1.9.1.5/tools/upload_cost.py)
 FREE_MARK_S = 30 * 24 * 3600.0   # a key is free for this long after its provider last said so
 FREE_OUTGROWN_X = 2          # a key that served this many times its stated free day in 24 h is on another plan now
-COVER_X = 2.0                # a quicker free model joins a leader silent for this many times its own usual first word
+DAY_STATED_S = 3600.0        # a return a daily refusal states at least this far ahead is when that day ends
 # 1.9.1.5 (owner point 161): a model whose usual first word is within this is quick. Among the quick ones the list's
-# order stands, so the reply goes to the user's smartest of those that answer now, not to the fastest by a second; and
-# beside a leader at least SPEED_RATIO slower a quick one leaves with the request itself (``_outruns``), on free keys.
+# order stands, so the reply goes to the user's smartest of those that answer now, not to the fastest by a second.
 QUICK_S = 4.0
-SURE_RATE = 0.8              # a quick model that answers this often is the one about to speak: the leader needs no copies
 IDLE_CHECK_S = 15.0          # with nothing timed ahead, ask again after this (the keep-alive cadence)
 MIN_WAIT_S = 0.05            # a wait always ends after now
 INTERNAL_WAIT_S = 0.5        # the answer to an internal error
@@ -207,7 +207,8 @@ WHY_SAME_MODEL = "same_model"
 WHY_CACHE = "cache"
 WHY_STALL = "stall"          # S1: a stalled call's next model (every open leg silent past its own late point)
 WHY_SECOND_KEY = "second_key"   # R7: a model's first 503 since it answered, once more on another key (decisions/0008)
-WHY_TRY = "try"              # 1.9.1.5: a model of the list nobody has timed yet, asked beside a silent reply (``_try_leg``)
+WHY_LIST = "list"            # 1.9.1.5: another model of the user's list, asked beside the reply (``_list_leg``)
+WHY_TRY = "try"              # the same, of a model nobody has timed or one marked busy: heard after the reply, as a probe
 
 
 def _internal(exc: BaseException) -> None:
@@ -297,9 +298,9 @@ class CallState:
     copies: List[Tuple[float, str]] = field(default_factory=list)   # (sent at, domain): this call's own copies (L5)
     second_keys: set = field(default_factory=set)     # R7: the models this call asked on a second key after a 503
     empty_noted: set = field(default_factory=set)     # K1: the models whose empty answer the ledger holds (once)
-    fan: int = 0                      # copies this call may send in all (``fan_copies``; 0: one request at a time)
-    fans: Dict[str, int] = field(default_factory=dict)    # entry -> the copies this call sent of it
-    fan_at: float = 0.0               # when the last copy left
+    fan: int = 0                      # requests it may send beside the reply's path (``fan_copies``; 0: one at a time)
+    fans: Dict[str, int] = field(default_factory=dict)    # entry -> how many of them went to it
+    raced: int = 0                    # how many of them asked another model of the list (``_list_leg``)
     carried: int = 0                  # refused requests whose place a copy took: each copy is the reply's next request
     cross: bool = True                # another model may be asked beside the reply (not on Agent Zero's Responses route)
 
@@ -317,7 +318,7 @@ class CallState:
         leg = Leg(action.entry or "", key, action.role or LEAD, at, domain=action.domain, why=action.why)
         if leg.role == FAN:
             leg.copy, leg.asked_at = True, min((x.asked_at for x in self.legs if x.entry == leg.entry), default=at)
-            self.copied(leg.entry, at)
+            self.copied(leg.entry, leg.why)
         else:
             self.copies.append((at, action.domain))
         self.legs.append(leg)
@@ -332,10 +333,15 @@ class CallState:
             self.second_keys.add(action.entry)
         return leg
 
-    def copied(self, entry: str, at: float) -> None:
-        """A copy of ``entry`` (the fan) left; a port that has no key for one says so too, or it is asked for at once."""
+    def copied(self, entry: str, why: str = FAN) -> None:
+        """A request beside the reply's path (the fan) left for ``entry``; a port that has no key for one says so too, or
+        it is asked for again at once."""
         self.fans[entry] = self.fans.get(entry, 0) + 1
-        self.fan_at = at
+        self.raced += why != FAN
+
+    def new_race(self) -> None:
+        """Each race of the reply has requests of its own beside it: after a cut the silence is on the screen again."""
+        self.fans, self.raced = {}, 0
 
     def copies_until(self, domain: str, now: float) -> float:
         """L5: when a leg of this call may add a copy on ``domain`` (0.0: now). It needs fewer than MAX_COPIES_60S of
@@ -469,9 +475,10 @@ def _since_text(wall: float) -> str:
     return "%017.3f" % max(0.0, float(wall or 0.0))
 
 
-def _window_count(sends: Sequence[Sequence[float]], now: float) -> int:
-    """The sends of a quota row inside the rolling window at ``now`` (entries are ``[first send, n]``)."""
-    return sum(int(n) for t, n in sends if now - t < COUNT_WINDOW_S)
+def _window_count(sends: Sequence[Sequence[float]], now: float, window_s: Optional[float] = None) -> int:
+    """The sends of a quota row in the last ``window_s`` (the rolling window) at ``now`` (entries: ``[first send, n]``)."""
+    window_s = COUNT_WINDOW_S if window_s is None else window_s
+    return sum(int(n) for t, n in sends if now - t < window_s)
 
 
 def _add_send(sends: List[List[float]], now: float) -> None:
@@ -541,7 +548,8 @@ class Ledger:
         # return (wall, display), when the count last restarted (wall; 0.0: since this ledger began)]
         self._q: Dict[Tuple[str, str], List[Any]] = {}
         self._limits: Dict[str, List[int]] = {}                # bucket -> learned daily limits
-        self._day_limits: Dict[str, List[float]] = {}          # bucket -> [requests a day a refusal stated, when (wall)]
+        # bucket -> [requests a day a refusal stated, when (wall), when it said that day ends (wall; 0.0: it did not)]
+        self._day_limits: Dict[str, List[float]] = {}
         # (key, bucket or "*") -> when its provider last called it free (wall); below zero: when that stopped being so
         self._free: Dict[Tuple[str, str], float] = {}
         # main entry -> [its probe sent at (monotonic), the winner's own first word f_w, winner, noted at]: a probe
@@ -699,15 +707,17 @@ class Ledger:
 
     def _heed(self, r: Refusal, bucket: str, own: bool, now: float) -> None:
         """What a quota refusal says beside "no" (1.9.1.5; the lock is held): that its key is free, or this model on it,
-        and how many requests a day the model gets. One that calls the key paid, or states a day without calling it
-        free, ends its mark. Another model's number teaches nothing."""
+        how many requests a day the model gets and when that day ends. One that calls the key paid, or states a day
+        without calling it free, ends its mark. Another model's number teaches nothing."""
         limit = int(r.limit or 0)
         if r.free == "*" or (r.free == "model" and own):
             self._free[(r.key, "*" if r.free == "*" else bucket)] = self._to_wall(now)
         elif r.free == "paid" or (limit > 0 and not r.free):
             self._end_free(r.key, bucket, now)
         if own and limit > 0:
-            self._day_limits[bucket] = [limit, self._to_wall(now)]
+            at, back = self._to_wall(now), float(r.retry_after_s or 0.0)
+            ends = at + back if r.kind == DAY_SPENT and back >= DAY_STATED_S else self._day_ends(bucket)
+            self._day_limits[bucket] = [limit, at, ends]
 
     def _outgrown(self, key: str, bucket: str, sends: Sequence[Sequence[float]], now: float) -> None:
         """A key that served FREE_OUTGROWN_X times its stated free day with no refusal is on another plan: free no more
@@ -927,16 +937,31 @@ class Ledger:
         limits = sorted(self._limits.get(bucket) or [])
         return limits[len(limits) // 2] if limits else None
 
+    def _day_ends(self, bucket: str) -> float:
+        """When the bucket's day ends, as its provider last stated it (wall; 0.0: it never did)."""
+        told = self._day_limits.get(bucket) or ()
+        return float(told[2]) if len(told) > 2 else 0.0
+
+    def day_ahead(self, bucket: str) -> float:
+        """The share of the bucket's day still to come, counted from the end its provider itself stated; 1.0 when it never
+        did. It paces the requests beside a reply and nothing else: no key rests or is skipped by it (REJECTED R1)."""
+        ends = self._day_ends(bucket)
+        return (((ends - float(self.wall())) % COUNT_WINDOW_S) / COUNT_WINDOW_S if ends else 1.0) or 1.0
+
     def spare(self, bucket: str, keys: Sequence[str]) -> Optional[float]:
-        """The share of the bucket's learned day left over ``keys``; ``None`` while no daily 429 taught a limit."""
+        """The share of the bucket's learned day left over ``keys``; ``None`` while no daily 429 taught a limit. 1.9.1.5:
+        what was sent since that day began, when its provider stated the end of one (by the last 24 h a morning still
+        paid for the evening before), and nothing is left on a key whose stated return is still ahead."""
         try:
             limit = self.learned_limit(bucket)
             if not limit or not keys:
                 return None
-            left = 0
+            now, left = float(self.clock()), 0
+            window_s = COUNT_WINDOW_S * (1.0 - self.day_ahead(bucket)) or COUNT_WINDOW_S
             for k in keys:
-                if not self.spent(k, bucket):
-                    left += max(0, limit - self.count(k, bucket))
+                if not self.spent(k, bucket) and not self.stated_until(k, bucket):
+                    row = self._q.get((k, bucket))
+                    left += max(0, limit - (_window_count(list(row[0]), now, window_s) if row is not None else 0))
             return left / float(limit * len(keys))
         except Exception as exc:  # noqa: BLE001
             _internal(exc)
@@ -1058,7 +1083,8 @@ class Ledger:
         """What the providers said of their keys, for a save (wall times): the free marks (below zero: ended) and the
         stated days. ``later_said`` merges two of these."""
         return {"free": [[k, b, round(t, 3)] for (k, b), t in self._free.items()],
-                "day_limits": {b: [int(v[0]), round(float(v[1]), 3)] for b, v in self._day_limits.items()}}
+                "day_limits": {b: [int(v[0]), round(float(v[1]), 3), round(self._day_ends(b), 3)]
+                               for b, v in self._day_limits.items()}}
 
     def _load_said(self, data: Dict[str, Any]) -> None:
         with self._lk:
@@ -1180,7 +1206,8 @@ def later_said(*saved: Dict[str, Any]) -> Tuple[List[List[Any]], Dict[str, List[
                 continue
         for b, v in days.items() if isinstance(days, dict) else []:
             try:
-                limits[str(b)] = max([int(v[0]), float(v[1])], limits.get(str(b), [0, 0.0]), key=lambda x: x[1])
+                said = [int(v[0]), float(v[1]), float(v[2]) if len(v) > 2 else 0.0]
+                limits[str(b)] = max(said, limits.get(str(b), [0, 0.0, 0.0]), key=lambda x: x[1])
             except Exception:  # noqa: BLE001
                 continue
     return [[k, b, t] for (k, b), t in marks.items()], limits
@@ -1298,14 +1325,6 @@ def speed_at_s(leader: Candidate, target: Candidate, stats: Any) -> Optional[flo
     if ml is not None and SPEED_RATIO * mt > ml:
         return None
     return max(CROSS_FAST_MIN_S, mt)
-
-
-def cover_at_s(leader: Candidate, target: Candidate, stats: Any) -> Optional[float]:
-    """1.9.1.5: when ``target`` is usually quicker than the leader, but by less than ``speed_at_s`` asks for, it joins
-    once the leader has been silent for COVER_X times the target's own usual first word; else None. For targets on free
-    keys only (the caller's check): it is one request more on the replies whose leader is late."""
-    mt, ml = _q(stats, target.entry, 0.5), _q(stats, leader.entry, 0.5)
-    return max(CROSS_FAST_MIN_S, COVER_X * mt) if mt is not None and ml is not None and mt < ml else None
 
 
 def leg_ceiling_s(entry: str, stats: Any) -> float:
@@ -1667,20 +1686,92 @@ def fan_copies(stream: bool, background: bool, legs_cap: int) -> int:
     return FAN_COPIES if stream and not background and legs_cap >= MAX_LEGS else 0
 
 
+def _room(c: Candidate, keys: Sequence[str], keep: float, ledger: Ledger) -> bool:
+    """Whether ``c`` has a request beside the reply to give on ``keys``: its day has more than ``keep`` of itself left, or
+    more than FAN_PACE times the share still to come (what is not used by its end is lost). A day nobody told is there."""
+    bucket = _bucket(c, ledger)
+    left = ledger.spare(bucket, keys)
+    return left is None or left > min(keep, FAN_PACE * ledger.day_ahead(bucket))
+
+
+def _free_of(c: Candidate, ledger: Ledger, now: float, cs: CallState) -> Tuple[List[str], List[str]]:
+    """The keys of ``c`` its provider called free, and those of them usable now."""
+    marked = [k for k in c.keys if ledger.is_free(k, _bucket(c, ledger))]
+    return marked, [k for k in _free_keys(c, ledger, now, cs)[0] if k in marked] if marked else []
+
+
+def _day_covers(pool: Sequence[Candidate], ledger: Ledger) -> bool:
+    """Whether the whole list still has what the rest of a busy day asks (FAN_DAY), or a model whose day nobody told."""
+    left = ahead = 0.0
+    for c in pool:
+        bucket = _bucket(c, ledger)
+        share, limit = ledger.spare(bucket, c.keys), ledger.learned_limit(bucket)
+        if share is None or not limit:
+            return True
+        left, ahead = left + share * limit * len(c.keys), max(ahead, ledger.day_ahead(bucket))
+    return left >= FAN_DAY * ahead
+
+
+def _others(cs: CallState, pool: Sequence[Candidate], ledger: Ledger, stats: Any, now: float,
+            schedule: Sequence[float]) -> List[Tuple[Candidate, List[str]]]:
+    """The models of the list this race has not asked and may, in the order they are asked, with their free keys usable
+    now: the one expected to speak first (``_e``), whatever its last sign was (a refused request costs no quota, and an
+    answer is how a model comes back). Of the later ones a model nobody has timed goes first: it is timed only when it
+    is asked. One that answered empty in this conversation goes last (K1)."""
+    gone = {x.entry for x in cs.legs} | set(cs.fans) | set(_busy_told(cs)) | _day_told(cs)
+    found = []
+    for i, c in enumerate(pool):
+        if c.entry in gone or ledger.lock_seen(c.domain, cs.conv, now) \
+                or _exclusion(c, ledger, now, cs, cs.conv, schedule) not in (None, "busy", R_PROBE_DUE):
+            continue
+        marked, free = _free_of(c, ledger, now, cs)
+        if free and _room(c, marked, SPARE_SHARE, ledger):
+            e = float("-inf") if cs.raced == 1 and _q(stats, c.entry, 0.5) is None else _e(stats, c.entry)
+            found.append(((ledger.empty_until(c.entry, cs.conv) > now, e, -_rate(stats, c.entry)[0], i), c, free))
+    return [(c, free) for _place, c, free in sorted(found, key=lambda x: x[0])]
+
+
+def _late_s(usual: float) -> float:
+    """When a request on a quick model is late: twice its usual first word."""
+    return max(CROSS_FAST_MIN_S, 2.0 * usual)
+
+
+def _list_leg(cs: CallState, pool: Sequence[Candidate], ledger: Ledger, stats: Any, now: float,
+              schedule: Sequence[float], waits: List[float]) -> Optional[Action]:
+    """The race (1.9.1.5): beside the silent request that carries the reply another model of the list is asked at once,
+    and after FAN_LIST_S the rest of it (``_others``), each once. On keys their provider called free, beside the reply's
+    own path: it takes no place of the call and the next model's times do not know it (R17). A request on a model that
+    usually speaks within CROSS_FAST_MIN_S is raced only once it is late: there is no wait to cut before."""
+    if not cs.cross or cs.raced > (1 if cs.tokens >= FAN_BIG_TOKENS else FAN_LIST) or sum(cs.fans.values()) >= cs.fan:
+        return None
+    first = min(cs.legs, key=lambda x: x.asked_at)
+    usual = _q(stats, first.entry, 0.5)
+    quick = usual is not None and usual <= CROSS_FAST_MIN_S
+    at = first.asked_at + (FAN_LIST_S if cs.raced else _late_s(usual) if quick else 0.0)
+    if at > now:
+        waits.append(at)
+        return None
+    others = _others(cs, pool, ledger, stats, now, schedule)
+    if not others or not _day_covers(pool, ledger):
+        return None
+    c, free = others[0]
+    heard = _q(stats, c.entry, 0.5) is None or ledger.model_state(c.entry)["state"] == "busy"
+    return _send(c, free, FAN, WHY_TRY if heard else WHY_LIST, ledger)
+
+
 def _fan_times(c: Candidate, marked: Sequence[str], ledger: Ledger, stats: Any, tokens: int) -> Tuple[float, ...]:
-    """When the copies of a request on ``c`` leave, in seconds after it, by how slow the model usually is, by the day
-    its free keys have left and by the size of the prompt."""
-    usual, spare = _q(stats, c.entry, 0.5), ledger.spare(_bucket(c, ledger), marked)
-    quick = FAN_QUICK_S if spare is not None and spare >= FAN_HALF_DAY else QUICK_S
-    first = 0.0 if usual is None or usual > quick else max(FAN_QUICK_S, 2.0 * usual)
-    if spare is None:
-        return (first,)                                   # no day limit ever told: one copy, to learn it gently
-    if spare < SPARE_SHARE:
-        return FAN_SPARE_S
-    if spare < FAN_HALF_DAY or tokens >= FAN_BIG_TOKENS:
-        return (first,) + tuple(first + s for s in FAN_SPARE_S)
-    at_once = 3 if usual is None or usual > FAN_SLOW_S else 2 if not first else 1
-    return (first,) * at_once + FAN_LATER_S
+    """When the copies of a request on ``c`` leave, in seconds after it: three with it when the model is usually slow or
+    nobody has timed it, else one once it is late; then FAN_LATER_S. One at a time of a big prompt, one in all while
+    nobody told its day, none when its day has none to spare."""
+    if not _room(c, marked, FAN_KEEP, ledger):
+        return ()
+    usual = _q(stats, c.entry, 0.5)
+    first = 0.0 if usual is None or usual > FAN_SLOW_S else _late_s(usual)
+    if ledger.spare(_bucket(c, ledger), marked) is None:
+        return (first,)
+    big = tokens >= FAN_BIG_TOKENS
+    later = sorted(set(FAN_LATER_S)) if big else FAN_LATER_S
+    return (first,) * (1 if first or big else 3) + tuple(first + s for s in later)
 
 
 def _fan_target(cs: CallState, pool: Sequence[Candidate], lead_c: Candidate, ledger: Ledger, stats: Any,
@@ -1688,13 +1779,11 @@ def _fan_target(cs: CallState, pool: Sequence[Candidate], lead_c: Candidate, led
     """Whose copy leaves next, its keys the provider called free, and those of them usable now: of the models of the
     list that are answering (SICK_RATE; no storm in this call) the one expected to speak first (``_e``), and of those
     within SPEED_RATIO of it the one with a tenth more of its day left, else the reply's own, so that two equal models
-    pay for a day's copies together. The reply's own model while nobody has timed it, or when no other answers. A slow model that leads a
-    while (R1a, a 503 of the main) had copies of its own before, and the fastest one was not asked: 20 -> 17 s a task at
-    dawn, 21 -> 17 in the evening."""
+    pay for a day's copies together. The reply's own model while nobody has timed it, or when no other answers. A slow
+    model that leads a while (R1a, a 503 of the main) had copies of its own before, and the fastest one was not asked:
+    20 -> 17 s a task at dawn, 21 -> 17 in the evening."""
     def keys(c: Candidate) -> Tuple[Candidate, List[str], List[str]]:
-        bucket = _bucket(c, ledger)
-        marked = [k for k in c.keys if ledger.is_free(k, bucket)]
-        return c, marked, [k for k in _free_keys(c, ledger, now, cs)[0] if k in marked] if marked else []
+        return (c,) + _free_of(c, ledger, now, cs)
 
     mine = keys(lead_c)
     if not cs.cross or _q(stats, lead_c.entry, 0.5) is None:
@@ -1719,10 +1808,10 @@ def _fan_target(cs: CallState, pool: Sequence[Candidate], lead_c: Candidate, led
 def _fan_leg(cs: CallState, pool: Sequence[Candidate], lead_c: Candidate, ledger: Ledger, stats: Any, now: float,
              waits: List[float]) -> Optional[Action]:
     """The fan (1.9.1.5): the next copy of the silent reply's request, on another key its provider called free, of the
-    model of the list expected to speak first (``_fan_target``), usually the one that carries the reply. A copy is
-    beside the reply's own path: the next model's times do not know it (R17), it is never replaced, and it waits for
-    nothing but its own time (appended to ``waits``). Never of a model refused for the day in this call or failing
-    lately, nor into a conversation the provider refused as identical lately."""
+    model of the list expected to speak first (``_fan_target``), usually the one that carries the reply, while its day
+    has them to spare (``_fan_times``). A copy is beside the reply's own path: the next model's times do not know it
+    (R17), it is never replaced, and it waits for nothing but its own time (appended to ``waits``). Never of a model
+    refused for the day in this call or failing lately, nor into a conversation refused as identical lately."""
     sent = sum(cs.fans.values())
     if sent >= cs.fan:
         return None
@@ -1731,76 +1820,14 @@ def _fan_leg(cs: CallState, pool: Sequence[Candidate], lead_c: Candidate, ledger
             or (ledger.model_state(c.entry)["state"] == "busy" and _rate(stats, c.entry)[0] < SICK_RATE):
         return None
     times = _fan_times(c, marked, ledger, stats, cs.tokens)
-    n = min(len(times), (len(free) + sum(1 for x in cs.legs if x.entry == c.entry) - 1) // FAN_KEYS)
-    asked = min(x.asked_at for x in cs.legs)
-    if sent < n:
-        at = asked + times[sent]
-    elif n and len(times) > 1 and len(free) >= FAN_KEYS:
-        at = max(asked + times[n - 1], cs.fan_at) + FAN_AGAIN_S
-    else:
+    sent -= cs.raced
+    if sent >= min(len(times), (len(free) + sum(1 for x in cs.legs if x.entry == c.entry) - 1) // FAN_KEYS):
         return None
+    at = min(x.asked_at for x in cs.legs) + times[sent]
     if at > now:
         waits.append(at)
         return None
     return _send(c, free, FAN, FAN, ledger)
-
-
-def _outruns(c: Candidate, leader: str, ledger: Ledger, stats: Any) -> bool:
-    """1.9.1.5: whether ``c`` is a quick model (QUICK_S) at least SPEED_RATIO faster than the leader, or than one nobody
-    has timed, with a key its provider called free."""
-    usual, slow = _quick(stats, c.entry), _q(stats, leader, 0.5)
-    return usual is not None and (slow is None or slow >= SPEED_RATIO * usual) \
-        and any(ledger.is_free(k, _bucket(c, ledger)) for k in c.keys)
-
-
-def _swift_leg(cs, targets, leader, lead_c, by_entry, main_legs, ledger, stats, now,
-               waits) -> Tuple[Optional[Action], bool]:
-    """1.9.1.5 (owner points 160, 161): when the first target ``_outruns`` the leader, it leaves with the request, not
-    after the speed point's 2 s: on his list four steps waited 11.5 s in all, and 9.0 so (task_sim.py, waits of 12-19).
-    ``(action, whether the leader's copies are held)``: they are while such a model is racing, not late (COVER_X) and
-    sure to answer (SURE_RATE), for it is the one about to speak. Only in a call that may send copies (``fan``)."""
-    if not cs.fan or not cs.cross:
-        return None, False
-    racing = [x for x in cs.own_legs() if x is not leader and x.entry in by_entry
-              and _outruns(by_entry[x.entry], leader.entry, ledger, stats)]
-    if racing:
-        until = max((x.asked_at + COVER_X * max(1.0, _q(stats, x.entry, 0.5) or 0.0) for x in racing
-                     if _rate(stats, x.entry)[0] >= SURE_RATE), default=now)
-        if until > now:
-            waits.append(until)
-        return None, until > now
-    if main_legs != 1 or not targets or not _outruns(targets[0], leader.entry, ledger, stats):
-        return None, False
-    act, w = _leg_to(targets[:1], cs, ledger, stats, now, lead_c, WHY_SPEED, charge=False)
-    waits += w
-    return act, act is not None
-
-
-def _try_leg(cs: CallState, leader: Leg, usable: Sequence[Candidate], ledger: Ledger, stats: Any, now: float,
-             waits: List[float]) -> Optional[Action]:
-    """1.9.1.5: the models of the list nobody has timed yet (just added, or their first words forgotten) are asked beside
-    a reply silent for CROSS_FAST_MIN_S, unless a quick one is there; a quick leader is given its time first (COVER_X).
-    Such a model went last for ever before: it is timed only when it is asked, and asked last while it is not timed
-    (task_sim.py: 55 s of waiting a task instead of 9). Sent as a copy is (free keys, no place of the call, nothing waits
-    for it), once a model and race, in the list's order, as many at once as the call has copies left (one at a time: 39 s
-    of waiting in the first task instead of 11). The port hears it after the reply as it hears a probe, so some five
-    tries time it, and a refusal or a long silence (its answer rate) ends them for RATE_FRESH_S."""
-    others = [c for c in usable if c.entry != leader.entry]
-    if not cs.cross or sum(cs.fans.values()) >= cs.fan or any(_quick(stats, c.entry) is not None for c in others):
-        return None
-    busy = {x.entry for x in cs.legs} | set(cs.fans)
-    for c in others:
-        if c.entry in busy or _q(stats, c.entry, 0.5) is not None or _rate(stats, c.entry)[0] < SICK_RATE \
-                or ledger.lock_seen(c.domain, cs.conv, now):
-            continue
-        free = [k for k in _free_keys(c, ledger, now, cs)[0] if ledger.is_free(k, _bucket(c, ledger))]
-        if len(free) >= FAN_KEYS:
-            at = leader.asked_at + max(CROSS_FAST_MIN_S, COVER_X * (_quick(stats, leader.entry) or 0.0))
-            if at <= now:
-                return _send(c, free, FAN, WHY_TRY, ledger)
-            waits.append(at)
-            return None
-    return None
 
 
 def _same_model_leg(cs, leader, lead_c, by_entry, main_legs, ledger, stats,
@@ -1976,17 +2003,6 @@ def _stall_plan(cs, pool, targets, usable, due, racing, lead_c, by_entry, ledger
     return stall_to, reuse, (_stall_at(cs, by_entry, stats, x) if stall_to else None)
 
 
-def _speed_point(lead_c: Candidate, targets: Sequence[Candidate], ledger: Ledger, stats: Any) -> Optional[float]:
-    """When a quicker first target joins a silent leader: L2's speed point, and on keys its provider called free the
-    earlier ``cover_at_s``."""
-    if not targets:
-        return None
-    at = speed_at_s(lead_c, targets[0], stats)
-    if at is None and any(ledger.is_free(k, _bucket(targets[0], ledger)) for k in targets[0].keys):
-        at = cover_at_s(lead_c, targets[0], stats)
-    return at
-
-
 def _l2_leg(cs, targets, ranked, by_entry, leader, lead_c, main_legs, ledger, stats, now,
             stall, stall_to, reuse=False) -> Tuple[Optional[Action], List[float]]:
     """L2: a leg when every open leg is silent past the leg time, the earliest of the leader's tail trigger, its late
@@ -1996,7 +2012,7 @@ def _l2_leg(cs, targets, ranked, by_entry, leader, lead_c, main_legs, ledger, st
     the call already uses with ``reuse``). L3: the same model on another key only when no other model is usable
     (decisions/0004)."""
     leg_s, why, charge = min(trigger_s(lead_c, stats), late_s(lead_c, stats)), WHY_TRIGGER, True
-    speed = _speed_point(lead_c, targets, ledger, stats)
+    speed = speed_at_s(lead_c, targets[0], stats) if targets else None
     if speed is not None and speed < leg_s:
         leg_s, why, charge = speed, WHY_SPEED, False
     at = leader.asked_at + max(1, main_legs) * leg_s
@@ -2020,21 +2036,18 @@ def _l2_leg(cs, targets, ranked, by_entry, leader, lead_c, main_legs, ledger, st
 def _beside(cs, pool, ranked, usable, due, racing, targets, leader, lead_c, by_entry, stall, stall_to, reuse, ledger,
             stats, now, schedule, waits) -> Optional[Action]:
     """What leaves beside open requests that are all silent, in this order: the replacement of a refused one (D1, L9),
-    a quick model that outruns the leader, the next copy of the reply's own request (the fan), a model nobody has timed,
-    a busy model's second key (R7), a busy main's probe (R6), the next model's leg (L2, L3, S1). Times still ahead are
-    appended to ``waits``. MAX_LEGS counts the requests that hold a place of the call, not the copies."""
+    another model of the list (the race), the next copy of the reply's own request (the fan), a busy model's second key
+    (R7), a busy main's probe (R6), the next model's leg (L2, L3, S1). Times still ahead are appended to ``waits``.
+    MAX_LEGS counts the requests that hold a place of the call, not those of the race."""
     own = cs.own_legs()
     main_legs = sum(1 for leg in own if leg.role != PROBE)
     room = len(own) < MAX_LEGS
-    act, held = None, False
+    act = None
     if room:
         act, w = _replace_leg(cs, pool, usable, racing, targets, main_legs, ledger, stats, now, lead_c)
         waits += w
-    if act is None:
-        act, held = _swift_leg(cs, targets if room else [], leader, lead_c, by_entry, main_legs, ledger, stats, now, waits)
-    if act is None and not held:
-        act = _fan_leg(cs, pool, lead_c, ledger, stats, now, waits)
-    act = act or _try_leg(cs, leader, usable, ledger, stats, now, waits)
+    act = act or _list_leg(cs, pool, ledger, stats, now, schedule, waits) \
+        or _fan_leg(cs, pool, lead_c, ledger, stats, now, waits)
     if act is None and room:
         act = _second_key(cs, ranked, racing, lead_c, pool, ledger, stats, now, waits)
     if act is not None or not (room or stall):

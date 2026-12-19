@@ -370,7 +370,7 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 | `failover_after_seconds` | `60` | *Fallback after*. With `model_switch: timed`, only `0` is read since 1.9.0.7: every reply stays on your chat model, as `never`; any other number works as `auto` (`KAME_FAILOVER_AFTER`) |
 | `reply_notice` | `never` | One line when a reply ends: its time and the model of each step; `switches` = only when a fallback model answered; `always` = every reply. Off by default since 1.9.0.9: Agent Zero shows progress in its own bar, and the chip's menu lists the last replies (`KAME_REPLY_NOTICE`) |
 | `max_total_wait_seconds` | `0` | *Give up after* (advanced): `0` = never give up, wait for a key or use the fallback list; a number gives up with the error after that long (`KAME_MAX_TOTAL_WAIT`) |
-| `hedge_mode` | `adaptive` | "Save requests (one at a time)": off (`adaptive`, the default) a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on several free keys (the provider told their daily limit) the request leaves on up to four of them at once; on (`off`) one request at a time. A saved `max` reads as off. The panel's counter shows the extra requests really sent (`KAME_HEDGE_MODE`) |
+| `hedge_mode` | `adaptive` | "Save requests (one at a time)": off (`adaptive`, the default) a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on free keys (the provider told their daily limit) another model of your list is asked with the request; on (`off`) one request at a time. A saved `max` reads as off. The panel's counter shows the extra requests really sent (`KAME_HEDGE_MODE`) |
 | `probe_burst_max_legs` | `16` | Not read since 1.9.0.7: a model out of quota is walked one key at a time beside your next model, never in a burst (`KAME_PROBE_BURST`) |
 | `first_token_wait` | `auto` | Wait for the first token: `auto` never cuts a silent request on a timer: a second request races it (your next model at about twice your model's usual first word, 6 s before it is measured, 12 s for a thinking model; alone, another key of the same model after 6 s, 30 s for thinking models, then at its slowest usual first word) and a request still silent after 600 s at least ends as a dead connection; never a local model. Since 1.9.0.7 `timed` and `off` work as `auto` in Agent Zero (`KAME_FIRST_TOKEN_WAIT`) |
 | `stream_silence_timeout_seconds` | `0` | Not read in Agent Zero since 1.9.0.7 (Hermes reads it with `first_token_wait: timed`); kept so an older configuration still loads (`KAME_STREAM_SILENCE_TIMEOUT`) |
@@ -454,11 +454,10 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 <summary><b>📣 What's new in 1.9.1.5</b></summary>
 
 > **1.9.1.5 — A reply no longer waits on one slow key:** when the provider said your keys have a free daily limit,
-> the request leaves on up to four of them at once, and again every few seconds while all stay silent; the first
-> to speak is the answer. A much faster model of your list leaves with it, every model gets its speed measured,
-> and an answer cut by an overload goes on at once. "Save requests" turns the copies off; paid keys are never
-> copied. Agent Zero: tool calls that arrived as empty answers are read, and a reply cut in the middle is written
-> again in its place.
+> another model of your list is asked at the same moment as the one in front, and the rest of the list when both
+> stay silent; the first to speak is the answer. Every model gets its speed measured, and an answer cut by an
+> overload goes on at once. "Save requests" turns this off; paid keys are never used for it. Agent Zero: tool calls
+> that arrived as empty answers are read, and a reply cut in the middle is written again in its place.
 >
 > **1.9.1.4 — Events lists only real errors as errors, the fallback field keeps its focus:** a yellow row in Events
 > opens only when the provider said something, so a hand-over or a wait no longer looks like an error that opens on
@@ -675,7 +674,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
-| **v1.9.1.5** | No wait on one slow key | A reply leaves on up to four free keys at once, on the model expected to speak first; a much faster model leaves with it; every model gets its speed measured; tool calls that arrived as empty answers are read; a cut reply is written again in its place |
+| **v1.9.1.5** | No wait on one slow key | On free keys a reply asks two models of your list at once, and the rest when both stay silent; every model gets its speed measured; tool calls that arrived as empty answers are read; a cut reply is written again in its place |
 | **v1.9.1.4** | Events and the fallback field (shipped in 1.9.1.5) | A warning in Events opens only when the provider said something; the Fallback models field keeps its focus and list (issue #1); the menu's Utility switch lists the background jobs' last replies |
 | **v1.9.1.3** | The main leads again only when as fast | A main model back from a busy spell but much slower than the model that answered waits behind it for 30 s to 5 min; a shorter chip menu with an Events link; the ring marks the model really asked |
 | **v1.9.1.2** | Mini menu like the Overview | A model held busy says "busy earlier" in the chip's menu, as on the Overview. |

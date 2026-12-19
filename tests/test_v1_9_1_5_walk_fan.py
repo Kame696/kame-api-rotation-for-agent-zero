@@ -13,8 +13,8 @@ import json
 import pytest
 
 from test_v1_8_2_7_speed_fallback import Refusal, clean, make_ctx  # noqa: F401
-from test_v1_9_0_7_calls_every_leg import rows_on  # noqa: F401
-from test_v1_9_0_7_decide_wiring import HOME, NEXT, THIRD, busy, vt, world as plain_world  # noqa: F401  (fixtures, by name)
+from test_v1_9_0_7_calls_every_leg import rows_on, warm  # noqa: F401
+from test_v1_9_0_7_decide_wiring import HOME, NEXT, NEXT_ID, THIRD, busy, vt, world as plain_world  # noqa: F401  (fixtures, by name)
 import kame_decide as D
 import kame_engine as K
 
@@ -25,6 +25,7 @@ LATE = ("answer", 300.0)
 @pytest.fixture
 def world(plain_world, monkeypatch):
     monkeypatch.setattr(K, "_kame_provider_keys", lambda provider: list(KEYS) if provider == "google" else [])
+    monkeypatch.setattr(D, "FAN_LIST", -1)         # no other model beside the reply: test_v1_9_1_5_walk_race.py
     return plain_world
 
 
@@ -107,12 +108,33 @@ def test_a_silent_request_is_answered_by_its_copy_on_another_free_key(world):
 
 def test_later_copies_join_a_request_still_silent(world):
     free()
-    script(world, "home", r10=("answer", 1.0))
+    script(world, "home", r7=("answer", 1.0))
     result, _ctx, _ = reply(world)
     home = world.asked("home")
     assert result[0] == "answer from home"
-    assert [round(r["t"] - home[0]["t"]) for r in home] == [0, 0, 0, 0, 4, 4, 8, 14, 20, 26], \
-        "and one more every few seconds while all are silent"
+    assert [round(r["t"] - home[0]["t"]) for r in home] == [0, 0, 0, 0, 4, 4, 8]
+
+
+def test_the_copies_go_to_the_model_expected_to_speak_first(world, rows_on, warm):
+    """The main is usually much slower than another model of the list: the copies beside it are that one's, and
+    the page names it as the one that answered."""
+    K.set_fallback_models(NEXT)
+    ldg = free()
+    ldg._day_limits[ldg.bucket_of(NEXT_ID)] = [20.0, ldg.wall() - 3600.0, 0.0]
+    warm(HOME, 12.0)
+    warm(NEXT_ID, 5.0)
+    script(world, "home")
+    script(world, NEXT, r3=("answer", 2.0))
+    t0 = world.vt.elapsed()
+    result, ctx, _ = reply(world)
+    assert result[0] == f"answer from {NEXT}" and world.vt.elapsed() - t0 == pytest.approx(2.0, abs=0.3)
+    home, other = world.asked("home"), world.asked(NEXT)
+    assert len(home) == 1 and len(other) == 3, (home, other)
+    assert len({r["key"] for r in home + other}) == 4, "each on a key of its own"
+    assert ctx["facts"]["attempts"] == 1, "this port counts per model, and the reply's row names the one that answered"
+    assert [(r["role"], r["entry"]) for r in rows_on() if r["outcome"] == "ok"] == [("fan", NEXT_ID)]
+    assert K._KAME_REPLIES[-1]["name"] != K._KAME_REPLIES[-1].get("for_name"), K._KAME_REPLIES[-1]
+    assert len([r for _k, r in events() if "free keys" in r]) == 1, events()
 
 
 def test_keys_never_called_free_get_one_request(world):
@@ -150,7 +172,7 @@ def test_on_the_responses_transport_only_the_replys_own_model_is_copied(world):
     world.plan[NEXT] = lambda key, n: ("answer", 0.5)
     result, _ctx, _ = reply(world, kwargs={"a0_responses_function_tools": [{"type": "function"}]})
     assert result[0] == "answer from home" and not world.asked(NEXT)
-    assert len(world.asked("home")) == 10
+    assert len(world.asked("home")) == 7
 
 
 # ------------------------------------------------------------------------------------------------ refusals
