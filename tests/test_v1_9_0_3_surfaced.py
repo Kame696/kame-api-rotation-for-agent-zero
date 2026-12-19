@@ -126,11 +126,11 @@ def test_the_reason_words_say_request_and_other_as_hermes_does():
 
 
 @pytestmark_js
-def test_a_bad_or_warning_row_always_opens_and_a_good_one_never_does():
+def test_a_bad_row_always_opens_and_a_good_one_never_does():
     body = """
       const bad = {kind: 'surfaced', reason: 'request', code: 404, error_type: 'NotFoundError', identity: 'g:m', at: 1};
       const good = {kind: 'recovery', reason: '', detail: 'x', at: 1};
-      const warn = {kind: 'denied_model', reason: 'denied', at: 1};
+      const warn = {kind: 'denied_model', reason: 'denied', code: 403, at: 1};
       store.inspect(bad);
       const opened = store.inspecting === bad;
       store.closeInspect();
@@ -138,6 +138,25 @@ def test_a_bad_or_warning_row_always_opens_and_a_good_one_never_does():
       return [store.canInspect(bad), store.canInspect(good), store.canInspect(warn), opened, store.inspecting === null];
     """
     assert store_js(body) == [True, False, True, True, True]
+
+
+@pytestmark_js
+def test_1_9_1_4_a_warning_row_opens_only_when_the_provider_said_something():
+    # A fallback for a slow or busy main, or every key resting, is not an error: opening it said
+    # "The provider sent no text with this error." about a row with no error at all.
+    body = """
+      const rows = [
+        {kind: 'model_switch', reason: 'the main was slow: the next model answered first', at: 1},
+        {kind: 'wait', reason: 'every key is resting', seconds: 30, at: 1},
+        {kind: 'model_switch', reason: 'busy', code: 503, at: 1},
+        {kind: 'denied_model', reason: 'denied', error_type: 'PermissionDeniedError', at: 1},
+        {kind: 'wait', reason: 'x', detail: 'the provider said this', at: 1},
+      ];
+      const can = rows.map(e => store.canInspect(e));
+      store.inspect(rows[0]);
+      return [can, store.inspecting === null, store.rowTitle(rows[0]).includes('Click to see')];
+    """
+    assert store_js(body) == [[False, False, True, True, True], True, False]
 
 
 @pytestmark_js

@@ -107,13 +107,13 @@
       <div class="field">
         <div class="field-label">
           <div class="field-title">Save requests (one at a time) <span style="opacity:.55;font-size:.8em">●●● High</span></div>
-          <div class="field-description">Off (default): when a model is slow, API Rotation asks a second key or model beside it and shows the first answer. On: one request at a time, never more.<br><i>When to change it: Leave off. Turn on only if every extra request costs you money.</i></div>
+          <div class="field-description">Off (default): when a model is slow, API Rotation asks other keys or models beside it and shows the first answer. On: one request at a time, never more.<br><i>When to change it: Leave off. Turn on only if every extra request costs you money.</i></div>
         </div>
         <div class="field-control"><label class="toggle"><input type="checkbox" :checked="config.hedge_mode === 'off'" @change="config.hedge_mode = $event.target.checked ? 'off' : 'adaptive'" x-init="if (config.hedge_mode === undefined || config.hedge_mode === null) config.hedge_mode = 'adaptive'" /><span class="toggler"></span></label>
           <div class="field-description" x-show="config.hedge_mode === 'off'">One request at a time, never more: the cheapest, and a slow reply simply waits.</div>
-          <div class="field-description" x-show="config.hedge_mode === 'adaptive'">When a model is slow, API Rotation asks a second key or model beside it and shows the first answer; the line below shows what was really spent.</div>
-          <div class="field-description" x-show="config.hedge_mode === 'max'">When a model is slow, API Rotation asks a second key or model beside it and shows the first answer; the line below shows what was really spent.</div>
-          <div class="field-description" x-show="config.hedge_mode !== 'off'">It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time - the line below shows what was really spent.</div></div>
+          <div class="field-description" x-show="config.hedge_mode === 'adaptive'">When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.</div>
+          <div class="field-description" x-show="config.hedge_mode === 'max'">When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.</div>
+          <div class="field-description" x-show="config.hedge_mode !== 'off'">It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. With several free keys (the provider told their daily limit) the same request leaves on up to four of them at once and again every few seconds while all stay silent: twelve copies at most, fewer when the day is running out - the line below shows what was really spent.</div></div>
       </div>
       <div class="field">
         <div class="field-label">
@@ -132,7 +132,7 @@
       <div class="field" x-show="advanced">
         <div class="field-label">
           <div class="field-title">Most parallel requests per call <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
-          <div class="field-description">1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time.<br><i>When to change it: Lower to 2 to allow at most one request beside a reply.</i></div>
+          <div class="field-description">1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is still silent ask a third (your next models first). At 3, a reply whose every request stays silent far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave on several of them at once (see 'Save requests').<br><i>When to change it: Lower to 2 to allow at most one request beside a reply.</i></div>
         </div>
         <div class="field-control"><input type="number" step="1" min="1" max="3" x-model.number="config.hedge_max_legs" x-init="if (config.hedge_max_legs === undefined || config.hedge_max_legs === null) config.hedge_max_legs = 3" /></div>
       </div>
@@ -262,7 +262,7 @@
       <div class="field" x-show="advanced">
         <div class="field-label">
           <div class="field-title">Resume attempts per turn <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">Minus one (the default) continues while the answer makes progress; no-progress repetition still stops on evidence. Zero switches stitching off entirely. Explicit ceilings from one to ten retain their operator-selected limit.<br><i>When to change it: Rarely. Caps how often one cut answer is continued.</i></div>
+          <div class="field-description">Minus one (the default) continues while the answer makes progress; no-progress repetition still stops on evidence. Zero switches stitching off entirely. Explicit ceilings from one to ten retain their operator-selected limit. This is for plain text: Agent Zero's own chat reply is written again from the start, in place of the cut one, by the first model that answers.<br><i>When to change it: Rarely. Caps how often one cut answer is continued.</i></div>
         </div>
         <div class="field-control"><input type="number" step="1" min="-1" max="10" x-model.number="config.stream_resume_limit" x-init="if (config.stream_resume_limit === undefined || config.stream_resume_limit === null) config.stream_resume_limit = -1" /></div>
       </div>
@@ -344,7 +344,7 @@
       <div class="field">
         <div class="field-label">
           <div class="field-title">Stop continuing cut answers <span style="opacity:.55;font-size:.8em">Off switch</span></div>
-          <div class="field-description">An answer cut off mid-stream is handed back to Agent Zero, which starts it again, instead of API Rotation continuing it on another key.<br><i>When to change it: Only to check whether this part of API Rotation is behind a problem.</i></div>
+          <div class="field-description">A plain-text answer cut off mid-stream starts again from the beginning instead of API Rotation continuing it on another key. Agent Zero's own chat reply always starts again, in place of the cut one.<br><i>When to change it: Only to check whether this part of API Rotation is behind a problem.</i></div>
         </div>
         <div class="field-control"><label class="toggle"><input type="checkbox" x-model="config.stream_stitch_disabled" x-init="if (config.stream_stitch_disabled === undefined || config.stream_stitch_disabled === null) config.stream_stitch_disabled = false" /><span class="toggler"></span></label></div>
       </div>

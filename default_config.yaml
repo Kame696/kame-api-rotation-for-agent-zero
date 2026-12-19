@@ -99,7 +99,9 @@ max_total_wait_seconds: 0
 # next model (another key of the same model when no other model can answer);
 # the first to start working wins and the others are cut. max (shown as
 # "Faster"): since 1.9.0.7 the same as Balanced. off (Saver): one request at a
-# time. The panel's counter shows the extra requests really sent.
+# time. On several free keys (the provider told their daily limit) the request
+# leaves on up to four of them at once, and again every few seconds while all
+# stay silent. The panel's counter shows the extra requests really sent.
 # Environment override: KAME_HEDGE_MODE.
 hedge_mode: adaptive
 
@@ -132,7 +134,8 @@ stream_silence_timeout_seconds: 0
 # Environment: KAME_REPLY_NOTICE.
 reply_notice: never
 
-# An answer cut mid-stream is continued on the next key from where it stopped
+# Plain text cut mid-stream is continued on the next key from where it stopped
+# (Agent Zero's own chat reply is written again in place of the cut one)
 # and shown once (Chat Completions transport, Agent Zero's default). -1 (default)
 # continues while it makes progress; 0 starts the answer again instead. Range
 # -1-10. Environment: KAME_STREAM_RESUME_LIMIT.

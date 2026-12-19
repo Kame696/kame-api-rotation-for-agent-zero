@@ -849,10 +849,13 @@ const model = {
     return this.canInspect(e) ? `${meaning}\n\nClick to see what the provider actually said.` : meaning;
   },
   canInspect(e) {
-    // 1.9.0.3 (C1): a bad or warning row always opens - with no text from the provider it says so
+    // 1.9.0.3 (C1): a bad row always opens - with no text from the provider it says so.
+    // 1.9.1.4: a warning row opens only when the provider said something (a text, a status, an error type).
+    // A fallback for a slow main or every key resting is not an error, and opening it said "no text with this error".
     const tone = this.eventLabel(e).tone;
     if (tone === "good") return false;
-    if (tone === "bad" || tone === "warn") return true;
+    if (tone === "bad") return true;
+    if (tone === "warn") return !!(e?.detail || e?.code || e?.error_type);
     return !!e?.detail;
   },
   inspectorText(e) {
@@ -1379,7 +1382,17 @@ const model = {
       saved = own !== undefined ? own : (this.editPreset && !this.ownDraft ? [] : lanes.plain[this.editLane] || []);
       if (this.ownDraft && own === undefined) saved = lanes.plain[this.editLane] || [];
     }
-    this.rows = saved.map((e) => newRow(e.provider, e.name, e.api_base || ""));
+    // 1.9.1.4 (issue #1): the page reads the status every second. Rows rebuilt on each read got new ids, so the list
+    // drew its rows again and a model box lost its focus and its open list a moment after a click. The rows on screen
+    // stay while the saved list is the same; they are rebuilt only when it changed.
+    const same = saved.length === this.rows.length && saved.every((e, i) => {
+      const row = this.rows[i];
+      return row.provider === e.provider && row.name === e.name && (row.api_base || "") === (e.api_base || "");
+    });
+    if (!same) {
+      for (const row of this.rows) if (row.timer) clearTimeout(row.timer);
+      this.rows = saved.map((e) => newRow(e.provider, e.name, e.api_base || ""));
+    }
     this.syncHead();
   },
   /** 1.9.0.9 (owner point 90): row 0 of the lane in the editor - its own model (the chat model, or the utility
@@ -1388,7 +1401,12 @@ const model = {
     if (this.headDirty) return;
     const id = String(this.laneHead(this.editLane) || "");
     const cut = id.indexOf(":");
-    this.headRow = id ? newRow(cut > 0 ? id.slice(0, cut) : "", cut > 0 ? id.slice(cut + 1) : id) : null;
+    const provider = cut > 0 ? id.slice(0, cut) : "";
+    const name = cut > 0 ? id.slice(cut + 1) : id;
+    // 1.9.1.4 (issue #1): the same row while its model is the same, so its box keeps its focus
+    const row = this.headRow;
+    if (id && row && row.provider === provider && row.name === name) return;
+    this.headRow = id ? newRow(provider, name) : null;
   },
   /** An edit in a row: the list's rows wait for "Save list", row 0 for "Save model". */
   markDirty(row) {

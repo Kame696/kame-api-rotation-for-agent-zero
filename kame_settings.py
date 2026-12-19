@@ -99,7 +99,7 @@ SETTINGS: Dict[str, tuple] = {
         "choice", "adaptive", None, None, ("off", "adaptive", "max"), "KAME_HEDGE_MODE",
         'Save requests (one at a time)',
         (
-            'Off (default): when a model is slow, API Rotation asks a second key or model beside it and '
+            'Off (default): when a model is slow, API Rotation asks other keys or models beside it and '
             'shows the first answer. On: one request at a time, never more.')),
     "first_token_wait": (
         "choice", "auto", None, None, ("auto", "timed", "off"), "KAME_FIRST_TOKEN_WAIT",
@@ -130,7 +130,8 @@ SETTINGS: Dict[str, tuple] = {
         (
             "1 turns requests beside a reply off. 2 allows one request beside a reply. 3 lets a reply that is "
             "still silent ask a third (your next models first). At 3, a reply whose every request stays silent "
-            "far past its usual time may ask up to three more, one at a time.")),
+            "far past its usual time may ask up to three more, one at a time, and a reply on free keys may leave "
+            "on several of them at once (see 'Save requests').")),
     "probe_burst_max_legs": (
         "number", 16, 0, 32, None, "KAME_PROBE_BURST",
         "Quota-run burst (no longer used)",
@@ -275,7 +276,8 @@ SETTINGS: Dict[str, tuple] = {
         (
             "Minus one (the default) continues while the answer makes progress; no-progress repetition "
             "still stops on evidence. Zero switches stitching off entirely. Explicit ceilings from one to"
-            " ten retain their operator-selected limit.")),
+            " ten retain their operator-selected limit. This is for plain text: Agent Zero's own chat reply is"
+            " written again from the start, in place of the cut one, by the first model that answers.")),
     "kame_log_level": (
         "choice", "normal", None, None, ("silent", "normal", "verbose", "verbose+errors"), "",
         "Log verbosity",
@@ -328,8 +330,9 @@ SETTINGS: Dict[str, tuple] = {
         "flag", False, None, None, None, "KAME_STREAM_STITCH_DISABLED",
         "Stop continuing cut answers",
         (
-            "An answer cut off mid-stream is handed back to Agent Zero, which starts it again, instead of"
-            " API Rotation continuing it on another key.")),
+            "A plain-text answer cut off mid-stream starts again from the beginning instead of API Rotation"
+            " continuing it on another key. Agent Zero's own chat reply always starts again, in place of the cut"
+            " one.")),
     "refusal_recorder_disabled": (
         "flag", False, None, None, None, "KAME_RECORDER_DISABLED",
         "Stop recording refusals",
@@ -509,7 +512,8 @@ DETAIL: Dict[str, str] = {
     "hedge_mode": (
         'When a reply is late, API Rotation asks your next model beside it (another key of the same model '
         "when no other model can answer) and uses whichever answers first; it learns each model's usual "
-        'first word, so only a late reply gets a second request. On: one request at a time.'),
+        'first word. On several free keys (a daily limit, no bill) the request leaves on a few of them at '
+        'once, so one slow key does not hold the reply. On: one request at a time.'),
     # 1.9.0.7: no "stream_silence_timeout_seconds" tooltip - nothing here reads it (its sentence says so).
     "share_pool_health": (
         "Holds are written to one file beside the plugin's other state, as a hash of each key and "
@@ -696,9 +700,9 @@ def choice_help_now(name: str, pct: Optional[float] = None) -> Dict[str, str]:
         return {}
     return {
         "off": 'One request at a time, never more: the cheapest, and a slow reply simply waits.',
-        "adaptive": ('When a model is slow, API Rotation asks a second key or model beside it and shows '
+        "adaptive": ('When a model is slow, API Rotation asks other keys or models beside it and shows '
                       'the first answer; the line below shows what was really spent.'),
-        "max": ('When a model is slow, API Rotation asks a second key or model beside it and shows the '
+        "max": ('When a model is slow, API Rotation asks other keys or models beside it and shows the '
                  'first answer; the line below shows what was really spent.'),
     }
 
@@ -707,7 +711,10 @@ def choice_help_now(name: str, pct: Optional[float] = None) -> Dict[str, str]:
 CHOICE_FOOTNOTE: Dict[str, str] = {
     HEDGE_MODE: ('It may also ask a model of your list that is usually much faster at its own usual time, '
                  'and a reply whose every request stays silent far past its usual time up to three more '
-                 'times, one at a time - the line below shows what was really spent.'),
+                 'times, one at a time. With several free keys (the provider told their daily limit) the same '
+                 'request leaves on up to four of them at once and again every few seconds while all stay '
+                 'silent: twelve copies at most, fewer when the day is running out - the line below shows what '
+                 'was really spent.'),
 }
 
 

@@ -1,5 +1,50 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.1.5 - A reply no longer waits on one slow key; answers that were thrown away are read (2026-12-20)
+
+Released with Hermes 1.9.1.5. 1.9.1.4 was never published on its own: everything under it ships here.
+
+- **On several free keys, a reply leaves on more than one at once.** The wait for the first word on a free key is the
+  provider's queue, drawn again for every key: at the same instant one key spoke after 2 s and another after 40 s.
+  When the provider itself said that your keys have a free daily limit, the request now leaves on up to four of them at
+  once and again every few seconds while all stay silent (twelve copies at most); the first to speak is the answer and
+  the others are cut. The copies go to the model of your list expected to speak first. Past half of that model's day
+  they leave one at a time, and the last fifth of the day is kept for a reply that is already late. Paid keys are never
+  copied. "Save requests", or fewer than 3 in "Most parallel requests per call", turns it off; the panel counts every
+  copy as an extra request, and each one counts in the key's daily limit, also when it is cut.
+- **A much faster model of your list leaves with the request**, when it is usually at least twice as fast as the model
+  in front and its keys are free. Until now it was asked only at its own usual time.
+- **Every model of your list gets its speed measured.** One nobody has timed is asked beside a silent reply and heard
+  to its first word; five such answers give it its place. The reply never waits for it.
+- **The list is asked in a better order.** Your main model first, as always; then the quick models in your own order,
+  then the others by how soon they usually answer, then the ones never measured, then the ones that keep failing.
+- **An answer cut by an overload goes on at once.** Its model was asked again only after ten seconds, with half an
+  answer on the screen.
+- **A request is never repeated on a model that another running request already got refused on for the day.**
+- **Agent Zero: tool calls that arrived as "empty answers" are read.** Gemini may call a tool its own way instead of
+  writing the JSON Agent Zero asks for. Google ends that answer with no text and the whole call in a message Agent
+  Zero's library drops, so the step looked empty, was asked again, and the model was set aside for ten minutes or more.
+  API Rotation now hands that call to Agent Zero in the form it expects: no new request, no wait.
+- **Agent Zero: a reply cut in the middle is written again in its place**, by the first model that answers. It was
+  continued by the model that had just failed, and its new text could land inside the cut one and spoil the message.
+- **Agent Zero: good answers are no longer thrown away after a cut** (since 1.9.0.7, while a request of the cut attempt
+  was still running).
+
+## 1.9.1.4 - Events lists only real errors as errors; the fallback field keeps its focus (2026-12-17)
+
+Not published on its own; it ships in 1.9.1.5.
+
+- **A row in Events opens only when there is something to read.** Since 1.9.0.3 every yellow row of the Events tab
+  could be clicked, also a hand-over to the next model, a wait for a key or a burst of 503s, which carry no words of
+  the provider's: the row looked like an error and opened on nothing. A red row still always opens, a green one
+  never; a yellow one opens only when the provider said something (its text, a code or an error type).
+- **The "Fallback models" field keeps its focus (issue #1).** The page refreshes every second and drew the saved
+  list again each time, so the field you typed in lost the cursor and its suggestions closed after a click. The list
+  is drawn again only when it really changed.
+- **On the chip menu's Utility switch, "Last replies" lists the background jobs' own answers**: the model, the one
+  it stood in for, compression when it was one, and its time (or why there was no answer). On Main it lists the
+  chat's replies, as before. The chat's reply line, counters and speed figures are unchanged.
+
 ## 1.9.1.3 - The main model leads again only when it is as fast (2026-12-15)
 
 Released with Hermes 1.9.1.3.
