@@ -295,6 +295,25 @@ def reinterpret(status: Optional[int], kind: str, message: Any, body: Any) -> Op
     return None
 
 
+#: A whole tool call inside a finish message: "Malformed function call: call:code_execution_tool{"code": ...}", or
+#: with the namespace Gemini puts before a tool it was never given (``call:default_api:name{...}``).
+_LOST_CALL = re.compile(r"call:([\w.:-]+)\s*(\{.*\})\s*$", re.S)
+
+
+def lost_call(message: Any) -> Optional[tuple]:
+    """1.9.1.5: ``(tool, arguments)`` of the tool call a finish message holds whole, or ``None`` when it does not read
+    as one. Nothing is repaired or guessed: arguments that are not one JSON object are left as they came."""
+    found = _LOST_CALL.search(str(message or ""))
+    if found is None:
+        return None
+    try:
+        args = json.loads(found.group(2), strict=False)        # a code argument may hold raw line breaks
+    except ValueError:
+        return None
+    name = found.group(1).rsplit(":", 1)[-1]
+    return (name, args) if name and isinstance(args, dict) else None
+
+
 def names_maintenance(status: Optional[int], message: Any, body: Any) -> bool:
     """A 503 that says the model has no instance / endpoint, or is down for
     maintenance by its structured code: every key of the pool meets the same

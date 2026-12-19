@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 from collections import deque
 from dataclasses import dataclass, field
@@ -47,13 +48,18 @@ EMPTY = "empty"                      # an empty 200: next key (the port's empty-
 USER_STOP = "user_stop"              # the host's or the user's stop: stop at once
 KINDS = (DAY_SPENT, MINUTE_SPENT, MODEL_BUSY, IDENTICAL_LOCK, DEAD_CONNECTION, CACHE_REFUSED, TOO_BIG,
          MODEL_MISSING, REQUEST_FAULT, CREDENTIAL, BILLING, EMPTY, USER_STOP)
+#: Refusals of a request's own key: a copy of it already out on another key (the fan) takes its place.
+KEY_KINDS = (DAY_SPENT, MINUTE_SPENT, DEAD_CONNECTION, CREDENTIAL, BILLING)
+#: Refusals of a copy that say nothing of the reply while its own request is out: only the ledger learns them.
+COPY_KINDS = (DAY_SPENT, MINUTE_SPENT, DEAD_CONNECTION, CACHE_REFUSED)
 
 # ------------------------------------------------------------------------------------------------------------ roles
 LEAD = "lead"        # the request that carries the reply when no other is open
 LEG = "leg"          # an extra request beside an open one (a trigger leg, or the replacement of a refused leg)
 PROBE = "probe"      # a busy model asked again beside the reply, because it would lead when calm
 RETRY = "retry"      # a busy model asked again because nothing else can answer (or a cache-free resend)
-ROLES = (LEAD, LEG, PROBE, RETRY)
+FAN = "fan"          # a copy of the request that carries the reply, on another free key (1.9.1.5); also its why
+ROLES = (LEAD, LEG, PROBE, RETRY, FAN)
 
 # ----------------------------------------------------------------------------------------------- what rank() says
 R_LEAD, R_HEALTHY, R_COLD, R_SICK = "lead", "healthy", "cold", "sick"           # usable, in this order (R1-R4)
@@ -133,6 +139,33 @@ MAX_STALL_LEGS = 3
 # stall leg (MAX_REUSE_STALLS): on one key every request spends the same day (decisions/0008: three cost answers).
 REUSE_STALL_X = 1.0
 MAX_REUSE_STALLS = 1
+# The fan (1.9.1.5, decisions/0011): the request that carries the reply leaves on several keys at about the same moment
+# and the first to speak is the reply. The wait for a first word is a queue at the provider and another key is another
+# draw in it: on his keys (2026-12-18/19) one request waited 20.9 s on average in slow rounds and 5.0 in calm ones,
+# with these copies 6.5 and 3.2. Only on keys the provider itself called free (``Ledger.is_free``), so no bill grows.
+# On his own list (task_sim.py, four steps of one task, waits measured on 12-18 and 12-19) the waiting went from 36 to
+# 18 s at dawn, 28 to 17 in the evening and 163 to 55 in the worst hour. A bigger first wave bought nothing more.
+FAN_COPIES = 12              # copies a call may send in all, refused ones included
+FAN_KEYS = 2                 # one copy for this many usable keys beside the first: a small pool keeps its keys
+FAN_LATER_S = (4.0, 4.0, 8.0, 8.0)   # the later copies, this long after the request they copy
+FAN_AGAIN_S = 6.0            # and one more this often while every request is silent and FAN_KEYS keys are free: the
+#                              longest waits were the fastest model left unasked for a minute after its copies
+FAN_QUICK_S = 2.0            # a model whose usual first word is within this is copied only once it is late (2 x it)
+FAN_SLOW_S = 4.0             # above this, or never measured, three copies leave with the request; else two do as much
+FAN_HALF_DAY = 0.5           # under this share of the free keys' day copies leave one at a time, FAN_SPARE_S after the
+#                              first (a model within QUICK_S only once late); under SPARE_SHARE only those late ones: the
+#                              last fifth of a day is kept for the replies that need a push (owner point 152)
+FAN_SPARE_S = (4.0, 8.0)
+FAN_BIG_TOKENS = 150_000     # a prompt this big sends one copy at a time: each is uploaded whole beside the request (his
+#                              line: four of 350 kB at once cost the first 0.3 s, research/1.9.1.5/tools/upload_cost.py)
+FREE_MARK_S = 30 * 24 * 3600.0   # a key is free for this long after its provider last said so
+FREE_OUTGROWN_X = 2          # a key that served this many times its stated free day in 24 h is on another plan now
+COVER_X = 2.0                # a quicker free model joins a leader silent for this many times its own usual first word
+# 1.9.1.5 (owner point 161): a model whose usual first word is within this is quick. Among the quick ones the list's
+# order stands, so the reply goes to the user's smartest of those that answer now, not to the fastest by a second; and
+# beside a leader at least SPEED_RATIO slower a quick one leaves with the request itself (``_outruns``), on free keys.
+QUICK_S = 4.0
+SURE_RATE = 0.8              # a quick model that answers this often is the one about to speak: the leader needs no copies
 IDLE_CHECK_S = 15.0          # with nothing timed ahead, ask again after this (the keep-alive cadence)
 MIN_WAIT_S = 0.05            # a wait always ends after now
 INTERNAL_WAIT_S = 0.5        # the answer to an internal error
@@ -174,6 +207,7 @@ WHY_SAME_MODEL = "same_model"
 WHY_CACHE = "cache"
 WHY_STALL = "stall"          # S1: a stalled call's next model (every open leg silent past its own late point)
 WHY_SECOND_KEY = "second_key"   # R7: a model's first 503 since it answered, once more on another key (decisions/0008)
+WHY_TRY = "try"              # 1.9.1.5: a model of the list nobody has timed yet, asked beside a silent reply (``_try_leg``)
 
 
 def _internal(exc: BaseException) -> None:
@@ -194,6 +228,8 @@ class Refusal:
     retry_after_s: Optional[float] = None   # minute_spent: the rest; day_spent: the stated return, display only
     bucket: Optional[str] = None      # the model a daily 429 names (another model than the entry's: a mismatch)
     tokens: int = 0                   # the prompt size a too_big refusal was given
+    free: str = ""                    # who pays, when a quota refusal says it: "*" the key is free, "model" this model is
+    limit: int = 0                    # the requests a day it states (0: none stated); both read by ``quota_words``
 
 
 @dataclass(frozen=True)
@@ -230,6 +266,13 @@ class Leg:
     domain: str = ""
     first_sign_at: Optional[float] = None
     why: str = ""                     # the Action's why (a stall leg refused at the door gives its turn back)
+    copy: bool = False                # it left as a copy (the fan), whatever role it took over since
+    asked_at: float = 0.0             # when the request it copies left (its own ``started_at`` when it is no copy): a
+    #                                   first word is the wait the reply had, so a copy sent at 8 s that speaks at 9
+    #                                   does not teach the model a 1 s first word
+
+    def __post_init__(self) -> None:
+        self.asked_at = self.asked_at or self.started_at
 
 
 @dataclass
@@ -254,16 +297,30 @@ class CallState:
     copies: List[Tuple[float, str]] = field(default_factory=list)   # (sent at, domain): this call's own copies (L5)
     second_keys: set = field(default_factory=set)     # R7: the models this call asked on a second key after a 503
     empty_noted: set = field(default_factory=set)     # K1: the models whose empty answer the ledger holds (once)
+    fan: int = 0                      # copies this call may send in all (``fan_copies``; 0: one request at a time)
+    fans: Dict[str, int] = field(default_factory=dict)    # entry -> the copies this call sent of it
+    fan_at: float = 0.0               # when the last copy left
+    carried: int = 0                  # refused requests whose place a copy took: each copy is the reply's next request
+    cross: bool = True                # another model may be asked beside the reply (not on Agent Zero's Responses route)
 
     def empty_entries(self) -> set:
         """K1: the models that answered empty in this call."""
         return {r.entry for r in self.refusals if r.kind == EMPTY}
 
+    def own_legs(self) -> List[Leg]:
+        """The open requests that hold a place of the call: all but the fan's copies."""
+        return [x for x in self.legs if x.role != FAN]
+
     def open(self, action: Action, key: str, at: float) -> Leg:
-        """Note a request the port sent for ``action`` on ``key``."""
+        """Note a request the port sent for ``action`` on ``key``. A copy (the fan) takes no place of the call: it is
+        none of its L5 copies and adds no slot."""
         leg = Leg(action.entry or "", key, action.role or LEAD, at, domain=action.domain, why=action.why)
+        if leg.role == FAN:
+            leg.copy, leg.asked_at = True, min((x.asked_at for x in self.legs if x.entry == leg.entry), default=at)
+            self.copied(leg.entry, at)
+        else:
+            self.copies.append((at, action.domain))
         self.legs.append(leg)
-        self.copies.append((at, action.domain))
         self.sends += 1
         if action.why in (WHY_TRIGGER, WHY_SPEED, WHY_SAME_MODEL, WHY_STALL):
             self.slots += 1
@@ -274,6 +331,11 @@ class CallState:
         if action.why == WHY_SECOND_KEY:
             self.second_keys.add(action.entry)
         return leg
+
+    def copied(self, entry: str, at: float) -> None:
+        """A copy of ``entry`` (the fan) left; a port that has no key for one says so too, or it is asked for at once."""
+        self.fans[entry] = self.fans.get(entry, 0) + 1
+        self.fan_at = at
 
     def copies_until(self, domain: str, now: float) -> float:
         """L5: when a leg of this call may add a copy on ``domain`` (0.0: now). It needs fewer than MAX_COPIES_60S of
@@ -307,9 +369,15 @@ class CallState:
         model's leg and the main's keys were asked one by one (2026-12-03). A probe still counts: it is optional, and
         a spent model's keys must not be probed one after another; R7's second key does not (once per call and model,
         decisions/0008). A stall leg refused at the door never was the reply's path: it gives its turn back
-        (decisions/0007). ``leg``: the refused one, as in ``close``."""
+        (decisions/0007). ``leg``: the refused one, as in ``close``.
+
+        The fan (1.9.1.5): a request refused on its own key's account hands its place to a copy of it that is out (the
+        next key, asked already); a copy's refusal of that sort is the ledger's alone (the reply's request is out)."""
+        place = self._place(r.entry, r.key, leg)
         leg = self.close(r.entry, r.key, leg)
-        if leg is not None and (leg.role != PROBE or leg.why == WHY_SECOND_KEY) and r.kind != IDENTICAL_LOCK \
+        if leg is not None and leg.role == FAN and r.kind in COPY_KINDS:
+            return leg
+        if leg is not None and (leg.role not in (PROBE, FAN) or leg.why == WHY_SECOND_KEY) and r.kind != IDENTICAL_LOCK \
                 and (r.kind in (DAY_SPENT, MINUTE_SPENT) or 0.0 <= r.at - leg.started_at <= FAST_REFUSAL_S):
             try:
                 self.copies.remove((leg.started_at, leg.domain))
@@ -317,6 +385,8 @@ class CallState:
                 pass
             if leg.why == WHY_STALL and self.stalls > 0:
                 self.stalls -= 1
+        if leg is not None and r.kind in KEY_KINDS:
+            self._hand_over(leg, place)
         self.refusals.append(r)
         if r.kind in (CREDENTIAL, BILLING):
             self.bad_keys.add(("*", r.key))
@@ -326,8 +396,26 @@ class CallState:
             self.stopped = True
         return leg
 
+    def _place(self, entry: str, key: str, leg: Optional[Leg]) -> int:
+        """Where ``close`` would take a leg from."""
+        return next((i for i, x in enumerate(self.legs)
+                     if x is leg or (leg is None and x.entry == entry and x.key == key)), 0)
+
+    def _hand_over(self, gone: Leg, place: int) -> None:
+        """The fan: the first copy of the closed request ``gone`` still out takes its role, its why and its place."""
+        x = next((x for x in self.legs if x.role == FAN and x.entry == gone.entry), None)
+        if x is None or gone.role == FAN:
+            return
+        x.role, x.why = gone.role, gone.why
+        self.carried += 1
+        self.legs = [y for y in self.legs if y is not x]
+        self.legs.insert(place, x)
+        if (gone.started_at, gone.domain) not in self.copies:
+            self.copies.append((x.started_at, x.domain))
+
     def leader(self) -> Optional[Leg]:
-        return self.legs[0] if self.legs else None
+        """The request that carries the reply: the first open one that is no copy, else the first copy."""
+        return next(iter(self.own_legs() or self.legs), None)
 
     def refused_entries(self) -> set:
         out = set()
@@ -397,6 +485,31 @@ def _add_send(sends: List[List[float]], now: float) -> None:
     del sends[:-max(1, int(SENDS_KEPT))]
 
 
+#: Who pays, in a provider's own words: "free tier" is said of the key's account, "free-models-per-day" (OpenRouter) of
+#: the free models only, on a key that also serves paid ones.
+_FREE_KEY = re.compile(r"free[ _-]?tier", re.I)
+_FREE_MODEL = re.compile(r"\bfree[ -]models?[ -]per[ -](?:day|min)", re.I)
+_PAID_KEY = re.compile(r"paid[ _-]?tier", re.I)
+#: The requests a day a quota refusal states. Google's two routes and OpenAI's and Groq's wording (the texts are in
+#: ``tests/test_1_9_1_5_fan.py``); a number of tokens, of a minute or of an offer ("unlock 1000 ...") is none of these.
+_DAY_LIMIT = (re.compile(r"\blimit:?\s{0,4}([\d,]{1,12})\s{1,4}requests?\s{1,4}per\s{1,4}day\b", re.I),
+              re.compile(r"\brequests? per day\b[^.:\n]{0,24}:\s{0,4}limit\s{1,4}([\d,]{1,12})", re.I),
+              re.compile(r"\blimit:\s{0,4}([\d,]{1,12}),\s{0,4}model:[^\n]{0,200}?\brequests? per day\b", re.I),
+              re.compile(r"Requests\w{0,40}PerDay[^{}]{0,400}?quotaValue\W{1,8}([\d,]{1,12})", re.I))
+
+
+def quota_words(text: str) -> Tuple[str, int]:
+    """``(free, limit)`` of a quota refusal's own words, for ``Refusal``: "*" (the key is on a free plan), "model" (this
+    model is free on it), "paid" or "" (not said), and the requests a day it states (0: none). The port gives the
+    provider's text only, never what its host added to it. Any provider: what it does not say is not known."""
+    text = str(text or "")[:8000]
+    free = "*" if _FREE_KEY.search(text) else "model" if _FREE_MODEL.search(text) \
+        else "paid" if _PAID_KEY.search(text) else ""
+    found = next((m for m in (p.search(text) for p in _DAY_LIMIT) if m), None)
+    digits = found.group(1).replace(",", "") if found else ""
+    return free, int(digits) if digits else 0
+
+
 def _names_own(named: Optional[str], entry: str, bucket: str) -> bool:
     """Whether a daily 429 body's model (``models/gemini-3.6-flash``, ``gemini-3.6-flash``, a full entry) is the
     entry's own, or its bucket's: the last part of the name is one of their parts. No name is no mismatch."""
@@ -428,6 +541,9 @@ class Ledger:
         # return (wall, display), when the count last restarted (wall; 0.0: since this ledger began)]
         self._q: Dict[Tuple[str, str], List[Any]] = {}
         self._limits: Dict[str, List[int]] = {}                # bucket -> learned daily limits
+        self._day_limits: Dict[str, List[float]] = {}          # bucket -> [requests a day a refusal stated, when (wall)]
+        # (key, bucket or "*") -> when its provider last called it free (wall); below zero: when that stopped being so
+        self._free: Dict[Tuple[str, str], float] = {}
         # main entry -> [its probe sent at (monotonic), the winner's own first word f_w, winner, noted at]: a probe
         # still silent when another entry won its call (1.9.1.3, ``note_win``), until it is heard (``note_heard``)
         self._back: Dict[str, List[Any]] = {}
@@ -479,6 +595,7 @@ class Ledger:
             with self._lk:
                 row = self._q.setdefault((key, b), [[], 0.0, 0.0, 0.0])
                 _add_send(row[0], now)
+                self._outgrown(key, b, row[0], now)
                 lk = self._locks.setdefault((domain, conv), {"refused": None, "last": now, "sends": []})
                 lk["sends"] = [s for s in lk["sends"] if now - s[0] < COPY_WINDOW_S] + [(now, entry, key)]
                 lk["last"] = max(lk["last"], now)
@@ -510,6 +627,7 @@ class Ledger:
                 if r.retry_after_s is not None and float(r.retry_after_s) > 0:
                     stated = self._to_wall(now) + float(r.retry_after_s)
                 with self._lk:
+                    self._heed(r, b, own, now)
                     row = self._q.setdefault((r.key, b), [[], 0.0, 0.0, 0.0])
                     passed = _window_count(row[0], now) - 1   # the refused request was counted when it left
                     if passed > 0 and own:
@@ -525,6 +643,7 @@ class Ledger:
                 b = self.bucket_of(r.entry)
                 rest = MINUTE_REST_S if r.retry_after_s is None else max(0.0, float(r.retry_after_s))
                 with self._lk:
+                    self._heed(r, b, _names_own(r.bucket, r.entry, b), now)
                     self._rests[(r.key, b)] = max(self._rests.get((r.key, b), 0.0), now + rest)
                     self._forget_copy(conv, domain, r.entry, r.key)
             elif k == MODEL_BUSY:
@@ -536,10 +655,8 @@ class Ledger:
                     lk["refused"] = now if lk["refused"] is None else max(lk["refused"], now)
                     lk["last"] = max(lk["last"], now)
             elif k == DEAD_CONNECTION:
-                small = pool_size is not None and int(pool_size) < SMALL_POOL
-                rest = DROP_REST_SMALL_POOL_S if small else DROP_REST_S
+                self.dropped(r.key, now, pool_size)
                 with self._lk:
-                    self._rests[(r.key, "*")] = max(self._rests.get((r.key, "*"), 0.0), now + rest)
                     # STATE 73: the first dead request moves the key; a second one on the same model within
                     # DEAD_TWICE_S also counts as the model's busy sign (as a 503), so the walk moves on and the model
                     # is asked again on PROBE_S. Without it a main model that stays silent (Google's 90 s silences of
@@ -566,6 +683,44 @@ class Ledger:
                 self._prune_locks(now)
         except Exception as exc:  # noqa: BLE001
             _internal(exc)
+
+    def dropped(self, key: str, now: float, pool_size: Optional[int] = None) -> None:
+        """A dead connection rests its key (less in a small pool), whatever it says of the model."""
+        small = pool_size is not None and int(pool_size) < SMALL_POOL
+        rest = DROP_REST_SMALL_POOL_S if small else DROP_REST_S
+        with self._lk:
+            self._rests[(key, "*")] = max(self._rests.get((key, "*"), 0.0), now + rest)
+
+    def signed_since(self, entry: str, at: float) -> bool:
+        """Whether a busy sign or a dead request of the model was noted at ``at`` or later (the fan's copies of one
+        request are one sign of it: ``note_refusal``)."""
+        m = self._models.get(entry)
+        return bool(m is not None and m[1] >= 1 and m[2] >= at) or self._dead.get(entry, float("-inf")) >= at
+
+    def _heed(self, r: Refusal, bucket: str, own: bool, now: float) -> None:
+        """What a quota refusal says beside "no" (1.9.1.5; the lock is held): that its key is free, or this model on it,
+        and how many requests a day the model gets. One that calls the key paid, or states a day without calling it
+        free, ends its mark. Another model's number teaches nothing."""
+        limit = int(r.limit or 0)
+        if r.free == "*" or (r.free == "model" and own):
+            self._free[(r.key, "*" if r.free == "*" else bucket)] = self._to_wall(now)
+        elif r.free == "paid" or (limit > 0 and not r.free):
+            self._end_free(r.key, bucket, now)
+        if own and limit > 0:
+            self._day_limits[bucket] = [limit, self._to_wall(now)]
+
+    def _outgrown(self, key: str, bucket: str, sends: Sequence[Sequence[float]], now: float) -> None:
+        """A key that served FREE_OUTGROWN_X times its stated free day with no refusal is on another plan: free no more
+        until its provider says so again (the lock is held)."""
+        told = self._day_limits.get(bucket)
+        if told and _window_count(sends, now) > FREE_OUTGROWN_X * told[0]:
+            self._end_free(key, bucket, now)
+
+    def _end_free(self, key: str, bucket: str, now: float) -> None:
+        """The key's free marks end. The end is kept (below zero), so a saved older mark cannot bring one back."""
+        for scope in ("*", bucket):
+            if self._free.get((key, scope), 0.0) > 0.0:
+                self._free[(key, scope)] = -self._to_wall(now)
 
     def answered(self, entry: str, key: str, conv: str, domain: str, first_word_s: Optional[float] = None,
                  at: Optional[float] = None, bucket: Optional[str] = None, sent_at: Optional[float] = None,
@@ -757,7 +912,18 @@ class Ledger:
     def rest_until(self, key: str, bucket: str) -> float:
         return max(self._rests.get((key, bucket), 0.0), self._rests.get((key, "*"), 0.0))
 
+    def is_free(self, key: str, bucket: str) -> bool:
+        """Whether the key's own provider called it (or this model on it) free in the last FREE_MARK_S."""
+        now = float(self.wall())
+        said = (self._free.get((key, scope), 0.0) for scope in ("*", bucket))
+        return any(t > 0.0 and now - t < FREE_MARK_S for t in said)
+
     def learned_limit(self, bucket: str) -> Optional[int]:
+        """The requests a day of the bucket: the number its last refusal stated (1.9.1.5), else the median of what KAME
+        had sent before its daily refusals. Two apps on the same keys each count their own sends: his ledger had learned
+        4, 1 and 5 for a model that gets 20."""
+        if bucket in self._day_limits:
+            return int(self._day_limits[bucket][0])
         limits = sorted(self._limits.get(bucket) or [])
         return limits[len(limits) // 2] if limits else None
 
@@ -882,15 +1048,29 @@ class Ledger:
                     "legs": {e: list(dq) for e, dq in self._legs.items()},
                     "slow": [[e, self._to_wall(s[0]), int(s[1]), self._to_wall(s[2]), s[3]]
                              for e, s in self._slow.items()],
+                    **self._said(),
                 }
         except Exception as exc:  # noqa: BLE001
             _internal(exc)
             return {"schema": SCHEMA}
 
+    def _said(self) -> Dict[str, Any]:
+        """What the providers said of their keys, for a save (wall times): the free marks (below zero: ended) and the
+        stated days. ``later_said`` merges two of these."""
+        return {"free": [[k, b, round(t, 3)] for (k, b), t in self._free.items()],
+                "day_limits": {b: [int(v[0]), round(float(v[1]), 3)] for b, v in self._day_limits.items()}}
+
+    def _load_said(self, data: Dict[str, Any]) -> None:
+        with self._lk:
+            marks, limits = later_said(self._said(), data)
+            self._free.update({(k, b): t for k, b, t in marks})
+            self._day_limits.update(limits)
+
     def from_json(self, data: Any) -> "Ledger":
         """Load a ``to_json`` dict. A file of another schema, or a malformed row, is skipped: never an error."""
         if not isinstance(data, dict) or data.get("schema") != SCHEMA:
             return self
+        self._load_said(data)
 
         def rows(name):
             value = data.get(name)
@@ -985,6 +1165,27 @@ class Ledger:
         return self
 
 
+def later_said(*saved: Dict[str, Any]) -> Tuple[List[List[Any]], Dict[str, List[float]]]:
+    """``(marks, limits)`` of several saves of what the providers said (``Ledger._said``): of each key's free mark and
+    of each model's stated day the later one stands, an ended mark included. A malformed row is skipped."""
+    marks: Dict[Tuple[str, str], float] = {}
+    limits: Dict[str, List[float]] = {}
+    for data in saved:
+        rows, days = data.get("free"), data.get("day_limits")
+        for row in rows if isinstance(rows, list) else []:
+            try:
+                k, b, t = str(row[0]), str(row[1]), float(row[2])
+                marks[(k, b)] = max(t, marks.get((k, b), 0.0), key=abs)
+            except Exception:  # noqa: BLE001
+                continue
+        for b, v in days.items() if isinstance(days, dict) else []:
+            try:
+                limits[str(b)] = max([int(v[0]), float(v[1])], limits.get(str(b), [0, 0.0]), key=lambda x: x[1])
+            except Exception:  # noqa: BLE001
+                continue
+    return [[k, b, t] for (k, b), t in marks.items()], limits
+
+
 def _keep_later(table: Dict[str, List[Any]], entry: str, row: List[Any]) -> None:
     """A loaded busy-state or slow-window row replaces the one held unless that one is later: of an end (n 0) and a
     busy row of one entry the later stands, so loading an older file (Hermes' save loads the merged file back) never
@@ -1059,6 +1260,12 @@ def _warm_sick(stats: Any, entry: str) -> bool:
     return n >= WARM_MIN and rate < SICK_RATE
 
 
+def _quick(stats: Any, entry: str) -> Optional[float]:
+    """The usual first word of a quick model (QUICK_S), ``None`` for any other and for one that keeps failing lately."""
+    usual = _q(stats, entry, 0.5)
+    return usual if usual is not None and usual <= QUICK_S and _rate(stats, entry)[0] >= SICK_RATE else None
+
+
 def trigger_s(cand: Candidate, stats: Any) -> float:
     """Seconds of silence on the leader before the next leg (L2): its LEG_Q first word and at least twice its median;
     cold, 1.9.0.6's cold trigger of its class."""
@@ -1091,6 +1298,14 @@ def speed_at_s(leader: Candidate, target: Candidate, stats: Any) -> Optional[flo
     if ml is not None and SPEED_RATIO * mt > ml:
         return None
     return max(CROSS_FAST_MIN_S, mt)
+
+
+def cover_at_s(leader: Candidate, target: Candidate, stats: Any) -> Optional[float]:
+    """1.9.1.5: when ``target`` is usually quicker than the leader, but by less than ``speed_at_s`` asks for, it joins
+    once the leader has been silent for COVER_X times the target's own usual first word; else None. For targets on free
+    keys only (the caller's check): it is one request more on the replies whose leader is late."""
+    mt, ml = _q(stats, target.entry, 0.5), _q(stats, leader.entry, 0.5)
+    return max(CROSS_FAST_MIN_S, COVER_X * mt) if mt is not None and ml is not None and mt < ml else None
 
 
 def leg_ceiling_s(entry: str, stats: Any) -> float:
@@ -1186,17 +1401,17 @@ def _calm_key(c: Candidate, stats: Any, i: int, main: Optional[bool] = None) -> 
 
     1.9.1.1 K3 (owner point 125, study C6): a model cold in the last RATE_FRESH_S whose first words are remembered (the
     last 20 of 7 days) is placed among the warm healthy ones by E with its prior rate (an unjudged model's E is twice
-    its median): his 12-13, 3.6 (3 s median on 12-12) asked twice while legs went to a warm 3.8 at 20 s."""
+    its median): his 12-13, 3.6 (3 s median on 12-12) asked twice while legs went to a warm 3.8 at 20 s.
+
+    1.9.1.5: the quick ones (QUICK_S) come first, all equal, in the list's order."""
     if c.main if main is None else main:
         return (0, 0.0, i)
     rate, n = _rate(stats, c.entry)
-    if n < WARM_MIN:
-        if _q(stats, c.entry, 0.5) is not None:
-            return (1, _e(stats, c.entry), i)
+    if n < WARM_MIN and _q(stats, c.entry, 0.5) is None:
         return (2, -rate, i)
-    if rate >= SICK_RATE:
-        return (1, _e(stats, c.entry), i)
-    return (3, _e(stats, c.entry), i)
+    if n >= WARM_MIN and rate < SICK_RATE:
+        return (3, _e(stats, c.entry), i)
+    return (1, _e(stats, c.entry) if _quick(stats, c.entry) is None else 0.0, i)
 
 
 def _r1a(ranked: List[Tuple[Candidate, str]], main: str, ledger: Ledger, now: float) -> None:
@@ -1394,6 +1609,15 @@ def _day_told(cs: CallState) -> set:
     return {r.entry for r in cs.refusals if r.kind == DAY_SPENT}
 
 
+def _busy_told(cs: CallState) -> Dict[str, set]:
+    """The keys each model was refused busy on in this call: one is sporadic, two are a storm (R7)."""
+    told: Dict[str, set] = {}
+    for r in cs.refusals:
+        if r.kind == MODEL_BUSY:
+            told.setdefault(r.entry, set()).add(r.key)
+    return told
+
+
 def _day_walker(cs: CallState, cands: Sequence[Candidate]) -> Optional[Candidate]:
     """The model of this call's first refusal for the day (the main or a list model), when it is a candidate."""
     first = next((r.entry for r in cs.refusals if r.kind == DAY_SPENT), None)
@@ -1436,6 +1660,149 @@ def _replace_leg(cs, pool, usable, racing, targets, main_legs, ledger, stats, no
     return act, waits + w
 
 
+def fan_copies(stream: bool, background: bool, legs_cap: int) -> int:
+    """How many copies a call may send in all, for ``CallState.fan``: none for a background job, a call that answers
+    whole, or a user who lowered KAME's extra requests (``legs_cap``: 1 one at a time, else the open requests allowed;
+    under MAX_LEGS the copies would take the next model's place)."""
+    return FAN_COPIES if stream and not background and legs_cap >= MAX_LEGS else 0
+
+
+def _fan_times(c: Candidate, marked: Sequence[str], ledger: Ledger, stats: Any, tokens: int) -> Tuple[float, ...]:
+    """When the copies of a request on ``c`` leave, in seconds after it, by how slow the model usually is, by the day
+    its free keys have left and by the size of the prompt."""
+    usual, spare = _q(stats, c.entry, 0.5), ledger.spare(_bucket(c, ledger), marked)
+    quick = FAN_QUICK_S if spare is not None and spare >= FAN_HALF_DAY else QUICK_S
+    first = 0.0 if usual is None or usual > quick else max(FAN_QUICK_S, 2.0 * usual)
+    if spare is None:
+        return (first,)                                   # no day limit ever told: one copy, to learn it gently
+    if spare < SPARE_SHARE:
+        return FAN_SPARE_S
+    if spare < FAN_HALF_DAY or tokens >= FAN_BIG_TOKENS:
+        return (first,) + tuple(first + s for s in FAN_SPARE_S)
+    at_once = 3 if usual is None or usual > FAN_SLOW_S else 2 if not first else 1
+    return (first,) * at_once + FAN_LATER_S
+
+
+def _fan_target(cs: CallState, pool: Sequence[Candidate], lead_c: Candidate, ledger: Ledger, stats: Any,
+                now: float) -> Tuple[Candidate, List[str], List[str]]:
+    """Whose copy leaves next, its keys the provider called free, and those of them usable now: of the models of the
+    list that are answering (SICK_RATE; no storm in this call) the one expected to speak first (``_e``), and of those
+    within SPEED_RATIO of it the one with a tenth more of its day left, else the reply's own, so that two equal models
+    pay for a day's copies together. The reply's own model while nobody has timed it, or when no other answers. A slow model that leads a
+    while (R1a, a 503 of the main) had copies of its own before, and the fastest one was not asked: 20 -> 17 s a task at
+    dawn, 21 -> 17 in the evening."""
+    def keys(c: Candidate) -> Tuple[Candidate, List[str], List[str]]:
+        bucket = _bucket(c, ledger)
+        marked = [k for k in c.keys if ledger.is_free(k, bucket)]
+        return c, marked, [k for k in _free_keys(c, ledger, now, cs)[0] if k in marked] if marked else []
+
+    mine = keys(lead_c)
+    if not cs.cross or _q(stats, lead_c.entry, 0.5) is None:
+        return mine
+    told = _day_told(cs) | {e for e, ks in _busy_told(cs).items()
+                            if len(ks) > 1 and ledger.model_state(e)["state"] == "busy"}
+    good = [(_e(stats, c.entry), c) for c in pool
+            if c.entry not in told and _q(stats, c.entry, 0.5) is not None and _rate(stats, c.entry)[0] >= SICK_RATE]
+    near: List[Tuple[float, Tuple[Candidate, List[str], List[str]]]] = []
+    for e, c in sorted(good, key=lambda x: x[0]):
+        if near and e > SPEED_RATIO * near[0][0]:
+            break
+        k = keys(c)
+        if k[2] and (c.entry not in cs.fans or ledger.spare(_bucket(c, ledger), k[1]) is not None):
+            near.append((e, k))         # a model whose day nobody told has one copy a call, and the others the rest
+    if len(near) < 2:
+        return near[0][1] if near else mine
+    left = [(ledger.spare(_bucket(k[0], ledger), k[1]), k[0].entry == lead_c.entry, -e, k) for e, k in near]
+    return max(left, key=lambda x: (-1.0 if x[0] is None else round(x[0], 1),) + x[1:3])[3]   # None: its day is not known
+
+
+def _fan_leg(cs: CallState, pool: Sequence[Candidate], lead_c: Candidate, ledger: Ledger, stats: Any, now: float,
+             waits: List[float]) -> Optional[Action]:
+    """The fan (1.9.1.5): the next copy of the silent reply's request, on another key its provider called free, of the
+    model of the list expected to speak first (``_fan_target``), usually the one that carries the reply. A copy is
+    beside the reply's own path: the next model's times do not know it (R17), it is never replaced, and it waits for
+    nothing but its own time (appended to ``waits``). Never of a model refused for the day in this call or failing
+    lately, nor into a conversation the provider refused as identical lately."""
+    sent = sum(cs.fans.values())
+    if sent >= cs.fan:
+        return None
+    c, marked, free = _fan_target(cs, pool, lead_c, ledger, stats, now)
+    if not free or c.entry in _day_told(cs) or ledger.lock_seen(c.domain, cs.conv, now) \
+            or (ledger.model_state(c.entry)["state"] == "busy" and _rate(stats, c.entry)[0] < SICK_RATE):
+        return None
+    times = _fan_times(c, marked, ledger, stats, cs.tokens)
+    n = min(len(times), (len(free) + sum(1 for x in cs.legs if x.entry == c.entry) - 1) // FAN_KEYS)
+    asked = min(x.asked_at for x in cs.legs)
+    if sent < n:
+        at = asked + times[sent]
+    elif n and len(times) > 1 and len(free) >= FAN_KEYS:
+        at = max(asked + times[n - 1], cs.fan_at) + FAN_AGAIN_S
+    else:
+        return None
+    if at > now:
+        waits.append(at)
+        return None
+    return _send(c, free, FAN, FAN, ledger)
+
+
+def _outruns(c: Candidate, leader: str, ledger: Ledger, stats: Any) -> bool:
+    """1.9.1.5: whether ``c`` is a quick model (QUICK_S) at least SPEED_RATIO faster than the leader, or than one nobody
+    has timed, with a key its provider called free."""
+    usual, slow = _quick(stats, c.entry), _q(stats, leader, 0.5)
+    return usual is not None and (slow is None or slow >= SPEED_RATIO * usual) \
+        and any(ledger.is_free(k, _bucket(c, ledger)) for k in c.keys)
+
+
+def _swift_leg(cs, targets, leader, lead_c, by_entry, main_legs, ledger, stats, now,
+               waits) -> Tuple[Optional[Action], bool]:
+    """1.9.1.5 (owner points 160, 161): when the first target ``_outruns`` the leader, it leaves with the request, not
+    after the speed point's 2 s: on his list four steps waited 11.5 s in all, and 9.0 so (task_sim.py, waits of 12-19).
+    ``(action, whether the leader's copies are held)``: they are while such a model is racing, not late (COVER_X) and
+    sure to answer (SURE_RATE), for it is the one about to speak. Only in a call that may send copies (``fan``)."""
+    if not cs.fan or not cs.cross:
+        return None, False
+    racing = [x for x in cs.own_legs() if x is not leader and x.entry in by_entry
+              and _outruns(by_entry[x.entry], leader.entry, ledger, stats)]
+    if racing:
+        until = max((x.asked_at + COVER_X * max(1.0, _q(stats, x.entry, 0.5) or 0.0) for x in racing
+                     if _rate(stats, x.entry)[0] >= SURE_RATE), default=now)
+        if until > now:
+            waits.append(until)
+        return None, until > now
+    if main_legs != 1 or not targets or not _outruns(targets[0], leader.entry, ledger, stats):
+        return None, False
+    act, w = _leg_to(targets[:1], cs, ledger, stats, now, lead_c, WHY_SPEED, charge=False)
+    waits += w
+    return act, act is not None
+
+
+def _try_leg(cs: CallState, leader: Leg, usable: Sequence[Candidate], ledger: Ledger, stats: Any, now: float,
+             waits: List[float]) -> Optional[Action]:
+    """1.9.1.5: the models of the list nobody has timed yet (just added, or their first words forgotten) are asked beside
+    a reply silent for CROSS_FAST_MIN_S, unless a quick one is there; a quick leader is given its time first (COVER_X).
+    Such a model went last for ever before: it is timed only when it is asked, and asked last while it is not timed
+    (task_sim.py: 55 s of waiting a task instead of 9). Sent as a copy is (free keys, no place of the call, nothing waits
+    for it), once a model and race, in the list's order, as many at once as the call has copies left (one at a time: 39 s
+    of waiting in the first task instead of 11). The port hears it after the reply as it hears a probe, so some five
+    tries time it, and a refusal or a long silence (its answer rate) ends them for RATE_FRESH_S."""
+    others = [c for c in usable if c.entry != leader.entry]
+    if not cs.cross or sum(cs.fans.values()) >= cs.fan or any(_quick(stats, c.entry) is not None for c in others):
+        return None
+    busy = {x.entry for x in cs.legs} | set(cs.fans)
+    for c in others:
+        if c.entry in busy or _q(stats, c.entry, 0.5) is not None or _rate(stats, c.entry)[0] < SICK_RATE \
+                or ledger.lock_seen(c.domain, cs.conv, now):
+            continue
+        free = [k for k in _free_keys(c, ledger, now, cs)[0] if ledger.is_free(k, _bucket(c, ledger))]
+        if len(free) >= FAN_KEYS:
+            at = leader.asked_at + max(CROSS_FAST_MIN_S, COVER_X * (_quick(stats, leader.entry) or 0.0))
+            if at <= now:
+                return _send(c, free, FAN, WHY_TRY, ledger)
+            waits.append(at)
+            return None
+    return None
+
+
 def _same_model_leg(cs, leader, lead_c, by_entry, main_legs, ledger, stats,
                     now) -> Tuple[Optional[Action], List[float]]:
     """L3's exception: the same model on another key once the leader is silent past its own p95 (the hanging 503);
@@ -1468,15 +1835,15 @@ def _stall_at(cs: CallState, by_entry: Dict[str, Candidate], stats: Any, x: floa
 
     1.9.0.9 (owner point 102): a leg on a WARM model whose late point is longer than the lead's is held to the lead's
     late point (his 08:52 reply: 3.6's ~25 s late point kept 3.5 back until +76 s). A cold leg keeps its own (S1's
-    calibration, decisions/0005)."""
-    if not cs.stream or not cs.legs or cs.stalls >= MAX_STALL_LEGS:
+    calibration, decisions/0005). 1.9.1.5: a copy (the fan) sent later than its request moves no stall point."""
+    if not cs.stream or not cs.legs or cs.stalls >= MAX_STALL_LEGS \
+            or any(leg.first_sign_at is not None for leg in cs.legs):
         return None
-    lead = next((leg for leg in cs.legs if leg.role == LEAD), cs.legs[0])
+    legs = cs.own_legs() or cs.legs
+    lead = next((leg for leg in legs if leg.role == LEAD), legs[0])
     lead_late = late_s(by_entry.get(lead.entry) or Candidate(lead.entry, lead.domain), stats)
     at = 0.0
-    for leg in cs.legs:
-        if leg.first_sign_at is not None:
-            return None
+    for leg in legs:
         own = late_s(by_entry.get(leg.entry) or Candidate(leg.entry, leg.domain), stats)
         if own > lead_late and _q(stats, leg.entry, 0.5) is not None:
             own = lead_late
@@ -1517,15 +1884,12 @@ def _second_key(cs, ranked, racing, lead_c, pool, ledger, stats, now, waits) -> 
     2026-12-06 1.9.0.4 asked that key and it answered in 2-7 s, three times of three, while the build that moved to the
     next models alone waited 40-157 s. Never as the reply's only request: alone it hung there (the calibrated replay:
     p90 +7 s over 48 seeds), and on his storm days the next key after a first 503 answered within 10 s 5 times in 161
-    (1.9.0.6, turns_db). A second 503 is a storm sign: no third request before its probe. A gap not yet passed is one
-    of ``waits`` (appended here)."""
-    told: Dict[str, set] = {}
-    for r in cs.refusals:
-        if r.kind == MODEL_BUSY:
-            told.setdefault(r.entry, set()).add(r.key)
+    (1.9.0.6, turns_db). A second 503 is a storm sign, the one a copy of the request got (the fan) too: no third
+    request before its probe. A gap not yet passed is one of ``waits`` (appended here)."""
+    told = _busy_told(cs)
     index = {c.entry: i for i, c in reversed(list(enumerate(pool)))}
     for c, why in ranked:
-        if why not in ("busy", R_PROBE_DUE) or c.entry not in told or c.entry in racing \
+        if why not in ("busy", R_PROBE_DUE) or len(told.get(c.entry, ())) != 1 or c.entry in racing \
                 or c.entry in cs.second_keys or ledger.model_state(c.entry)["n"] != 1 \
                 or not _worth_probe(c, lead_c, stats, index):
             continue
@@ -1612,6 +1976,17 @@ def _stall_plan(cs, pool, targets, usable, due, racing, lead_c, by_entry, ledger
     return stall_to, reuse, (_stall_at(cs, by_entry, stats, x) if stall_to else None)
 
 
+def _speed_point(lead_c: Candidate, targets: Sequence[Candidate], ledger: Ledger, stats: Any) -> Optional[float]:
+    """When a quicker first target joins a silent leader: L2's speed point, and on keys its provider called free the
+    earlier ``cover_at_s``."""
+    if not targets:
+        return None
+    at = speed_at_s(lead_c, targets[0], stats)
+    if at is None and any(ledger.is_free(k, _bucket(targets[0], ledger)) for k in targets[0].keys):
+        at = cover_at_s(lead_c, targets[0], stats)
+    return at
+
+
 def _l2_leg(cs, targets, ranked, by_entry, leader, lead_c, main_legs, ledger, stats, now,
             stall, stall_to, reuse=False) -> Tuple[Optional[Action], List[float]]:
     """L2: a leg when every open leg is silent past the leg time, the earliest of the leader's tail trigger, its late
@@ -1621,14 +1996,14 @@ def _l2_leg(cs, targets, ranked, by_entry, leader, lead_c, main_legs, ledger, st
     the call already uses with ``reuse``). L3: the same model on another key only when no other model is usable
     (decisions/0004)."""
     leg_s, why, charge = min(trigger_s(lead_c, stats), late_s(lead_c, stats)), WHY_TRIGGER, True
-    speed = speed_at_s(lead_c, targets[0], stats) if targets else None
+    speed = _speed_point(lead_c, targets, ledger, stats)
     if speed is not None and speed < leg_s:
         leg_s, why, charge = speed, WHY_SPEED, False
-    at = leader.started_at + max(1, main_legs) * leg_s
+    at = leader.asked_at + max(1, main_legs) * leg_s
     if now < at:
         return None, [at]
     act, waits = None, []
-    if len(cs.legs) < MAX_LEGS:
+    if len(cs.own_legs()) < MAX_LEGS:
         act, waits = _leg_to(targets, cs, ledger, stats, now, lead_c, why, charge=charge)
     if act is None and stall:
         act, waits = _leg_to(stall_to, cs, ledger, stats, now, lead_c, WHY_STALL, charge=False, stall=True,
@@ -1640,6 +2015,37 @@ def _l2_leg(cs, targets, ranked, by_entry, leader, lead_c, main_legs, ledger, st
         act, w = _same_model_leg(cs, leader, lead_c, by_entry, main_legs, ledger, stats, now)
         return act, waits + w
     return None, waits
+
+
+def _beside(cs, pool, ranked, usable, due, racing, targets, leader, lead_c, by_entry, stall, stall_to, reuse, ledger,
+            stats, now, schedule, waits) -> Optional[Action]:
+    """What leaves beside open requests that are all silent, in this order: the replacement of a refused one (D1, L9),
+    a quick model that outruns the leader, the next copy of the reply's own request (the fan), a model nobody has timed,
+    a busy model's second key (R7), a busy main's probe (R6), the next model's leg (L2, L3, S1). Times still ahead are
+    appended to ``waits``. MAX_LEGS counts the requests that hold a place of the call, not the copies."""
+    own = cs.own_legs()
+    main_legs = sum(1 for leg in own if leg.role != PROBE)
+    room = len(own) < MAX_LEGS
+    act, held = None, False
+    if room:
+        act, w = _replace_leg(cs, pool, usable, racing, targets, main_legs, ledger, stats, now, lead_c)
+        waits += w
+    if act is None:
+        act, held = _swift_leg(cs, targets if room else [], leader, lead_c, by_entry, main_legs, ledger, stats, now, waits)
+    if act is None and not held:
+        act = _fan_leg(cs, pool, lead_c, ledger, stats, now, waits)
+    act = act or _try_leg(cs, leader, usable, ledger, stats, now, waits)
+    if act is None and room:
+        act = _second_key(cs, ranked, racing, lead_c, pool, ledger, stats, now, waits)
+    if act is not None or not (room or stall):
+        return act
+    if not stall:       # S1: a stalled call asks its next usable model before a busy one's probe
+        act = _probe_leg(cs, due, pool, racing, lead_c, ledger, stats, now, schedule, waits)
+    if act is None:
+        act, w = _l2_leg(cs, targets, ranked, by_entry, leader, lead_c, main_legs, ledger, stats, now, stall,
+                         stall_to, reuse)
+        waits += w
+    return act
 
 
 def _next_action(cs: CallState, cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float) -> Action:
@@ -1658,7 +2064,7 @@ def _next_action(cs: CallState, cands: Sequence[Candidate], ledger: Ledger, stat
     # cache_refused: once more on the same key without the cache (the port strips it: ledger.no_cache)
     for r in cs.refusals:
         if r.kind == CACHE_REFUSED and r.entry not in cs.cache_retried and r.entry in by_entry \
-                and len(cs.legs) < MAX_LEGS and r.key not in {leg.key for leg in cs.legs}:
+                and len(cs.own_legs()) < MAX_LEGS and r.key not in {leg.key for leg in cs.legs}:
             return _send(by_entry[r.entry], (r.key,), RETRY, WHY_CACHE, ledger)
 
     ranked = _rank(pool, ledger, stats, now, call=cs, schedule=schedule)
@@ -1669,6 +2075,10 @@ def _next_action(cs: CallState, cands: Sequence[Candidate], ledger: Ledger, stat
         schedule = _retry_schedule(schedule)
         ranked = _rank(pool, ledger, stats, now, call=cs, schedule=schedule)
         due = [c for c, why in ranked if why == R_PROBE_DUE]
+        if not due and cs.seen and ledger.model_state(cs.seen_entry or "")["n"] == 1:
+            # only its own model may go on with a cut answer (I4), and it was serving a moment ago: once more at once,
+            # not after RETRY_CAP_S with half an answer on the screen. A second busy sign is a storm (R7)
+            due = [c for c, why in ranked if why == "busy"]
 
     if not cs.legs:
         if not usable and not due:
@@ -1693,7 +2103,7 @@ def _next_action(cs: CallState, cands: Sequence[Candidate], ledger: Ledger, stat
         return Action("wait", until=max(min(gaps), now + MIN_WAIT_S), why="copy_gap")
 
     # legs are open
-    leader = cs.legs[0]
+    leader = cs.leader() or cs.legs[0]
     lead_c = by_entry.get(leader.entry) or Candidate(leader.entry, leader.domain)
     racing = {leg.entry for leg in cs.legs}
     waits: List[float] = [leg.started_at + leg_ceiling_s(leg.entry, stats) for leg in cs.legs
@@ -1712,25 +2122,11 @@ def _next_action(cs: CallState, cands: Sequence[Candidate], ledger: Ledger, stat
         waits.append(stall_at)
     elif stall_at is None:
         waits += _due_wakes(cs, pool, racing, ledger, now, stall_sched)
-    if all(leg.first_sign_at is None for leg in cs.legs) and (len(cs.legs) < MAX_LEGS or stall):
-        main_legs = sum(1 for leg in cs.legs if leg.role != PROBE)
-        if len(cs.legs) < MAX_LEGS:
-            act, w = _replace_leg(cs, pool, usable, racing, targets, main_legs, ledger, stats, now, lead_c)  # D1, L9
-            if act is not None:
-                return act
-            waits += w
-            act = _second_key(cs, ranked, racing, lead_c, pool, ledger, stats, now, waits)                    # R7
-            if act is not None:
-                return act
-        if not stall:       # S1: a stalled call asks its next usable model before a busy one's probe
-            act = _probe_leg(cs, due, pool, racing, lead_c, ledger, stats, now, schedule, waits)              # R6
-            if act is not None:
-                return act
-        act, w = _l2_leg(cs, targets, ranked, by_entry, leader, lead_c, main_legs, ledger, stats, now, stall,
-                         stall_to, reuse)
+    if all(leg.first_sign_at is None for leg in cs.legs):
+        act = _beside(cs, pool, ranked, usable, due, racing, targets, leader, lead_c, by_entry, stall, stall_to, reuse,
+                      ledger, stats, now, schedule, waits)
         if act is not None:
             return act
-        waits += w
     future = [w for w in waits if w > now]
     until = min(future) if future else now + IDLE_CHECK_S
     return Action("wait", until=max(until, now + MIN_WAIT_S), why="legs")
@@ -1749,6 +2145,29 @@ def next_action(call_state: CallState, cands: Sequence[Candidate], ledger: Ledge
         return Action("wait", until=now + INTERNAL_WAIT_S, why="internal")
 
 
+def note_refusal(call_state: CallState, ledger: Ledger, r: Refusal, leg: Optional[Leg] = None, domain: str = "",
+                 pool_size: Optional[int] = None) -> bool:
+    """A port notes a refusal of one of the call's requests here: what it teaches (``Ledger.refused``) and the call's own
+    part (``CallState.refused``). The copies of one request (the fan) are one sign of their model: three 503 of one
+    reply, counted as three, would send every other conversation to another model for two minutes. So a copy's 503 or
+    dead connection is no sign while another request of that model is out in the call (it may still answer), nor when
+    one was noted since the copy left. Returns whether it was a sign, for the port's own record of the model. Never
+    raises."""
+    sign = True
+    try:
+        if leg is not None and leg.copy and r.kind in (MODEL_BUSY, DEAD_CONNECTION):
+            sign = not (any(x is not leg and x.entry == leg.entry for x in call_state.legs)
+                        or ledger.signed_since(leg.entry, leg.started_at))
+        if sign:
+            ledger.refused(r, call_state.conv, domain, pool_size)
+        elif r.kind == DEAD_CONNECTION:
+            ledger.dropped(r.key, r.at, pool_size)
+    except Exception as exc:  # noqa: BLE001
+        _internal(exc)
+    call_state.refused(r, leg=leg)
+    return sign
+
+
 def note_win(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, stats: Any, entry: str, key: str,
              now: float, first_word_s: Optional[float] = None) -> None:
     """L10: the port calls this at every win (the first visible chunk), before it closes the losers, instead of
@@ -1762,7 +2181,7 @@ def note_win(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, 
     try:
         winner = next((leg for leg in call_state.legs if leg.entry == entry and leg.key == key), None)
         if winner is not None:
-            f_w = now - winner.started_at
+            f_w = now - winner.asked_at              # a copy (the fan): the wait since the request it copies left
             by_entry = {c.entry: c for c in cands}
             # D1: a model refused for the day in this call is spent, not slow
             skip = {entry} | _day_told(call_state)
@@ -1773,7 +2192,7 @@ def note_win(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, 
                 if c is None or not c.main or f_w > late_s(c, stats):
                     continue
                 median = _q(stats, leg.entry, 0.5) or 0.0
-                if max(now - leg.started_at, median) >= SPEED_RATIO * f_w:
+                if max(now - leg.asked_at, median) >= SPEED_RATIO * f_w:
                     ledger.slow(leg.entry, entry, now)
             # 1.9.1.3 (owner point 112's side effect): a probe of the main still silent at the win is heard after it
             # (R6); its first working chunk is then held against this winner's (``note_heard``), so a main that comes
@@ -1788,9 +2207,9 @@ def note_win(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, 
             # chunk is held against the median first word of the entry that beat it: at SPEED_RATIO times that or
             # more it is still slow and its window starts again one step longer (SLOW_S); faster, it ends as always.
             c = by_entry.get(entry)
-            st = ledger.slow_state(entry, now) if c is not None and c.main and winner.role == LEAD else None
+            st = ledger.slow_state(entry, now) if c is not None and c.main and winner.role in (LEAD, FAN) else None
             if st is not None and not st[0] and st[1] and st[1] != entry:
-                f_m = (winner.first_sign_at if winner.first_sign_at is not None else now) - winner.started_at
+                f_m = (winner.first_sign_at if winner.first_sign_at is not None else now) - winner.asked_at
                 m_by = _q(stats, st[1], 0.5)
                 if m_by is not None and m_by > 0 and f_m >= SPEED_RATIO * m_by:
                     still_slow_by = st[1]

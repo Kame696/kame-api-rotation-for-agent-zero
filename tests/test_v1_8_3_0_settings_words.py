@@ -57,6 +57,9 @@ ADAPTED = {
     ("share_pool_health", "when"): "same",
     ("share_pool_health", "detail"): "same",
     ("pacing_rpm_overrides", "help"): "Agent Zero's provider id for Gemini is google",
+    ("stream_resume_limit", "help"): ("1.9.1.5: Agent Zero draws a reply from its whole text, so its chat reply is written "
+                                      "again in place of the cut one; the other host appends, and continues it"),
+    ("stream_stitch_disabled", "help"): "same",
     ("spread_disabled", "help"): "Hermes' own fill_first does not exist in Agent Zero",
     ("stream_stitch_disabled", "help"): "Hermes' '[System: ...]' restart note does not exist in Agent Zero",
     ("live_status_disabled", "help"): "the spinner line is the chat's own status line in Agent Zero",

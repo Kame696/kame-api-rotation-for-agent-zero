@@ -6,7 +6,7 @@
 
 ### All your API keys and models as one pool. A `429`, a spent quota or a slow model never stops your agent again.
 
-[![Version](https://img.shields.io/badge/version-1.9.1.4-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.5-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](#verified)
 [![Native host tests](https://img.shields.io/badge/remote_native_hosts-3%2F3_passed-brightgreen.svg)](#verified)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -65,7 +65,7 @@ Before you remove the plugin, run `/kame-keys undo`: Agent Zero then keeps one v
 /a0/usr/plugins/api_rotation_by_kame/
 ```
 
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.4 — ACTIVE` in the log.
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.5 — ACTIVE` in the log.
 
 | | |
 |---|---|
@@ -370,11 +370,11 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 | `failover_after_seconds` | `60` | *Fallback after*. With `model_switch: timed`, only `0` is read since 1.9.0.7: every reply stays on your chat model, as `never`; any other number works as `auto` (`KAME_FAILOVER_AFTER`) |
 | `reply_notice` | `never` | One line when a reply ends: its time and the model of each step; `switches` = only when a fallback model answered; `always` = every reply. Off by default since 1.9.0.9: Agent Zero shows progress in its own bar, and the chip's menu lists the last replies (`KAME_REPLY_NOTICE`) |
 | `max_total_wait_seconds` | `0` | *Give up after* (advanced): `0` = never give up, wait for a key or use the fallback list; a number gives up with the error after that long (`KAME_MAX_TOTAL_WAIT`) |
-| `hedge_mode` | `adaptive` | "Save requests (one at a time)": off (`adaptive`, the default) a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on (`off`) one request at a time. A saved `max` reads as off. A good reply always sends one request; the panel's counter shows the extra requests really sent (`KAME_HEDGE_MODE`) |
+| `hedge_mode` | `adaptive` | "Save requests (one at a time)": off (`adaptive`, the default) a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on several free keys (the provider told their daily limit) the request leaves on up to four of them at once; on (`off`) one request at a time. A saved `max` reads as off. The panel's counter shows the extra requests really sent (`KAME_HEDGE_MODE`) |
 | `probe_burst_max_legs` | `16` | Not read since 1.9.0.7: a model out of quota is walked one key at a time beside your next model, never in a burst (`KAME_PROBE_BURST`) |
 | `first_token_wait` | `auto` | Wait for the first token: `auto` never cuts a silent request on a timer: a second request races it (your next model at about twice your model's usual first word, 6 s before it is measured, 12 s for a thinking model; alone, another key of the same model after 6 s, 30 s for thinking models, then at its slowest usual first word) and a request still silent after 600 s at least ends as a dead connection; never a local model. Since 1.9.0.7 `timed` and `off` work as `auto` in Agent Zero (`KAME_FIRST_TOKEN_WAIT`) |
 | `stream_silence_timeout_seconds` | `0` | Not read in Agent Zero since 1.9.0.7 (Hermes reads it with `first_token_wait: timed`); kept so an older configuration still loads (`KAME_STREAM_SILENCE_TIMEOUT`) |
-| `stream_resume_limit` | `-1` | A reply cut mid-stream is continued on the next key from where it stopped, shown once; `-1` = while it progresses, `0` = start again (`KAME_STREAM_RESUME_LIMIT`) |
+| `stream_resume_limit` | `-1` | Plain text cut mid-stream is continued on the next key from where it stopped, shown once (Agent Zero's own chat reply is written again from the start, in place of the cut one); `-1` = while it progresses, `0` = start again (`KAME_STREAM_RESUME_LIMIT`) |
 | `pacing_rpm_overrides` | empty | Requests per minute per model, e.g. `google:gemini/gemini-2.5-flash=10`; KAME also learns them from real 429s (`KAME_PACING_RPM_OVERRIDES`) |
 | `key_region_overrides` | empty | Region per key for Vertex / Bedrock behind an endpoint that hides it, `k3f9a1=us-central1` (`KAME_KEY_REGION_OVERRIDES`) |
 | `hedge_budget_pct` · `hedge_burst` · `hedge_quantile` · `hedge_cold_s` · `hedge_cold_reasoning_s` · `hedge_max_prompt_tokens` | `10` · `3` · `90` · `6` · `30` · `32000` | The old speed boost's numbers. Since 1.9.0.7 the budget, the burst and the long-prompt limit are not read; the percentile and the two cold times only when Agent Zero names a chat (one more key for that background job) (`KAME_HEDGE_*`) |
@@ -396,7 +396,7 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 | `spread_disabled` | off | First ready key in the order written, not the least loaded (`KAME_SPREAD_DISABLED`) |
 | `carousel_disabled` | off | One attempt per call; the error goes back to Agent Zero (`KAME_CAROUSEL_DISABLED`) |
 | `hedging_disabled` | off | No request beside a reply, everywhere: one request at a time, as "Save requests" (`KAME_HEDGING_DISABLED`) |
-| `stream_stitch_disabled` | off | A cut reply starts again instead of continuing (`KAME_STREAM_STITCH_DISABLED`) |
+| `stream_stitch_disabled` | off | Plain text cut mid-stream starts again instead of continuing (`KAME_STREAM_STITCH_DISABLED`) |
 
 </details>
 
@@ -451,8 +451,15 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.1.4</b></summary>
+<summary><b>📣 What's new in 1.9.1.5</b></summary>
 
+> **1.9.1.5 — A reply no longer waits on one slow key:** when the provider said your keys have a free daily limit,
+> the request leaves on up to four of them at once, and again every few seconds while all stay silent; the first
+> to speak is the answer. A much faster model of your list leaves with it, every model gets its speed measured,
+> and an answer cut by an overload goes on at once. "Save requests" turns the copies off; paid keys are never
+> copied. Agent Zero: tool calls that arrived as empty answers are read, and a reply cut in the middle is written
+> again in its place.
+>
 > **1.9.1.4 — Events lists only real errors as errors, the fallback field keeps its focus:** a yellow row in Events
 > opens only when the provider said something, so a hand-over or a wait no longer looks like an error that opens on
 > nothing. The "Fallback models" field keeps your cursor and its list while the page refreshes (issue #1). On the
@@ -668,7 +675,8 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
-| **v1.9.1.4** | Events and the fallback field | A warning in Events opens only when the provider said something; the Fallback models field keeps its focus and list (issue #1); the menu's Utility switch lists the background jobs' last replies |
+| **v1.9.1.5** | No wait on one slow key | A reply leaves on up to four free keys at once, on the model expected to speak first; a much faster model leaves with it; every model gets its speed measured; tool calls that arrived as empty answers are read; a cut reply is written again in its place |
+| **v1.9.1.4** | Events and the fallback field (shipped in 1.9.1.5) | A warning in Events opens only when the provider said something; the Fallback models field keeps its focus and list (issue #1); the menu's Utility switch lists the background jobs' last replies |
 | **v1.9.1.3** | The main leads again only when as fast | A main model back from a busy spell but much slower than the model that answered waits behind it for 30 s to 5 min; a shorter chip menu with an Events link; the ring marks the model really asked |
 | **v1.9.1.2** | Mini menu like the Overview | A model held busy says "busy earlier" in the chip's menu, as on the Overview. |
 | **v1.9.1.1** | Empty answers move on, speed remembered | An empty answer goes to the next model at once and that model waits behind in the chat; speed remembered for a week; token counts per request; the menu's live rings and last replies; presets saved with their lists; Events fit a phone; Speed is one switch, "Save requests" |
