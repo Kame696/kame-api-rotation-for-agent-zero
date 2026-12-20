@@ -301,6 +301,7 @@ class CallState:
     fan: int = 0                      # requests it may send beside the reply's path (``fan_copies``; 0: one at a time)
     fans: Dict[str, int] = field(default_factory=dict)    # entry -> how many of them went to it
     raced: int = 0                    # how many of them asked another model of the list (``_list_leg``)
+    raced_keys: Dict[str, int] = field(default_factory=dict)   # entry -> its keys refused for their quota in the race
     carried: int = 0                  # refused requests whose place a copy took: each copy is the reply's next request
     cross: bool = True                # another model may be asked beside the reply (not on Agent Zero's Responses route)
 
@@ -341,7 +342,7 @@ class CallState:
 
     def new_race(self) -> None:
         """Each race of the reply has requests of its own beside it: after a cut the silence is on the screen again."""
-        self.fans, self.raced = {}, 0
+        self.fans, self.raced, self.raced_keys = {}, 0, {}
 
     def copies_until(self, domain: str, now: float) -> float:
         """L5: when a leg of this call may add a copy on ``domain`` (0.0: now). It needs fewer than MAX_COPIES_60S of
@@ -382,6 +383,7 @@ class CallState:
         place = self._place(r.entry, r.key, leg)
         leg = self.close(r.entry, r.key, leg)
         if leg is not None and leg.role == FAN and r.kind in COPY_KINDS:
+            self._race_again(leg, r.kind)
             return leg
         if leg is not None and (leg.role not in (PROBE, FAN) or leg.why == WHY_SECOND_KEY) and r.kind != IDENTICAL_LOCK \
                 and (r.kind in (DAY_SPENT, MINUTE_SPENT) or 0.0 <= r.at - leg.started_at <= FAST_REFUSAL_S):
@@ -401,6 +403,19 @@ class CallState:
         elif r.kind == USER_STOP:
             self.stopped = True
         return leg
+
+    def _race_again(self, leg: Leg, kind: str) -> None:
+        """A quota refusal of a race's request is its key's alone and says nothing of the model's other keys (two apps on
+        the same keys meet it often): its turn is given back, and the model is asked on its next key after the others,
+        one key at a time, DAY_WALK_KEYS in a race (no burst on a spent model, REJECTED R15)."""
+        if kind not in (DAY_SPENT, MINUTE_SPENT) or leg.why == FAN or leg.entry not in self.fans:
+            return
+        self.raced_keys[leg.entry] = self.raced_keys.get(leg.entry, 0) + 1
+        if self.raced_keys[leg.entry] < DAY_WALK_KEYS:
+            self.raced -= 1
+            self.fans[leg.entry] -= 1
+            if not self.fans[leg.entry]:
+                del self.fans[leg.entry]
 
     def _place(self, entry: str, key: str, leg: Optional[Leg]) -> int:
         """Where ``close`` would take a leg from."""
@@ -1717,7 +1732,8 @@ def _others(cs: CallState, pool: Sequence[Candidate], ledger: Ledger, stats: Any
     """The models of the list this race has not asked and may, in the order they are asked, with their free keys usable
     now: the one expected to speak first (``_e``), whatever its last sign was (a refused request costs no quota, and an
     answer is how a model comes back). Of the later ones a model nobody has timed goes first: it is timed only when it
-    is asked. One that answered empty in this conversation goes last (K1)."""
+    is asked. One refused for a key's quota in this race goes after the others, one that answered empty in this
+    conversation last (K1)."""
     gone = {x.entry for x in cs.legs} | set(cs.fans) | set(_busy_told(cs)) | _day_told(cs)
     found = []
     for i, c in enumerate(pool):
@@ -1727,7 +1743,8 @@ def _others(cs: CallState, pool: Sequence[Candidate], ledger: Ledger, stats: Any
         marked, free = _free_of(c, ledger, now, cs)
         if free and _room(c, marked, SPARE_SHARE, ledger):
             e = float("-inf") if cs.raced == 1 and _q(stats, c.entry, 0.5) is None else _e(stats, c.entry)
-            found.append(((ledger.empty_until(c.entry, cs.conv) > now, e, -_rate(stats, c.entry)[0], i), c, free))
+            found.append(((ledger.empty_until(c.entry, cs.conv) > now, cs.raced_keys.get(c.entry, 0), e,
+                           -_rate(stats, c.entry)[0], i), c, free))
     return [(c, free) for _place, c, free in sorted(found, key=lambda x: x[0])]
 
 
