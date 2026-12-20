@@ -457,7 +457,8 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 > a silent reply also asks other models of your list, or other keys, as long as the day has requests to spare; the
 > first to speak is the answer. Every model gets its speed measured, and an answer cut by an
 > overload goes on at once. "Save requests" turns this off; paid keys are never used for it. Agent Zero: tool calls
-> that arrived as empty answers are read, and a reply cut in the middle is written again in its place.
+> that arrived as empty answers are read, a reply cut in the middle is written again in its place, and an answer that
+> starts and freezes gives way to another instead of holding the reply.
 >
 > **1.9.1.4 — Events lists only real errors as errors, the fallback field keeps its focus:** a yellow row in Events
 > opens only when the provider said something, so a hand-over or a wait no longer looks like an error that opens on
@@ -674,7 +675,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
-| **v1.9.1.5** | No wait on one slow key | On free keys a reply asks two models of your list at once, and the rest when both stay silent; every model gets its speed measured; tool calls that arrived as empty answers are read; a cut reply is written again in its place |
+| **v1.9.1.5** | No wait on one slow key | On free keys a silent reply also asks other models or keys while the day can spare it; every model gets its speed measured; tool calls that arrived as empty answers are read; a cut or frozen reply gives way to another |
 | **v1.9.1.4** | Events and the fallback field (shipped in 1.9.1.5) | A warning in Events opens only when the provider said something; the Fallback models field keeps its focus and list (issue #1); the menu's Utility switch lists the background jobs' last replies |
 | **v1.9.1.3** | The main leads again only when as fast | A main model back from a busy spell but much slower than the model that answered waits behind it for 30 s to 5 min; a shorter chip menu with an Events link; the ring marks the model really asked |
 | **v1.9.1.2** | Mini menu like the Overview | A model held busy says "busy earlier" in the chip's menu, as on the Overview. |

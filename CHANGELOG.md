@@ -31,6 +31,10 @@ Released with Hermes 1.9.1.5. 1.9.1.4 was never published on its own: everything
   API Rotation now hands that call to Agent Zero in the form it expects: no new request, no wait.
 - **Agent Zero: a reply cut in the middle is written again in its place**, by the first model that answers. It was
   continued by the model that had just failed, and its new text could land inside the cut one and spoil the message.
+- **Agent Zero: an answer that starts and then breaks or freezes no longer holds the reply.** The first word used to
+  close every other request, so a frozen answer cost 45 seconds and the wait began again from zero. On free keys the
+  others now stay open until the answer is complete: one that spoke meanwhile takes over after about three seconds of
+  silence, or at once when the first one breaks. With none ready, the reply asks again after six seconds.
 - **Agent Zero: good answers are no longer thrown away after a cut** (since 1.9.0.7, while a request of the cut attempt
   was still running).
 
