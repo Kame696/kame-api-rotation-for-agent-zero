@@ -6626,6 +6626,80 @@ class _KameRace:
         self.cross_kind = {}        # 1.9.0.4 (R4): leg -> "cross" | "busy" | "probe" (the other kinds are rescues/widens)
         self.cross_hops = {}        # 1.9.0.4 (R4): leg -> the hop dict its call runs in (``key``: the last key it used)
         self.model_keys = {}        # 1.9.0.4 (R4): model identity -> the keys its legs of this race have used
+        # 1.9.1.5: an answer has won when it ends, not when it begins (``_KAME_GIVE_WAY_S``)
+        self.stay = set()           # legs that may stay open while another's answer is written (free keys)
+        self.hold = False           # such an answer is being written: the winner can still give way
+        self.waiting = {}           # leg -> (its turn, its text): those that spoke meanwhile, in that order
+        self.won = {}               # leg -> what its win told, once (``_kame_walk_won``)
+
+    async def _turn(self, leg, a, b, visible):
+        """A leg speaks while another one has the screen. Whether its turn came (1.9.1.5: it waits for it beside an answer
+        being written); ``False``: nothing of this chunk is shown."""
+        if leg in self.kept:
+            if not a:
+                return False        # 1.8.4.2 (S1e): an empty delta is no word - keep listening
+            # a WORKING token (text or reasoning): the kept probe answered; nothing of it reaches the screen
+            self.word_at.setdefault(leg, time.monotonic())
+        if leg in self.kept or not self.hold or leg not in self.stay:
+            raise asyncio.CancelledError()      # a loser: its task is being cancelled (or judged)
+        if not visible or not a:
+            return False                        # a thought is no answer yet
+        await self.queue(leg, b)
+        return True
+
+    def holder(self, walked):
+        """The winner's request, while it is open."""
+        w = walked.get(self.winner)
+        return w if w is not None and not w.done else None
+
+    @property
+    def listens(self):
+        """Whether a word may change what the walk does: nobody has won, or the winner can still give way."""
+        return self.winner is None or self.hold
+
+    def spares(self, w):
+        """Whether the reply loses nothing by ``w``: a copy or a try, or any request beside an answer being written."""
+        return self.hold or not w.own
+
+    def whole(self, leg, said, shown):
+        """``leg`` ended without a claim. ``won``: it answered without streaming, still the answer; ``waits``: beside an
+        answer being written, for its turn as a begun one does; ``""``: an empty answer."""
+        if self.hold:
+            if said:
+                self.queue(leg)
+            return "waits" if said else ""
+        if not (said or shown):
+            return ""
+        self.winner, self.claim_at = leg, time.monotonic()
+        return "won"
+
+    def queue(self, leg, text=None):
+        """1.9.1.5: ``leg`` has an answer while another one is being written: its turn comes when that one gives way."""
+        if leg not in self.waiting:
+            self.word_at.setdefault(leg, time.monotonic())
+            self.waiting[leg] = (asyncio.get_running_loop().create_future(), text)
+            self.claimed.set()      # the walk looks at once: the other one may have been silent for a while
+        return self.waiting[leg][0]
+
+    def give_way(self):
+        """1.9.1.5: the winner broke or went silent. The first that spoke meanwhile goes on from its first word, in its
+        place on the screen; with none, the race is open again and the next to speak wins it."""
+        shown = self.ctx["progress"]
+        if shown.get("any") or shown.get("reasoning"):
+            self.ctx["shown"] = True
+        shown.update(any=False, reasoning=False, first_sign_at=None, first_text_at=None, visible_at=None,
+                     last_item_at=None)
+        self.winner, self.hold, self.provisional = None, False, None
+        self.claimed.clear()
+        while self.waiting:
+            leg = next(iter(self.waiting))
+            turn, text = self.waiting.pop(leg)
+            if not turn.done():
+                self.winner, self.hold = leg, text is None or _kame_redrawn(self.ctx, text)
+                self.claim_at = time.monotonic()
+                self.claimed.set()
+                turn.set_result(None)
+                return
 
     def keeps(self, other, winner):
         """1.8.4.2 (S1e): is ``other`` the start probe (the busy or failing best model, leg 0) that lost to a
@@ -6660,13 +6734,16 @@ class _KameRace:
                 if task is not None and not task.done():
                     self.kept.add(leg)
 
-    def _claim(self, leg):
+    def _claim(self, leg, text=None):
         if self.winner is None:
             self.winner = leg
             self.claim_at = time.monotonic()
             self.claimed.set()
+            self.hold = _kame_redrawn(self.ctx, text)
             for other, task in self.tasks.items():
                 if other != leg and not task.done():
+                    if self.hold and other in self.stay:
+                        continue                   # 1.9.1.5: open until this answer is whole
                     if self.keeps(other, leg):
                         self.kept.add(other)       # 1.8.4.2 (S1e): not cut - its shim says its first word
                         continue
@@ -6737,14 +6814,8 @@ class _KameRace:
                         if leg == self.provisional:
                             return await target(a, b)      # live: the thoughts of the leg awaited
                         return None                        # a rescue (or any other leg) thinking: nothing is shown
-                if not self._claim(leg):
-                    if leg in self.kept:
-                        if not a:
-                            return None     # 1.8.4.2 (S1e): an empty delta is no word - keep listening
-                        # a WORKING token (text or reasoning): the kept probe answered; nothing of it
-                        # reaches the screen
-                        self.word_at.setdefault(leg, time.monotonic())
-                    raise asyncio.CancelledError()  # a loser: its task is being cancelled (or judged)
+                if not self._claim(leg, b if visible else None) and not await self._turn(leg, a, b, visible):
+                    return None
                 return await target(a, b)
             return shim
 
@@ -6764,12 +6835,15 @@ class _KameRace:
         self.tasks[leg] = asyncio.ensure_future(self.ctx["attempt"](owner, key, leg_ctx))
         return self.tasks[leg]
 
-    def start_with(self, leg, key, run, identity=None, heard=False):
+    def start_with(self, leg, key, run, identity=None, heard=False, free=False):
         """1.9.0.7 (A3): one request of the walk. ``run(leg_ctx)`` is its coroutine: the call's own model's attempt,
         or a list model's own entry point. Its callbacks go through this race's shims like every other leg.
-        ``heard`` (R6, MECHANISMS M4): a probe, heard to its first word when it loses, never cut."""
+        ``heard`` (R6, MECHANISMS M4): a probe, heard to its first word when it loses, never cut. ``free`` (1.9.1.5): its
+        key costs nothing more, so it may stay open beside an answer being written, as one sent beside a silent answer may."""
         if heard:
             self.heard.add(leg)
+        if free or self.hold:
+            self.stay.add(leg)
         _kame_count_request(self.ctx, identity or self.ctx.get("identity"))
         progress = {"any": False, "reasoning": False, "first_sign_at": None, "first_text_at": None}
         leg_ctx = dict(self.ctx)
@@ -8784,6 +8858,13 @@ def _kame_to_hear(why, role) -> bool:
     return role == _KD.PROBE or why == _KD.WHY_TRY
 
 
+def _kame_walk_count_extra(act, own_model) -> None:
+    """1.9.0.7: only a request sent beside an open one is extra (as Hermes' ``Walk._note_send``); a retry of a busy model
+    with nothing else to ask replaces the reply's request, it does not add one."""
+    if act.role in (_KD.LEG, _KD.PROBE, _KD.FAN):
+        _kame_ledger("backup" if own_model or act.why == _KD.FAN else "race")
+
+
 def _kame_legs_cap() -> int:
     """How many requests of one call may be open at once under the user's speed settings: 1 when nothing races
     (``hedge_mode: off``, one attempt per call), else ``hedge_max_legs`` (stock 3, the core's own MAX_LEGS)."""
@@ -8988,6 +9069,18 @@ async def _kame_carousel(self, ctx):
                            "is taken as dead and another is asked")
         _kame_ledger_touch()
 
+    async def won(w):
+        """An answer is being written: it is noted, and the requests that may not stay beside it are closed."""
+        _kame_walk_won(ctx, state["race"], w, cs, ledger, stats, entries, reasoning, state["sends"])
+        await _kame_walk_close_losers(ctx, state["race"], walked, w, cs, ledger, stats, entries, reasoning, call_id,
+                                      row, state["race"].stay)
+
+    def lose(w):
+        """An answer that went silent gives way to one that spoke meanwhile: it lost, and says nothing of its model."""
+        state["race"].tasks[w.leg_no].cancel()
+        row(w, "lost", progress=state["race"].progress[w.leg_no])
+        close_leg(w)
+
     async def finish(leg_no, result=None):
         return await _kame_walk_finish(self, ctx, state["race"], walked, leg_no, cs, ledger, stats, entries,
                                        identity, st, call_started, call_id, state["attempt_no"], reasoning, stream,
@@ -9005,8 +9098,9 @@ async def _kame_carousel(self, ctx):
             if prog.get("first_sign_at") and w.cs_leg.first_sign_at is None:
                 cs.sign(w.entry, w.fp, now - max(0.0, time.time() - float(prog["first_sign_at"])), leg=w.cs_leg)
         _kame_hear_lost(race, walked, cs, ledger, stats, by_id, call_id, row)     # R6 (M4): kept at a claim
-        # the winner: its first visible chunk claimed the race
-        if race.winner is not None and race.winner in walked and not walked[race.winner].done:
+        # the winner: its first visible chunk claimed the race, and its answer is read (1.9.1.5: at its end, when it may
+        # still give way to another)
+        if race.holder(walked) is not None and not await _kame_walk_hold(self, ctx, race, walked, won, lose):
             return await finish(race.winner)
         for leg_no in sorted(walked):
             w = walked[leg_no]
@@ -9029,12 +9123,13 @@ async def _kame_carousel(self, ctx):
             if exc is None:
                 result = task.result()
                 prog = dict(race.progress.get(leg_no) or {}, usage=_kame_usage(result))     # 1.9.1.1 K4
-                if prog.get("any") or not _kame_result_is_empty(result):
-                    race.winner = leg_no            # it answered without streaming: still the answer
-                    race.claim_at = time.monotonic()
+                verdict = race.whole(leg_no, not _kame_result_is_empty(result), prog.get("any"))
+                if verdict == "waits":
+                    continue
+                if verdict:
                     return await finish(leg_no, result=result)
                 # an empty answer (no content at all): the key is fine, the next one is asked; bounded
-                beside = not w.own and len(legs_open()) > 1
+                beside = race.spares(w) and len(legs_open()) > 1
                 close_leg(w)
                 if beside:
                     # a copy (the fan) or a try came back empty while the reply's own request is out: nothing is lost
@@ -9080,7 +9175,7 @@ async def _kame_carousel(self, ctx):
                 _kame_wait_notice_finish(st, "stopped")
                 raise _kame_with_retry_hint(exc, state["last_kind"])
             hopeless = _kame_walk_hopeless(cs, entries, ledger, state["no_fix"], state["denied"])
-            if hopeless is not None:
+            if hopeless is not None and not race.hold:
                 await _kame_walk_cancel(race)
                 _kame_wait_notice_finish(st, "stopped")
                 _kame_event("surfaced", w.entry, w.key, reason=f"{hopeless}; handed to Agent Zero",
@@ -9115,6 +9210,8 @@ async def _kame_carousel(self, ctx):
             out = await look()
             if out is not _KAME_WALK_AGAIN:
                 return out
+            if await _kame_walk_written(self, ctx, state["race"], walked):
+                continue
             if aux is not None and aux.spent() and not cs.legs:
                 await _kame_walk_cancel(state["race"])
                 return await _kame_aux_stop(self, ctx, aux, identity)
@@ -9176,7 +9273,7 @@ async def _kame_carousel(self, ctx):
                 json_token = _KAME_JSON_REPLY.set(_kame_main(ctx))
                 try:
                     race.start_with(leg_no, key, e.run_for_key(key), identity=e.identity,
-                                    heard=_kame_to_hear(act.why, act.role))
+                                    heard=_kame_to_hear(act.why, act.role), free=ledger.is_free(fp, w.bucket))
                 finally:
                     _KAME_JSON_REPLY.reset(json_token)
                     _KAME_LEG_WHY.reset(why_token)
@@ -9184,10 +9281,7 @@ async def _kame_carousel(self, ctx):
                 if aux is not None:
                     aux.requests += 1
                     aux.sent += 1
-                if act.role in (D.LEG, D.PROBE, D.FAN):
-                    # 1.9.0.7: only a request sent beside an open one is extra (as Hermes' ``Walk._note_send``); a retry
-                    # of a busy model with nothing else to ask replaces the reply's request, it does not add one
-                    _kame_ledger("backup" if e.identity == identity or act.why == D.FAN else "race")
+                _kame_walk_count_extra(act, e.identity == identity)
                 lf = state["last_failed"]
                 if lf is not None and lf[0] == e.identity and lf[1] != key and w.own:
                     # v1.8.1.0: the half of the story the timeline used to miss - which key took over
@@ -9204,7 +9298,7 @@ async def _kame_carousel(self, ctx):
                 _kame_ledger_touch()
                 await asyncio.sleep(0)
                 continue
-            if act.do == "raise":
+            if act.do == "raise" and not _kame_answer_open(state["race"]):
                 close_open("lost")
                 await _kame_walk_cancel(state["race"])
                 raise _kame_walk_raise(act, ctx, identity, state["first_error"], state["last_exc"],
@@ -9242,7 +9336,7 @@ async def _kame_carousel(self, ctx):
             waiters, claim_waiter = [], None
             if race is not None and cs.legs:
                 waiters = [race.tasks[w.leg_no] for w in legs_open() if not race.tasks[w.leg_no].done()]
-                if race.winner is None:
+                if race.listens:
                     claim_waiter = asyncio.ensure_future(race.claimed.wait())
                     waiters.append(claim_waiter)
             try:
@@ -9271,38 +9365,114 @@ async def _kame_carousel(self, ctx):
 #: ``_kame_walk_finish`` says the answer was cut after text and the walk goes on (the stitch).
 _KAME_WALK_AGAIN = object()
 
+#: 1.9.1.5: an answer has won when it ends, not when it begins. Of 425 that began in the owner's Agent Zero 47 broke, most
+#: with a 503 within 2 s of the first word, 11 silent until the 45 s cut; the first word had closed every other request, so
+#: each break started the wait again from zero (his step of 2026-12-20 14:24: 860 s), and what another model said meanwhile
+#: was thrown away. While an answer of Agent Zero's own (``_kame_redrawn``) is written, the requests on keys their provider
+#: called free stay open (they are paid for, and end with it; on other keys their words would cost money: closed as before).
+#: It gives way to one that spoke meanwhile when it breaks, or says nothing for this long and for as long as it had been
+#: written (what writing it again costs) ...
+_KAME_GIVE_WAY_S = 3.0
+#: ... and with nobody to take its place it is a silent request again after this long: the reply asks beside it.
+_KAME_ASK_AGAIN_S = 6.0
 
-async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats, entries, identity, st, call_started,
-                            call_id, attempt_no, reasoning, stream, failures, result=None, sends=None):
-    """A leg won (its first visible chunk, or a whole answer). L10: the core judges R1a and notes the answer before
-    the losers are closed; then the winner's stream is read to its end. A stream cut after text is continued by the
-    walk on the same model (``_KAME_WALK_AGAIN``)."""
-    D = _KD
-    w = walked[leg_no]
+
+def _kame_written(owner, ctx, race, now):
+    """How the answer being written stands (``race.hold``) and, while it ``goes on``, until when it may be silent. ``over``:
+    it ended, or was silent for the quiet limit (A14), and is read now; ``gives way``; ``silent``."""
+    if race.tasks[race.winner].done():
+        return "over", now
+    quiet_s = _kame_answer_quiet_for(owner, ctx)
+    if quiet_s <= 0.0:
+        return "goes on", float("inf")
+    last = ctx["progress"].get("last_item_at") or race.claim_at
+    if any(not turn.done() for turn, _text in race.waiting.values()):
+        then, limit = "gives way", max(_KAME_GIVE_WAY_S, last - race.claim_at)
+    else:
+        then, limit = "silent", _KAME_ASK_AGAIN_S
+    if now - last >= quiet_s:
+        return "over", now
+    return ("goes on", last + min(limit, quiet_s)) if now - last < limit else (then, now)
+
+
+async def _kame_walk_hold(owner, ctx, race, walked, won, lose) -> bool:
+    """The walk's look at an answer being written. ``False``: there is none, or it is over."""
+    if not race.hold:
+        return False
+    race.claimed.clear()
+    if race.winner not in race.won:
+        await won(walked[race.winner])
+    how, _until = _kame_written(owner, ctx, race, time.monotonic())
+    if how == "gives way":
+        lose(walked[race.winner])
+        race.give_way()
+    return how != "over"
+
+
+def _kame_answer_open(race) -> bool:
+    """Whether an answer is being written, silent or not: it may go on, so nothing ends the reply meanwhile."""
+    return race is not None and race.hold
+
+
+async def _kame_walk_written(owner, ctx, race, walked) -> bool:
+    """While an answer is being written nothing is asked: this waits for the end of a request, one that speaks, or the
+    moment its silence counts. ``False``: there is something to ask (no answer is being written, or it went silent with
+    nobody to take its place: the core is shown a request silent since its last word)."""
+    if not _kame_answer_open(race):
+        return False
     now = time.monotonic()
-    prog = race.progress.get(leg_no) or {}
+    how, until = _kame_written(owner, ctx, race, now)
+    if how == "silent":
+        leg = walked[race.winner].cs_leg
+        leg.first_sign_at, leg.asked_at = None, ctx["progress"].get("last_item_at") or race.claim_at
+        return False
+    if how == "goes on":
+        spoke = asyncio.ensure_future(race.claimed.wait())
+        running = [race.tasks[w.leg_no] for w in walked.values() if not w.done and not race.tasks[w.leg_no].done()]
+        try:
+            await asyncio.wait([spoke, *running], timeout=min(until - now, _KAME_WALK_TICK_S) + _kame_clock_tick(),
+                               return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            spoke.cancel()
+    return True
+
+
+def _kame_walk_won(ctx, race, w, cs, ledger, stats, entries, reasoning, sends):
+    """A leg won. L10: the core judges R1a and notes the answer before the losers are closed; once per leg. Returns its first
+    word's wait and the reply row's "answered on the Nth ask"."""
+    if w.leg_no in race.won:
+        return race.won[w.leg_no]
+    D, now = _KD, time.monotonic()
+    prog = race.progress.get(w.leg_no) or {}
     first = prog.get("first_text_at") or prog.get("first_sign_at")
     first_s = max(0.0, float(first) - w.started_wall) if first else max(0.0, now - w.started_mono)
     # a copy (the fan): the reply waited since the request it copies left, and that is how long its model took
     first_s += max(0.0, w.cs_leg.started_at - w.cs_leg.asked_at)
-    by_id = {e.identity: e for e in entries}
-    cands = _kame_walk_candidates(entries, ledger, reasoning, True)
-    # the reply row's "answered on the Nth ask": the requests this call sent to the model that answered. Its copies are
-    # the same ask on other keys, but one that answered when every request it copies had failed is the next ask
+    # the requests this call sent to the model that answered. Its copies are the same ask on other keys, but one that
+    # answered when every request it copies had failed is the next ask
     asks = int((sends or {}).get(w.entry, 1))
     if w.cs_leg.role == D.FAN and not any(x.entry == w.entry for x in cs.own_legs()):
         asks += 1
+    cands = _kame_walk_candidates(entries, ledger, reasoning, True)
     D.note_win(cs, cands, ledger, stats, w.entry, w.fp, now, first_word_s=first_s)
     _kame_flight_asking(ctx, [w.entry])       # 1.9.1.3: from here the reply is this model's
     _kame_ledger_touch()
-    _kame_learn_quiet(ctx, race, leg_no, w.entry)
-    # the losers: closed at the win (their requests are paid; they lost); a probe is heard, never cut (R6, M4)
-    def heard_row(x, outcome, kind="", status=None, rest=None, rest_source="", progress=None):
-        _kame_walk_row(ctx, x, outcome, kind, status, rest, rest_source, call_started, st, call_id, attempt_no,
-                       progress, cs)
-    _kame_hear_lost(race, walked, cs, ledger, stats, by_id, call_id, heard_row, winner=leg_no)
+    _kame_learn_quiet(ctx, race, w.leg_no, w.entry)
+    race.won[w.leg_no] = (first_s, asks)
+    return race.won[w.leg_no]
+
+
+async def _kame_walk_close_losers(ctx, race, walked, w, cs, ledger, stats, entries, reasoning, call_id, row,
+                                  stay=frozenset()) -> None:
+    """The requests that lost: closed at the win (they are paid), each with its row, but those that ``stay`` beside an
+    answer being written; a probe is heard, never cut (R6, M4)."""
+    now = time.monotonic()
+    cands = _kame_walk_candidates(entries, ledger, reasoning, True)
+    if not stay:
+        _kame_hear_lost(race, walked, cs, ledger, stats, {e.identity: e for e in entries}, call_id, row,
+                        winner=w.leg_no)
     for other in walked.values():
-        if other is w or other.done:
+        if other is w or other.done or other.leg_no in stay:
             continue
         other.done = True
         cs.close(other.entry, other.fp, other.cs_leg)
@@ -9310,17 +9480,37 @@ async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats,
         if otask is not None and not otask.done():
             otask.cancel()
         oprog = race.progress.get(other.leg_no) or {}
-        _kame_walk_row(ctx, other, "lost", "", None, None, "", call_started, st, call_id, attempt_no, oprog, cs)
+        row(other, "lost", progress=oprog)
         if not other.own or other.entry == w.entry:
             continue        # 1.9.1.5: a model that answered on another key is not late, and a copy is not judged: the
             #                 request it copies is
         p95 = stats.first_word_q(other.entry, 0.95)
         silent_for = now - other.started_mono
         cand = next((c for c in cands if c.entry == other.entry), None)
-        limit = p95 if p95 is not None else (D.trigger_s(cand, stats) if cand is not None else 30.0)
+        limit = p95 if p95 is not None else (_KD.trigger_s(cand, stats) if cand is not None else 30.0)
         if not oprog.get("first_sign_at") and silent_for >= limit:
             _kame_health_note(other.entry, False, call_id)      # silent past its p95 while another answered
-    await _kame_walk_cancel(race, keep=leg_no, spare=race.heard)
+    await _kame_walk_cancel(race, keep=w.leg_no, spare=race.heard | stay)
+
+
+async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats, entries, identity, st, call_started,
+                            call_id, attempt_no, reasoning, stream, failures, result=None, sends=None):
+    """A leg won (its first visible chunk, or a whole answer): the losers are closed, then the winner's stream is read to
+    its end. A stream cut after text is continued by the walk on the same model (``_KAME_WALK_AGAIN``). 1.9.1.5: an answer
+    written beside other requests (``race.hold``) is here at its end: cut, it gives way to them, else they are closed."""
+    D = _KD
+    w = walked[leg_no]
+    prog = race.progress.get(leg_no) or {}
+    first = prog.get("first_text_at") or prog.get("first_sign_at")
+    by_id = {e.identity: e for e in entries}
+    first_s, asks = _kame_walk_won(ctx, race, w, cs, ledger, stats, entries, reasoning, sends)
+
+    def row(x, outcome, kind="", status=None, rest=None, rest_source="", progress=None):
+        _kame_walk_row(ctx, x, outcome, kind, status, rest, rest_source, call_started, st, call_id, attempt_no,
+                       progress, cs)
+    held = race.hold
+    if not held:
+        await _kame_walk_close_losers(ctx, race, walked, w, cs, ledger, stats, entries, reasoning, call_id, row)
     task = race.tasks[leg_no]
     if result is None:
         try:
@@ -9372,10 +9562,14 @@ async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats,
                            pool_size=len(by_id[w.entry].keys) if w.entry in by_id else None)
             cs.close(w.entry, w.fp, w.cs_leg)
             cs.new_race()
+            if held:
+                race.give_way()                   # 1.9.1.5: the others are still out: nothing starts again from zero
             if _lvl_normal():
                 PrintStyle.warning(f"[KAME] {ctx['call_type']}|{ctx.get('model_short', '')} {_key_display(w.key)} "
                                    "⚠️ mid-stream drop after partial output → rotating + retrying")
             return _KAME_WALK_AGAIN
+    if held:
+        await _kame_walk_close_losers(ctx, race, walked, w, cs, ledger, stats, entries, reasoning, call_id, row)
     w.done = True
     cs.close(w.entry, w.fp, w.cs_leg)
     if ctx.get("stitcher") is not None:
