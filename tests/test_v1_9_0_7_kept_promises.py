@@ -63,8 +63,8 @@ def test_copies_of_one_conversation_are_spaced_not_refused(vt, fleet):
 
 def test_a_day_spent_on_every_key_waits_for_the_retest_with_the_line_on_and_answers(vt, prov):
     """B0.6 (the quota is per key and model, re-tested): every key's day is spent on the model; the reply waits with
-    the chat line on, asks each key again after the re-test interval (``daily_quota_cooldown_seconds``, stock 3600 s),
-    at most once per key per interval, and answers when the provider is back. The provider's stated return time is
+    the chat line on, asks each key again less and less often (1.9.1.5; until 1.9.1.4 once per re-test interval,
+    ``daily_quota_cooldown_seconds``, stock 3600 s), and answers when the provider is back. The provider's stated return time is
     display only. (Rewritten from this file's own Pacific-midnight version, which the core no longer has.)"""
     back = 2 * D.DAILY_COOLDOWN_S - 600.0           # the provider is back after the first re-test, before the second
     K.set_wait_notice(True)
@@ -100,8 +100,17 @@ def test_a_day_spent_on_every_key_waits_for_the_retest_with_the_line_on_and_answ
     waiting = [(t, s) for t, s in samples if t < back - 700]
     assert len(waiting) >= 3 and all(s for _t, s in waiting), f"the chat line went blank: {waiting[:3]}"
     asked = [t for t, who in prov.requests if who == "home"]
+    # 1.9.1.5 (decisions/0011, RULES F12): a day does not close at once, so a spent key is asked again after SPENT_AGAIN_S,
+    # then after twice as long each time, SPENT_AGAIN_MAX_S at most. Until 1.9.1.4: once per re-test interval.
+    allowed, at = 0, 0.0
+    while at < D.DAILY_COOLDOWN_S - 5:
+        at += min(D.SPENT_AGAIN_MAX_S, D.SPENT_AGAIN_S * 2.0 ** allowed)
+        allowed += 1
     per_interval = len([t for t in asked if t < D.DAILY_COOLDOWN_S - 5])
-    assert per_interval <= len(KEYS), f"{per_interval} requests before the first re-test: one per key at most"
+    assert per_interval <= allowed * len(KEYS), f"{per_interval} requests in the first hour: {allowed} per key at most"
+    late = len([t for t in asked if D.DAILY_COOLDOWN_S / 2 <= t < D.DAILY_COOLDOWN_S - 5])
+    assert late <= per_interval / 3, f"{late} of {per_interval} in the second half hour: they must thin out"
+    assert vt.elapsed() <= back + D.SPENT_AGAIN_MAX_S + 5, "a key is asked within SPENT_AGAIN_MAX_S of the provider's return"
 
 
 def test_a_provider_refusing_identical_copies_is_not_flooded_and_the_reply_answers(vt):
