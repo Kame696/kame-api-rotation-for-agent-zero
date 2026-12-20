@@ -64,8 +64,18 @@ def test_the_call_is_read_as_the_json_agent_zero_asks_for(reader):
     ('Malformed function call: call:default_api:response{"text": "It is sunny {today}."}',
      ("response", {"text": "It is sunny {today}."})),
     ('call:server.tool {"q": "line one\nline two"}\n', ("server.tool", {"q": "line one\nline two"})),
-    ("Malformed function call: call:code_execution_tool{code:<escape>print(1)<escape>}", None),
-    ("Malformed function call: print(default_api.response(text='hi'))", None),
+    # the model's own writing of a call, keys bare, text between its marks (live 2026-12-19: four lost in one step)
+    ("Malformed function call: call:code_execution_tool{code:<ctrl46>print({'a': 1}, \"b\")\nx<ctrl46>,reset:false,session:0}",
+     ("code_execution_tool", {"code": "print({'a': 1}, \"b\")\nx", "reset": False, "session": 0})),
+    ("call:default_api:t{a:[1,-2.5,<escape>z<escape>],b:{c:null,d:{}},e:[]}", ("t", {"a": [1, -2.5, "z"], "b": {"c": None, "d": {}}, "e": []})),
+    ('call:t{a: "x \\"y\\"", "b": true}', ("t", {"a": 'x "y"', "b": True})),
+    ("call:t{content: some words nobody marked}", None), ("call:t{code:<ctrl46>cut off", None), ("call:t{a:1} and more", None),
+    # the older models' writing: a line of Python
+    ("Malformed function call: print(default_api.response(text='hi'))", ("response", {"text": "hi"})),
+    ("Malformed function call:\nprint(default_api.read(path='a', n=[1, {'b': None}]))\nprint(default_api.read(path='b'))",
+     ("read", {"path": "a", "n": [1, {"b": None}]})),
+    ("print(default_api.f(x=open('y')))", None), ("print(28 > 30)", None), ("print(default_api.f('no name'))", None),
+    ("Malformed function call: print(default_api.f(", None),
     ('Malformed function call: call:response["hi"]', None),
     ("", None), (None, None), ({"not": "text"}, None)])
 def test_only_a_whole_call_is_read(message, want):

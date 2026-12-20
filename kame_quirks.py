@@ -17,6 +17,7 @@ with the new kind is the one the rest of the plugin already uses for it.
 """
 from __future__ import annotations
 
+import ast
 import json
 import re
 from typing import Any, Optional
@@ -300,16 +301,62 @@ def reinterpret(status: Optional[int], kind: str, message: Any, body: Any) -> Op
 _LOST_CALL = re.compile(r"call:([\w.:-]+)\s*(\{.*\})\s*$", re.S)
 
 
+#: The same call in the model's own writing: bare names, texts between its marks: ``{code:<ctrl46>...<ctrl46>,reset:false}``.
+_OWN_WRITING = re.compile(
+    r'(?P<mark><ctrl46>|<escape>|<\|"\|>)(?P<text>.*?)(?P=mark)|(?P<json>"(?:\\.|[^"\\])*")|(?P<name>[A-Za-z_][\w-]*)(?=\s*:)'
+    r"|(?P<rest>true\b|false\b|null\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[{}\[\],:]|\s+)", re.S)
+
+#: The older models' writing: one or more lines of Python, ``print(default_api.name(code='...'))``.
+_PYTHON_CALL = re.compile(r"\s*(?:Malformed function call:)?\s*(print\(\s*default_api\..*)", re.S)
+
+
+def _own_writing(text: str) -> str:
+    """The arguments in the model's own writing as JSON; ``ValueError`` at the first piece that is not of it."""
+    out, at = [], 0
+    while at < len(text):
+        m = _OWN_WRITING.match(text, at)
+        if m is None:
+            raise ValueError(at)
+        if m.group("mark"):
+            out.append(json.dumps(m.group("text")))
+        elif m.group("name"):
+            out.append(json.dumps(m.group("name")))
+        else:
+            out.append(m.group())
+        at = m.end()
+    return "".join(out)
+
+
+def _python_call(text: str) -> Optional[tuple]:
+    """The first call of the lines of Python the older models write, read as data (nothing is run)."""
+    try:
+        line = ast.parse(text.strip()).body[0]
+        call = line.value.args[0]                               # type: ignore[attr-defined]
+        if call.args or any(k.arg is None for k in call.keywords):
+            return None
+        return (call.func.attr, {k.arg: ast.literal_eval(k.value) for k in call.keywords})
+    except (SyntaxError, ValueError, TypeError, AttributeError, IndexError, RecursionError, MemoryError):
+        return None
+
+
 def lost_call(message: Any) -> Optional[tuple]:
     """1.9.1.5: ``(tool, arguments)`` of the tool call a finish message holds whole, or ``None`` when it does not read
-    as one. Nothing is repaired or guessed: arguments that are not one JSON object are left as they came."""
-    found = _LOST_CALL.search(str(message or ""))
+    as one. Read in the three ways Gemini writes one (JSON, its own writing, a line of Python). Nothing is repaired or
+    guessed: arguments that do not read whole are left as they came."""
+    text = str(message or "")
+    python = _PYTHON_CALL.match(text)
+    if python is not None:
+        return _python_call(python.group(1))
+    found = _LOST_CALL.search(text)
     if found is None:
         return None
-    try:
-        args = json.loads(found.group(2), strict=False)        # a code argument may hold raw line breaks
-    except ValueError:
-        return None
+    args = None
+    for read in (str, _own_writing):
+        try:
+            args = json.loads(read(found.group(2)), strict=False)       # a code argument may hold raw line breaks
+            break
+        except (ValueError, RecursionError):
+            continue
     name = found.group(1).rsplit(":", 1)[-1]
     return (name, args) if name and isinstance(args, dict) else None
 
