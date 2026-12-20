@@ -4,16 +4,19 @@
 
 Released with Hermes 1.9.1.5. 1.9.1.4 was never published on its own: everything under it ships here.
 
-- **A reply no longer leaves alone.** The wait for the first word on a free key is the provider's queue, and it is
-  long for one model at a time. When the provider itself said that your keys have a free daily limit, another model of
-  your list is now asked at the same moment as the one in front, and the rest of the list (up to four more) when all
-  stay silent for six seconds; the first to speak is the answer and the others are cut. A model that usually speaks
-  within two seconds is given its time first.
-- **More keys of the same model only from what its day can spare.** The same request also leaves on other free keys of
-  the model while more than nine tenths of its day is left, or three times the part of the day still to come. Never
-  more than twelve requests beside a reply. Paid keys are never used for this. "Save requests", or fewer than 3 in
-  "Most parallel requests per call", turns it all off; the panel counts each one as an extra request, and each one
-  counts in its key's daily limit, also when it is cut.
+- **A reply no longer waits on one request.** The wait for the first word on a free key is the provider's queue, and it is
+  drawn anew for each model and key. When the provider itself said that your keys have a free daily limit, a silent reply
+  now also asks other models of your list, or other keys of the same one: whichever request is expected to bring the
+  answer sooner than the reply would wait, and worth what it takes from the day. The first to speak is the answer and
+  the others are cut. A model that always answers quickly is left alone.
+- **The day is made to last.** The fewer requests a model's day has left for your next replies, the fewer are sent beside
+  this one; with few keys or few models KAME keeps them for the replies to come. Models that share one daily limit at the
+  provider are counted as one. Never more than sixteen requests beside a reply; paid keys are never used for this. "Save
+  requests", or fewer than 3 in "Most parallel requests per call", turns it all off; the panel counts each one as an
+  extra request, and each one counts in its key's daily limit, also when it is cut.
+- **A key called used up for the day is tried again.** A provider's daily limit does not always close at once. When no key
+  is left, or a faster model has none, its keys are asked again one at a time, less and less often, instead of resting an
+  hour in silence.
 - **Every model of your list gets its speed measured.** One nobody has timed, or one marked busy, is heard to its first
   word when another answers first, so it takes its place or comes back. The reply never waits for it.
 - **The day is counted from when it begins.** When a provider says when a key comes back, KAME takes that as the end

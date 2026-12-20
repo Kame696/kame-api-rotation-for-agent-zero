@@ -8643,13 +8643,14 @@ def _kame_walk_pool_holds(entries, now):
     return held, wake
 
 
-def _kame_walk_pick(entry, fps, role):
-    """The pool's pick among the keys the core allows (its spread and its own record); a leg never a reserve key."""
+def _kame_walk_pick(entry, fps, role, why=""):
+    """The pool's pick among the keys the core allows (its spread and its own record); a leg never a reserve key. A spent key
+    asked again (``WHY_AGAIN``) is the core's own pick: the pool still rests it for its day."""
     keys = [entry.key_of[fp] for fp in fps if fp in entry.key_of]
     if not keys:
         return None
-    if keys == [_KAME_OWN_KEY]:
-        return _KAME_OWN_KEY
+    if keys == [_KAME_OWN_KEY] or why == _KD.WHY_AGAIN:
+        return keys[0]
     if role != "lead" and _KAME_KEY_RESERVE:
         keys = [k for k in keys if not _kame_is_reserve(entry.identity, k)] or []
         if not keys:
@@ -8908,13 +8909,12 @@ async def _kame_carousel(self, ctx):
             applied, akind, sc2, rung, sized_by = _kame_decide_failure(w.entry, w.key, exc, elapsed=elapsed)
             _tally_failure(w.entry, akind, sc2, sized_by)
             _kame_note_unsized(ctx, w.entry, w.key, akind, sized_by)
-            _kame_event(_kame_event_kind(akind), w.entry, w.key, reason=_KAME_EVENT_REASON.get(akind, akind),
-                        code=sc2, seconds=applied, detail=str(exc), sized_by=rung or sized_by)
+            moves = _kame_walk_say_refusal(w, akind, sc2, applied, exc, rung or sized_by)
             row(w, "refused", akind, sc2, applied, rung or sized_by, progress=prog)
             if _KJ is not None:
                 _KJ.record_refusal(identity=w.entry, key=w.key, exc=exc, status=sc2, kind=akind,
                                    rest=applied, sized_by=rung or sized_by)
-            if own:
+            if moves:
                 state["last_failed"] = (w.entry, w.key)
             pair = (w.entry, w.key)
             if akind == "insufficient_quota" and _no_clock_fixes(exc):
@@ -9126,11 +9126,11 @@ async def _kame_carousel(self, ctx):
             act = _kame_walk_filter(act, cs, ledger, stats, now, cross=cross)
             if act.do == "send":
                 e = by_id.get(act.entry)
-                key = _kame_walk_pick(e, act.keys, act.role) if e is not None else None
+                key = _kame_walk_pick(e, act.keys, act.role, act.why) if e is not None else None
                 if key is None:
                     if act.role == D.FAN and e is not None:
                         # a copy that finds no key is skipped: the key it wanted is the one the reply asks next
-                        cs.copied(e.identity, act.why)
+                        cs.copied(e.identity)
                         continue
                     # the pool could not give a key the core allowed (a leg and only a reserve key): no leg now
                     await asyncio.sleep(_KAME_WALK_TICK_S)
@@ -9725,9 +9725,23 @@ def _kame_walk_row(ctx, w, outcome, kind, status, rest, rest_source, call_starte
         ctx["kame_closed"] = True      # answered: no closing row after it (1.9.0.2, H5 parity)
 
 
+def _kame_walk_say_refusal(w, kind, status, rest, exc, sized_by) -> bool:
+    """The Events row of one refusal, and whether another key takes over from it (a request of the reply's own). A key
+    already shown as used up and asked again (``WHY_AGAIN``) gets no second row, and nothing takes over from it."""
+    if w.cs_leg.why == _KD.WHY_AGAIN:
+        return False
+    _kame_event(_kame_event_kind(kind), w.entry, w.key, reason=_KAME_EVENT_REASON.get(kind, kind), code=status,
+                seconds=rest, detail=str(exc), sized_by=sized_by)
+    return w.own
+
+
 def _kame_walk_say_send(ctx, st, w, identity, attempt_no, said, by_id, lead, raced=0) -> None:
     """The live line and the events for one send. ``raced``: how many requests of this race asked another model."""
     try:
+        if w.cs_leg.why == _KD.WHY_AGAIN and ("again", w.entry) not in said:
+            said.add(("again", w.entry))
+            _kame_event("switch", w.entry, w.key,
+                        reason="today's quota looked used up - its keys are asked again, one at a time")
         if w.role in ("lead", "retry") and w.entry == identity:
             _kame_say_attempt(ctx, st, attempt_no)
         elif w.role in ("lead", "retry"):
@@ -9739,14 +9753,16 @@ def _kame_walk_say_send(ctx, st, w, identity, attempt_no, said, by_id, lead, rac
             _kame_event("model_switch", w.entry,
                         reason=f"{by_id[w.entry].label} is due another look - asked beside the reply; "
                                "the first to answer is shown")
+        elif w.cs_leg.why == _KD.WHY_AGAIN:
+            pass
         elif not w.own and w.cs_leg.why != _KD.FAN:     # another model of the list: one row for the first, one for the rest
             which = "race" if raced < 2 else "list"
             if which not in said:
                 said.add(which)
                 label = by_id[w.entry].label
                 _kame_event("model_switch", w.entry,
-                            reason=f"{label} is asked at the same time - the first to answer is shown" if which == "race"
-                            else f"no answer yet - the rest of your list is asked too, {label} first; "
+                            reason=f"{label} is asked beside the reply - the first to answer is shown" if which == "race"
+                            else f"no answer yet - more of your list is asked too, {label} first; "
                                  "the first to answer is shown")
         elif w.role == _KD.FAN:
             if ("copies", w.entry) not in said:     # one row for all the copies of a model: a row each would bury the rest

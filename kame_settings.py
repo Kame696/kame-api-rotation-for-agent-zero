@@ -711,9 +711,9 @@ def choice_help_now(name: str, pct: Optional[float] = None) -> Dict[str, str]:
 CHOICE_FOOTNOTE: Dict[str, str] = {
     HEDGE_MODE: ('It may also ask a model of your list that is usually much faster at its own usual time, '
                  'and a reply whose every request stays silent far past its usual time up to three more '
-                 'times, one at a time. On free keys (the provider told their daily limit) another model of '
-                 'your list is asked with the request, the rest of the list when all stay silent, and more keys '
-                 'of the same model while its day has requests to spare: twelve at most - the line below shows '
+                 'times, one at a time. On free keys (the provider told their daily limit) a silent '
+                 'reply also asks other models of your list, or other keys of the same one, the likeliest to '
+                 'answer first, as long as the day has requests to spare: sixteen at most - the line below shows '
                  'what was really spent.'),
 }
 

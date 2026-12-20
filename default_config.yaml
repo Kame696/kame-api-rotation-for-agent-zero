@@ -99,9 +99,9 @@ max_total_wait_seconds: 0
 # next model (another key of the same model when no other model can answer);
 # the first to start working wins and the others are cut. max (shown as
 # "Faster"): since 1.9.0.7 the same as Balanced. off (Saver): one request at a
-# time. On free keys (the provider told their daily limit) another model of your
-# list is asked with the request, and the rest of the list when all stay
-# silent. The panel's counter shows the extra requests really sent.
+# time. On free keys (the provider told their daily limit) a silent reply also
+# asks other models of your list, or other keys of the same one, as long as
+# the day has requests to spare (sixteen at most). The panel's counter shows the extra requests really sent.
 # Environment override: KAME_HEDGE_MODE.
 hedge_mode: adaptive
 

@@ -14,7 +14,7 @@ import pytest
 from test_v1_8_2_7_speed_fallback import clean  # noqa: F401  (fixtures are used by name)
 from test_v1_9_0_7_decide_wiring import HOME, NEXT, NEXT_ID, THIRD, THIRD_ID, busy
 from test_v1_9_1_5_walk_fan import (  # noqa: F401
-    KEYS, LATE, events, free, noted, plain_world, reply, rows_on, script, vt, world,
+    COPIES, KEYS, LATE, events, free, noted, plain_world, reply, rows_on, script, timetable, vt, world,
 )
 import kame_decide as D
 import kame_engine as K
@@ -22,8 +22,7 @@ import kame_engine as K
 
 @pytest.fixture(autouse=True)
 def race(world, monkeypatch):
-    monkeypatch.setattr(D, "FAN_LIST", 4)
-    monkeypatch.setattr(D, "FAN_LIST_S", 1.0)
+    monkeypatch.setattr(D, "_race_leg", timetable(COPIES, (0.0, 1.0, 1.0)))
     yield
 
 
@@ -49,8 +48,8 @@ def test_it_is_timed_though_the_reply_came_first(world, monkeypatch, rows_on):
     tries = [r for r in rows_on() if r.get("role") == "try"]
     assert sorted(r["entry"] for r in tries) == sorted([NEXT_ID, THIRD_ID]), "as many as the copies left"
     assert {r["outcome"] for r in tries} == {"lost"}
-    assert len([1 for _k, r in events() if "asked at the same time" in r]) == 1, events()
-    assert len([1 for _k, r in events() if "rest of your list" in r]) == 1, events()
+    assert len([1 for _k, r in events() if "asked beside the reply" in r]) == 1, events()
+    assert len([1 for _k, r in events() if "more of your list" in r]) == 1, events()
     assert len([1 for _k, r in events() if "other free keys" in r]) == 1, events()
     assert not [1 for _k, r in events() if "answered again" in r], "it was never away"
     assert ctx["facts"]["attempts"] == 1

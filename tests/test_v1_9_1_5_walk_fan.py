@@ -22,10 +22,36 @@ KEYS = [f"AIzaSyTEST1915-{c * 10}" for c in "abcdefghijklmn"]
 LATE = ("answer", 300.0)
 
 
+def timetable(copies=(), others=()):
+    """The core's race (``D._race_leg``) on a timetable: what the port does with each request is tested here, not when one is
+    worth sending (``test_v1_9_1_5_fan``, ``_race``). ``copies``: seconds after the reply's request for each copy of its
+    model; ``others``: the same for another model of the list, each once."""
+    def leg(cs, pool, ledger, stats, now, schedule, waits):
+        if not cs.legs or not cs.fan:
+            return None
+        first = min(cs.legs, key=lambda x: x.asked_at)
+        sent = sum(cs.fans.values()) - cs.raced
+        rest = [c for c in pool if c.entry != first.entry and c.entry not in set(cs.fans) | cs.skipped] if cs.cross else []
+        plan = [(others[cs.raced], c) for c in rest[:1] if cs.raced < len(others)]
+        plan += [(copies[sent], c) for c in pool if c.entry == first.entry and c.entry not in cs.skipped
+                 and sent < len(copies)]
+        for at, c in sorted(plan, key=lambda x: x[0]):
+            free_now = D._free_of(c, ledger, now, cs)[1]
+            if free_now and first.asked_at + at <= now:
+                return D._send(c, free_now, D.FAN, D.FAN if c.entry == first.entry else D.WHY_TRY, ledger)
+            waits.append(first.asked_at + at)
+        return None
+    return leg
+
+
+COPIES = (0.0, 0.0, 0.0, 4.0, 4.0, 8.0)
+THE_RULE = D._race_leg
+
+
 @pytest.fixture
 def world(plain_world, monkeypatch):
     monkeypatch.setattr(K, "_kame_provider_keys", lambda provider: list(KEYS) if provider == "google" else [])
-    monkeypatch.setattr(D, "FAN_LIST", -1)         # no other model beside the reply: test_v1_9_1_5_walk_race.py
+    monkeypatch.setattr(D, "_race_leg", timetable(COPIES))
     return plain_world
 
 
@@ -115,26 +141,54 @@ def test_later_copies_join_a_request_still_silent(world):
     assert [round(r["t"] - home[0]["t"]) for r in home] == [0, 0, 0, 0, 4, 4, 8]
 
 
-def test_the_copies_go_to_the_model_expected_to_speak_first(world, rows_on, warm):
-    """The main is usually much slower than another model of the list: the copies beside it are that one's, and
-    the page names it as the one that answered."""
+def test_the_rule_asks_the_model_expected_to_speak_first(world, rows_on, warm, monkeypatch):
+    """The main is usually much slower than another model of the list: that one is asked beside it, and the page names it as
+    the one that answered."""
+    monkeypatch.setattr(D, "_race_leg", THE_RULE)
     K.set_fallback_models(NEXT)
     ldg = free()
     ldg._day_limits[ldg.bucket_of(NEXT_ID)] = [20.0, ldg.wall() - 3600.0, 0.0]
     warm(HOME, 12.0)
-    warm(NEXT_ID, 5.0)
+    warm(NEXT_ID, 2.0)
     script(world, "home")
-    script(world, NEXT, r3=("answer", 2.0))
+    script(world, NEXT, r1=("answer", 2.0))
     t0 = world.vt.elapsed()
     result, ctx, _ = reply(world)
     assert result[0] == f"answer from {NEXT}" and world.vt.elapsed() - t0 == pytest.approx(2.0, abs=0.3)
     home, other = world.asked("home"), world.asked(NEXT)
-    assert len(home) == 1 and len(other) == 3, (home, other)
-    assert len({r["key"] for r in home + other}) == 4, "each on a key of its own"
+    assert len(home) == 1 and len(other) == 1, (home, other)
+    assert len({r["key"] for r in home + other}) == 2, "each on a key of its own"
     assert ctx["facts"]["attempts"] == 1, "this port counts per model, and the reply's row names the one that answered"
     assert [(r["role"], r["entry"]) for r in rows_on() if r["outcome"] == "ok"] == [("fan", NEXT_ID)]
     assert K._KAME_REPLIES[-1]["name"] != K._KAME_REPLIES[-1].get("for_name"), K._KAME_REPLIES[-1]
-    assert len([r for _k, r in events() if "free keys" in r]) == 1, events()
+    assert len([r for _k, r in events() if "asked beside the reply" in r]) == 1, events()
+
+
+def test_a_key_spent_for_its_day_is_asked_again_and_serves(world, monkeypatch):
+    """Every key was refused for its day a minute ago and the pool rests them for the hour. The core asks them again, one at a
+    time (``D._spent_again``); the one that answers is an ordinary key again: no hour of silence."""
+    monkeypatch.setattr(D, "_race_leg", THE_RULE)
+    ldg = free()
+    for k in KEYS:
+        ldg.refused(D.Refusal(D.DAY_SPENT, HOME, K._kame_key_fp(k), ldg.clock(), free="*", limit=20, retry_after_s=36000.0),
+                    "old", "google")
+        K._kame_decide_failure(HOME, k, day())
+    world.vt.advance(60.0)
+    K._KJ.EVENTS.clear() if hasattr(K._KJ.EVENTS, "clear") else None
+    before = len(events())
+    script(world, "home", r1=(day, 0.4), r2=(day, 0.4), r3=(day, 0.4), r4=("answer", 1.0))
+    t0 = world.vt.elapsed()
+    result, _ctx, _ = reply(world)
+    home = world.asked("home")
+    assert result[0] == "answer from home" and world.vt.elapsed() - t0 < 3.5
+    assert len({r["key"] for r in home}) == len(home) == 4, "one key at a time, each once"
+    assert all(b["t"] >= a["end"] - 0.01 for a, b in zip(home, home[1:])), home
+    new = events()[: len(events()) - before] + events()[before:]
+    assert len([1 for _k, r in events() if "looked used up" in r]) == 1, new
+    assert not [1 for _k, r in events() if r == "took over"], events()
+    key = home[-1]["key"]
+    assert not ldg.spent(K._kame_key_fp(key), ldg.bucket_of(HOME))
+    assert float(K._get_identity_state(HOME, KEYS)["keys"][key].get("sick_until") or 0) == 0.0
 
 
 def test_keys_never_called_free_get_one_request(world):
