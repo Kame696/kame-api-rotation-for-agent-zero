@@ -11,7 +11,8 @@ Released with Hermes 1.9.1.5. 1.9.1.4 was never published on its own: everything
   the others are cut. A model that always answers quickly is left alone.
 - **The day is made to last.** The less a model's day has left for your next replies, the less KAME sends beside
   this one; with few keys or few models KAME keeps them for the replies to come. Models that share one daily limit at the
-  provider are counted as one. Never more than sixteen requests beside a reply; paid keys are never used for this. "Save
+  provider are counted as one. A model the provider calls overloaded gets one request, never copies on other keys: in a
+  storm they are refused together. Never more than sixteen requests beside a reply; paid keys are never used for this. "Save
   requests", or fewer than 3 in "Most parallel requests per call", turns it all off; the panel counts each one as an
   extra request, and each one counts in its key's daily limit, also when it is cut.
 - **A key called used up for the day is tried again.** A provider's daily limit does not always close at once. When no key
