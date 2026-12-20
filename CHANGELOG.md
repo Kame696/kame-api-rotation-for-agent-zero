@@ -9,7 +9,7 @@ Released with Hermes 1.9.1.5. 1.9.1.4 was never published on its own: everything
   now also asks other models of your list, or other keys of the same one: whichever request is expected to bring the
   answer sooner than the reply would wait, and worth what it takes from the day. The first to speak is the answer and
   the others are cut. A model that always answers quickly is left alone.
-- **The day is made to last.** The fewer requests a model's day has left for your next replies, the fewer are sent beside
+- **The day is made to last.** The less a model's day has left for your next replies, the less KAME sends beside
   this one; with few keys or few models KAME keeps them for the replies to come. Models that share one daily limit at the
   provider are counted as one. Never more than sixteen requests beside a reply; paid keys are never used for this. "Save
   requests", or fewer than 3 in "Most parallel requests per call", turns it all off; the panel counts each one as an
