@@ -1772,6 +1772,14 @@ def _day_covers(pool: Sequence[Candidate], ledger: Ledger) -> bool:
     return left > ask
 
 
+def _storm(c: Candidate, cs: CallState, ledger: Ledger) -> bool:
+    """A model marked busy, or refused busy in this call, with a request out already: the race sends no copy of it. In a
+    storm the copies of one model on several keys are refused together and each spends a request of the day (his Agent
+    Zero, 2026-12-20: helium and three copies, 3.6-flash and five); its one request is how it comes back."""
+    return any(x.entry == c.entry for x in cs.legs) and (
+        ledger.model_state(c.entry)["state"] == "busy" or c.entry in _busy_told(cs))
+
+
 def _race_leg(cs: CallState, pool: Sequence[Candidate], ledger: Ledger, stats: Any, now: float,
               schedule: Sequence[float], waits: List[float]) -> Optional[Action]:
     """The race (1.9.1.5): the request beside the reply that is worth most now, or ``None`` and when one will be (``waits``).
@@ -1797,6 +1805,8 @@ def _race_leg(cs: CallState, pool: Sequence[Candidate], ledger: Ledger, stats: A
     out = max(1.0, sum(_rate(stats, x.entry)[0] for x in cs.legs))
     offers: List[Tuple[float, Candidate, List[str]]] = []
     for c in pool:
+        if _storm(c, cs, ledger):
+            continue
         purse, free = _race_keys(c, cs, ledger, now, schedule)
         if not free:
             continue
