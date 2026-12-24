@@ -326,7 +326,8 @@ def test_the_settings_page_keeps_a_time_saved_before_the_choice_existed():
     import os
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     page = open(os.path.join(root, "webui", "config.html"), encoding="utf-8").read()
-    assert "Number(config.failover_after_seconds) <= 0 ? 'never' : 'timed'" in page
+    # 1.9.1.6 (owner point 281): Fallback has no row here, so a save leaves its two values as they are
+    assert "config.failover_after_seconds" not in page and "config.model_switch" not in page
     assert "Number(config.stream_silence_timeout_seconds) === 0) ? 'auto' : 'timed'" in page
 
 

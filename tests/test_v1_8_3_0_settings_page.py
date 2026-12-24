@@ -38,10 +38,10 @@ def test_within_a_shelf_the_rows_go_by_power_high_first_and_ties_keep_the_table_
 
 def test_the_basic_rows_are_on_show_and_the_advanced_ones_wait_for_the_toggle():
     base = run_store("await store.refresh(); return store.settingCards.flatMap(c => c.rows.map(m => m.name));", loaded())
-    assert set(base) == (set(S.VISIBLE) - {"failover_after_seconds", "stream_silence_timeout_seconds"}) | set(S.TROUBLESHOOTING)
+    assert set(base) == (set(S.VISIBLE) - {"stream_silence_timeout_seconds"}) | set(S.TROUBLESHOOTING)
     assert "hedge_burst" not in base and "hedge_mode" in base
     count = run_store("await store.refresh(); return store.advancedCount;", loaded())
-    assert count == len([n for n in S.ADVANCED if n != "fallback_models"])
+    assert count == len([n for n in S.ADVANCED if n != "fallback_models" and n not in S.HIDDEN])      # 1.9.1.6: hidden is not sent
     shown = run_store("await store.refresh(); store.showAdvanced = true; return store.settingCards.flatMap(c => c.rows.map(m => m.name));", loaded())
     assert "hedge_burst" in shown and "share_pool_health" in shown
 
@@ -78,7 +78,7 @@ def test_a_number_is_checked_with_hermes_refusals_before_it_is_sent():
     program = (
         "await store.refresh(); const n = (name) => store.quickRow(name);"
         "const v = (name, raw) => store.validateNumber(n(name), raw);"
-        "return { empty: v('failover_after_seconds', ''), word: v('failover_after_seconds', 'abc'),"
+        "return { empty: v('max_total_wait_seconds', ''), word: v('max_total_wait_seconds', 'abc'),"
         "  range: v('hedge_max_legs', '9'), whole: v('hedge_max_legs', '2.5'), ok: v('hedge_max_legs', '2'),"
         "  shortfall: v('stream_silence_timeout_seconds', '2'), off: v('stream_silence_timeout_seconds', '0'),"
         "  rangeText: store.rangeText(n('stream_silence_timeout_seconds')), rangeLegs: store.rangeText(n('hedge_max_legs')),"

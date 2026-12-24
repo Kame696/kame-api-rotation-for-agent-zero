@@ -34,6 +34,131 @@ export const KEY_STATE = {
 
 export const KEY_ORDER = ["f", "r", "s", "d", "x", "o"];
 
+/** 1.9.1.6 (owner points 216-224): a ready key's colour is its provider's, close to the brand, never orange or red
+ *  (those say resting and refused). `[name, slot of the palette]`; two providers on one screen never share a colour
+ *  while the palette lasts, and the name beside the dot says it without colours. The same tables as Hermes' panel. */
+export const PROVIDER_PALETTE = ["#38bdf8", "#8b7cf6", "#14b8a6", "#ec6fb1", "#84cc16", "#4f7cff", "#c65cf0"];
+export const PROVIDER_LOOK = {
+  "a0-venice": ["Agent Zero API", 0],
+  alibaba: ["Alibaba", 1],
+  anthropic: ["Anthropic", 3],
+  arcee: ["Arcee", 2],
+  azure: ["Azure", 5],
+  bedrock: ["Bedrock", 3],
+  cerebras: ["Cerebras", 3],
+  cohere: ["Cohere", 2],
+  cometapi: ["CometAPI", 6],
+  commandcode: ["Command Code", 1],
+  deepinfra: ["DeepInfra", 5],
+  deepseek: ["DeepSeek", 5],
+  fireworks: ["Fireworks", 1],
+  github: ["GitHub", 6],
+  gmi: ["GMI", 2],
+  google: ["Google", 0],
+  groq: ["Groq", 2],
+  huggingface: ["Hugging Face", 4],
+  kilocode: ["Kilo Code", 4],
+  llamacpp: ["llama.cpp", 6],
+  lmstudio: ["LM Studio", 1],
+  "meta-ai": ["Meta AI", 5],
+  minimax: ["MiniMax", 3],
+  mistral: ["Mistral", 6],
+  moonshot: ["Moonshot", 5],
+  nebius: ["Nebius", 4],
+  nous: ["Nous", 1],
+  novita: ["Novita", 2],
+  nvidia: ["NVIDIA", 4],
+  ollama: ["Ollama", 4],
+  omlx: ["oMLX", 0],
+  openai: ["OpenAI", 2],
+  "opencode-zen": ["OpenCode Zen", 2],
+  openrouter: ["OpenRouter", 1],
+  perplexity: ["Perplexity", 2],
+  sambanova: ["SambaNova", 3],
+  stepfun: ["StepFun", 0],
+  "tencent-tokenhub": ["Tencent", 0],
+  together: ["Together", 5],
+  upstage: ["Upstage", 1],
+  venice: ["Venice", 6],
+  vercel: ["Vercel", 5],
+  vllm: ["vLLM", 0],
+  xai: ["xAI", 6],
+  xiaomi: ["Xiaomi", 3],
+  zai: ["Z.ai", 5],
+};
+/** Other names the two apps give the same provider. */
+export const PROVIDER_SAME = {
+  "ai-gateway": "vercel",
+  "alibaba-coding-plan": "alibaba",
+  "azure-foundry": "azure",
+  gemini: "google",
+  "github-copilot": "github",
+  "google-gemini": "google",
+  "hosted-vllm": "vllm",
+  "kimi-coding": "moonshot",
+  "llama-cpp": "llamacpp",
+  "llama.cpp": "llamacpp",
+  "lm-studio": "lmstudio",
+  "nebius-token-factory": "nebius",
+  "nvidia-nim": "nvidia",
+  "ollama-cloud": "ollama",
+  "openai-codex": "openai",
+  "qwen-oauth": "alibaba",
+  veniceai: "venice",
+  vertex: "google",
+  "x-ai": "xai",
+  "z-ai": "zai",
+  "zai-coding": "zai",
+};
+
+export function providerIdOf(identity) {
+  const id = String(identity || "").toLowerCase().split(":")[0].replace(/_/g, "-");
+  return PROVIDER_SAME[id] ?? id;
+}
+
+/** Models on the person's own machine (`_KAME_LOCAL_PROVIDERS`): no key, so nothing to rotate or count. */
+const LOCAL_PROVIDERS = new Set([
+  "ollama", "llama-cpp", "llamacpp", "llama.cpp", "lmstudio", "lm-studio", "vllm", "sglang", "localai", "koboldcpp",
+  "tabbyapi", "oobabooga", "text-generation-webui", "jan", "gpt4all", "mlx", "local",
+]);
+const noKeyWord = (identity) =>
+  LOCAL_PROVIDERS.has(String(identity || "").toLowerCase().split(":")[0].replace(/_/g, "-")) ? "local model · no key to rotate" : "not used yet";
+
+/** `{ provider: { colour, name } }` for these models, in their order. Pure. */
+export function providerLooks(identities) {
+  const ids = [...new Set((identities || []).map(providerIdOf).filter(Boolean))];
+  const slots = {};
+  const free = () => PROVIDER_PALETTE.findIndex((_, slot) => !Object.values(slots).includes(slot));
+  for (const id of ids) {
+    const wish = PROVIDER_LOOK[id]?.[1];
+    if (wish !== undefined && !Object.values(slots).includes(wish)) slots[id] = wish;
+  }
+  ids.forEach((id, index) => {
+    if (slots[id] === undefined) slots[id] = free() < 0 ? index % PROVIDER_PALETTE.length : free();
+  });
+  return Object.fromEntries(
+    ids.map((id) => {
+      const words = id.replace(/[-_]+/g, " ");
+      return [id, { colour: PROVIDER_PALETTE[slots[id]], name: PROVIDER_LOOK[id]?.[0] ?? words.charAt(0).toUpperCase() + words.slice(1) }];
+    }),
+  );
+}
+
+/** The looks of every model a screen draws (the utility list too), so each provider keeps one colour everywhere. */
+export function screenLooks(view) {
+  const { also, main } = ringModels(view);
+  const utility = [view?.lanes?.utility_model, ...(view?.lanes?.utility || []).map((e) => e.identity)];
+  return providerLooks([...[...main, ...also].map((m) => m.identity), ...utility]);
+}
+
+/** `[{ id, colour, name }]`: the dots beside "Your models", for the providers of these models. */
+export function providerDots(view, identities) {
+  const mine = new Set(identities.map(providerIdOf));
+  return Object.entries(screenLooks(view)).filter(([id]) => mine.has(id)).map(([id, look]) => ({ id, ...look }));
+}
+
+export const SHARED_LIMIT = "The provider counts one limit per key for these models, not one per model.";
+
 /** What tripped a key, in two or three words - the long sentences live in the Events tab. */
 export const KIND_SHORT = {
   auth: "refused as a credential",
@@ -298,7 +423,8 @@ export function modelStateTitle(model, nowMs) {
 export function modelState(model, view, nowMs) {
   const { entry, pool } = model;
   // 1.8.3.0 (D4): keys Agent Zero holds for a model that has not been called yet are known, not used
-  if (!pool || !pool.keys || pool.unused) return { tone: "quiet", word: "not used yet" };
+  if (!pool || !pool.keys) return { tone: "quiet", word: noKeyWord(model.identity) };
+  if (pool.unused) return { tone: "quiet", word: "not used yet" };
   const busy = untilEpoch(entry?.busy_until, nowMs);
   if (busy) {
     const again = untilEpoch(entry?.probe_at, nowMs);
@@ -377,12 +503,13 @@ export function ringAria(model, view, nowMs) {
 // -- the rings ---------------------------------------------------------------------------------
 
 /** The arcs of one ring: one per key (in the stable order the backend gives), or - past 40 keys,
- *  where a ring of slivers is noise - one proportional arc per state. Degrees from 12 o'clock. */
-export function ringSegments(keyStates) {
+ *  where a ring of slivers is noise - one proportional arc per state. Degrees from 12 o'clock.
+ *  `whole` (1.9.1.6): the limit is the key's, shared by its models, so no slices. */
+export function ringSegments(keyStates, whole = false) {
   const states = Array.isArray(keyStates) ? keyStates : [];
   const total = states.length;
   if (!total) return [];
-  if (total > 40) {
+  if (total > 40 || whole) {
     const counts = {};
     for (const row of states) counts[row[1]] = (counts[row[1]] ?? 0) + 1;
     let at = 0;
@@ -417,26 +544,31 @@ export function arcPath(r, from, to) {
 const attr = (name, value) => (value === null || value === undefined ? "" : ` ${name}="${value}"`);
 
 /** One model as a ring, as SVG text: a segment per key, the halo (solid answering, dashed busy,
- *  dotted slow), the number of ready keys in the middle. `small` is the model outside the list. */
-export function ringSvg(model, view, nowMs) {
+ *  dotted slow), the number of ready keys in the middle. `small` is the model outside the list.
+ *  1.9.1.6: ready keys in the provider's colour, one piece when the limit is shared, and a thin outer line (`lit`)
+ *  while a model of the same shared limit is under the pointer. */
+export function ringSvg(model, view, nowMs, lit = false) {
   const pool = model.pool && model.pool.keys ? model.pool : null;
   const counts = keyCounts(pool);
-  const segments = ringSegments(pool?.key_states || []);
+  const whole = Boolean(pool?.limit_group);
+  const own = screenLooks(view)[providerIdOf(model.identity)]?.colour ?? RING_COLOUR.ready;
+  const segments = ringSegments(pool?.key_states || [], whole);
   const entry = model.entry;
   const busy = untilEpoch(entry?.busy_until, nowMs);
   const answering = isAnswering(model, view);
   const parts = [];
-  if (!pool) parts.push(`<circle cx="50" cy="50" r="40" fill="none" stroke="${RING_COLOUR.day}" stroke-width="3"/>`);
+  if (!pool) parts.push(`<circle cx="50" cy="50" r="40" fill="none" stroke="${own}" stroke-width="3"/>`);
+  if (lit) parts.push(`<circle cx="50" cy="50" r="49" fill="none" stroke="${own}" stroke-width="1.6"/>`);
   if (answering) {
     // 1.9.0.9 (owner point 84): calling now = a thick halo that pulses, plain at a glance
     parts.push(
-      `<circle cx="50" cy="50" r="47" fill="none" stroke="${busy ? RING_COLOUR.rest : RING_COLOUR.ready}" stroke-width="3">` +
+      `<circle cx="50" cy="50" r="47" fill="none" stroke="${busy ? RING_COLOUR.rest : own}" stroke-width="3">` +
         `<animate attributeName="stroke-opacity" values="1;0.25;1" dur="1.2s" repeatCount="indefinite"/></circle>`,
     );
   } else if (justAnswered(model, view, nowMs)) {
     // ... and answered just now = the same halo, still, with a soft glow behind it
-    parts.push(`<circle cx="50" cy="50" r="47" fill="none" stroke="${RING_COLOUR.ready}" stroke-width="6" stroke-opacity="0.25"/>`);
-    parts.push(`<circle cx="50" cy="50" r="47" fill="none" stroke="${RING_COLOUR.ready}" stroke-width="2.4"/>`);
+    parts.push(`<circle cx="50" cy="50" r="47" fill="none" stroke="${own}" stroke-width="6" stroke-opacity="0.25"/>`);
+    parts.push(`<circle cx="50" cy="50" r="47" fill="none" stroke="${own}" stroke-width="2.4"/>`);
   } else if (busy) {
     parts.push(
       `<circle cx="50" cy="50" r="47" fill="none" stroke="${RING_COLOUR.rest}" stroke-width="1.4"` +
@@ -446,14 +578,15 @@ export function ringSvg(model, view, nowMs) {
   const marks = [];
   segments.forEach((segment) => {
     const style = KEY_STATE[segment.code] || KEY_STATE.r;
-    if (segments.length === 1 && segment.count === 1) {
+    const colour = style.colour === RING_COLOUR.ready ? own : style.colour;
+    if (segments.length === 1 && (segment.count === 1 || whole)) {
       parts.push(
-        `<circle cx="50" cy="50" r="40" fill="none" stroke="${style.colour}" stroke-width="${style.width}"` +
+        `<circle cx="50" cy="50" r="40" fill="none" stroke="${colour}" stroke-width="${style.width}"` +
           `${attr("stroke-dasharray", style.dash)}/>`,
       );
     } else {
       parts.push(
-        `<path d="${arcPath(40, segment.start, segment.end)}" fill="none" stroke="${style.colour}" ` +
+        `<path d="${arcPath(40, segment.start, segment.end)}" fill="none" stroke="${colour}" ` +
           `stroke-width="${style.width}"${attr("stroke-dasharray", style.dash)}/>`,
       );
     }
@@ -462,7 +595,7 @@ export function ringSvg(model, view, nowMs) {
       const x = (50 + 47 * Math.sin(a)).toFixed(2);
       marks.push(
         segment.code === "f"
-          ? `<circle cx="${x}" cy="${(50 - 47 * Math.cos(a)).toFixed(2)}" r="2.2" fill="${RING_COLOUR.ready}"/>`
+          ? `<circle cx="${x}" cy="${(50 - 47 * Math.cos(a)).toFixed(2)}" r="2.2" fill="${own}"/>`
           : `<text x="${x}" y="${(53 - 47 * Math.cos(a)).toFixed(2)}" font-size="9" text-anchor="middle" fill="${RING_COLOUR.bad}">×</text>`,
       );
     }
@@ -478,7 +611,7 @@ export function ringSvg(model, view, nowMs) {
 }
 
 /** The key shapes, drawn small, so the colours are never the only code. */
-export function legendItems() {
+export function legendItems(ready) {
   return [
     { code: "r", text: "ready" },
     { code: "s", text: "resting (thin)" },
@@ -488,7 +621,7 @@ export function legendItems() {
     ...item,
     svg:
       `<svg viewBox="0 0 20 8" aria-hidden="true" class="kame-legend-svg"><line x1="1" x2="19" y1="4" y2="4" ` +
-      `stroke="${KEY_STATE[item.code].colour}" stroke-width="${Math.min(7, KEY_STATE[item.code].width * 0.7)}"` +
+      `stroke="${item.code === "r" && ready ? ready : KEY_STATE[item.code].colour}" stroke-width="${Math.min(7, KEY_STATE[item.code].width * 0.7)}"` +
       `${attr("stroke-dasharray", KEY_STATE[item.code].dash ? "1.2 2.2" : null)}/></svg>`,
   }));
 }
@@ -513,10 +646,13 @@ export function nextReplyModel(models, view, nowMs) {
     const hit = models.find((model) => namesMatch(model.pool?.identity || model.entry?.identity || "", named));
     if (hit) return hit;
   }
-  return models.find((model) =>
-    model.pool
-      ? model.pool.unused || modelState(model, view, nowMs).tone === "good"
-      : model.entry?.role === "primary");
+  return models.find((model) => (model.pool ? canStart(model, view, nowMs) : model.entry?.role === "primary"));
+}
+
+/** Whether a reply may start on this model: a ready key, or keys not called yet. 1.9.1.6: not while the core holds it
+ *  busy (its ledger is on disk: after a restart in a storm a model is busy with none of its keys called). Pure. */
+function canStart(model, view, nowMs) {
+  return model.pool.unused ? !model.entry?.marked : modelState(model, view, nowMs).tone === "good";
 }
 
 /** 1.8.4.0 (U1). The ONE fraction the header, the chip and the first sentence all say: the keys of the
@@ -713,10 +849,10 @@ export function nowSentences(view, nowMs, ageS = 0) {
     (sum, pool) => {
       const c = keyCounts(pool);
       sum.replace += c.x + c.o;
-      sum.today += c.d;
+      if (c.d) sum.today.push(`${c.d} of ${pool.keys} keys of ${modelName(pool)}`);
       return sum;
     },
-    { replace: 0, today: 0 },
+    { replace: 0, today: [] },
   );
   const busyModel = models.find((model) => {
     const word = modelState(model, view, nowMs).word;
@@ -747,21 +883,24 @@ export function nowSentences(view, nowMs, ageS = 0) {
   } else if (busyModel) {
     line2 = `${busyModel.label} is ${modelState(busyModel, view, nowMs).word.split(" —")[0]} — your next model answers meanwhile.`;
     tone = "warn";
-  } else if (sums.today > 0) {
-    line2 = `${count(sums.today, "key is", "keys are")} out of quota for today — the others carry on.`;
+  } else if (sums.today.length) {
+    // 1.9.1.6: a quota is a key's on one model; the old line added them up ("13 keys are out" of 14 with 9 ready)
+    const who = sums.today.length === 1 ? `${sums.today[0]} are` : `Some keys of ${sums.today.length} models are`;
+    line2 = `${who} out of quota for today — the others carry on.`;
     tone = "warn";
   } else if (paused) {
     line2 = `Backup requests are paused on ${labelOf(view, paused[0])} for ${fmtLeft(paused[1] - nowSec, nowMs)} — a key hit a rate limit.`;
     tone = "warn";
   }
 
-  // -- line 3: what happens next
-  let line3 = usable ? `Next reply: ${modelName(usable)}.` : "";
+  // -- line 3: what happens next, unless line 1 has just named that model (owner point 280: nothing said twice)
+  const named = usable && line1.split(" ").some((word) => word.replace(/\.$/, "") === modelName(usable));
+  let line3 = usable && !named ? `Next reply: ${modelName(usable)}.` : "";
   if (view?.fallback && view.fallback.state !== "on" && view.fallback.why) {
     line3 = view.fallback.why;
   } else if (first && entries.length > 1 && modelState(first, view, nowMs).tone === "warn") {
     const again = untilEpoch(first.entry?.probe_at, nowMs);
-    const next = models.find((model) => model !== first && model.pool && (model.pool.unused || modelState(model, view, nowMs).tone === "good"));
+    const next = models.find((model) => model !== first && model.pool && canStart(model, view, nowMs));
     line3 =
       `If ${first.label} stays busy, the next reply starts on ${next ? next.label : "the next model"}` +
       (again ? `; ${first.label} is asked again in ${fmtLeft(again, nowMs)}.` : ".");
@@ -1130,7 +1269,7 @@ export function chipRowStatus(model, view, nowMs) {
   // 1.9.0.9 (seen in his container 2026-12-12): keys Agent Zero holds for a model not called yet (`unused`) are
   // counted as ready keys, as the header counts them and as Hermes' rows do; after any restart every row said
   // "not used yet" with no count. Only a model with no key known says it. The Overview keeps its word under the ring.
-  if (!pool || !pool.keys) return { text: "not used yet", tone: "quiet" };
+  if (!pool || !pool.keys) return { text: noKeyWord(model.identity || pool?.identity || entry?.identity), tone: "quiet" };
   const busy = untilEpoch(entry?.busy_until, nowMs);
   if (busy) {
     const again = untilEpoch(entry?.probe_at, nowMs);
@@ -1287,10 +1426,32 @@ export function chipPopover(data, nowMs) {
   };
 }
 
+/** 1.9.1.6 (owner point 279): whether a lane really moves down its list, and the settings to write for it to. A lane is
+ *  held by its own switch, by "Fallback: Never" (the main lane) or by "Ignore my fallback list" (both); until 1.9.1.5
+ *  the switch read only the first and showed ON while the other two kept every reply on model 0. Pure. */
+export function laneSwitch(view, lane, head) {
+  const lanes = view?.lanes || {};
+  const state = view?.fallback?.state;
+  const write = [];
+  if (state === "off_by_flag") write.push(["never_fall_back_to_another_model", "false"]);
+  if (lane !== "utility" && (lanes.main_switch === "never" || state === "off_by_zero")) write.push(["model_switch", "auto"]);
+  const id = String(head || "").toLowerCase();
+  const own = lane === "utility" ? lanes.utility_fallback !== false : Boolean(id) && !(lanes.no_fallback || []).includes(id);
+  return { on: own && !write.length, own, write };
+}
+
+/** 1.9.1.6 (owner point 278): the one line of the folded presets - the one in use, else how many are saved. Pure. */
+export function presetNow(presets) {
+  const used = (presets || []).find((p) => p.state);
+  if (used) return used.state === "in use" ? used.name : `${used.name} · ${used.state}`;
+  return presets?.length ? `${presets.length} saved` : "";
+}
+
 /** 1.9.0.9 (owner points 94, 100; mockup audit/2026-12-07-ui-review-mockups/mini.png): the chip's menu in the order
  *  both ports share - the state, the keys line, the Main model | Utility model switch with its fallback switch, the
  *  lane's models numbered from 0 with their keys, the last replies, the button. `lane` is "main" or "utility". Pure.
- *  1.9.1.3 (owner point 134): no preset and no model search - Agent Zero has both, and its chat's model is model 0. */
+ *  1.9.1.3 (owner point 134): none of Agent Zero's presets and no model search - Agent Zero has both, and its chat's
+ *  model is model 0. 1.9.1.6 (owner point 276): KAME's own fallback presets, when there is one. */
 export function chipMenu(data, nowMs, lane = "main") {
   const base = chipPopover(data, nowMs);
   const view = data?.view || {};
@@ -1314,7 +1475,7 @@ export function chipMenu(data, nowMs, lane = "main") {
       // 1.9.1.1 (owner point 121): the Overview's own ring, live - a segment per key, the halo while it is asked
       ring: ringSvg({ identity: id, pool, entry }, view, nowMs),
       status: chipRowWord(status.text),
-      title: status.text,
+      title: pool?.limit_group ? `${status.text} · ${SHARED_LIMIT}` : status.text,
       tone: status.tone,
       noFallback: off.has(id),
     };
@@ -1341,12 +1502,77 @@ export function chipMenu(data, nowMs, lane = "main") {
     hasLanes: Boolean(lanes),
     mainCount: mainIds.length,
     utilityCount: utilIds.length,
-    fallbackOn: lane === "utility" ? lanes?.utility_fallback !== false : Boolean(head) && !off.has(head),
+    fallbackOn: laneSwitch(view, lane, head).on,
     head,
     rows,
+    dots: providerDots(view, rows.map((r) => r.identity)),      // 1.9.1.6
     replies: menuReplies(view, lane),
+    fallbackPresets: lanes?.fallback_presets || [],             // 1.9.1.6 (owner point 276): KAME's own, never Agent Zero's
+    presetNow: presetNow(lanes?.fallback_presets),
     button: "Open Fallback models",
   };
+}
+
+// -- the two screens' writes to a model setup, one way for both (`call` is Agent Zero's `callJsonApi`) ----------------
+
+const MODEL_CONFIG = "/plugins/_model_config";
+const FALLBACK_SET = "/plugins/api_rotation_by_kame/kame_fallback_set";
+const SETTINGS_SET = "/plugins/api_rotation_by_kame/kame_settings_set";
+
+/** 1.9.1.6 (owner point 279): the lane's one switch, for the menu and the page. Off writes the lane's own switch (Main:
+ *  the chat model's "no fallback"; Utility: the utility lane's); on also undoes whatever else holds the lane
+ *  (`laneSwitch`). Returns the last answer, or the first refusal. */
+export async function setLaneSwitch(call, view, lane, head, on) {
+  const held = laneSwitch(view, lane, head);
+  const steps = on ? held.write.map(([name, value]) => [SETTINGS_SET, { name, value }]) : [];
+  if (held.own !== on) {
+    steps.push(lane === "utility"
+      ? [SETTINGS_SET, { name: "utility_fallback", value: on ? "on" : "off" }]
+      : [FALLBACK_SET, { op: "no_fallback", model: head, on: !on }]);
+  }
+  let res = null;
+  for (const [path, body] of steps) {
+    res = await call(path, body);
+    if (!res?.ok) break;
+  }
+  return res;
+}
+
+/** Agent Zero's main (or utility) model, changed through its own model settings as its settings page does: every other
+ *  field of the slot and every other slot is sent back as Agent Zero gave it. Throws when it was not saved. */
+export async function setMainModel(call, model, slot = "chat_model") {
+  const got = await call(`${MODEL_CONFIG}/model_config_get`, {});
+  const config = got?.config;
+  if (!config || typeof config !== "object") throw new Error("Agent Zero's model settings did not answer");
+  const old = config[slot] && typeof config[slot] === "object" ? config[slot] : {};
+  const sameProvider = String(old.provider || "").toLowerCase() === String(model.provider || "").toLowerCase();
+  // an endpoint written for another provider does not follow the model (review L4, as in the list's rows)
+  config[slot] = { ...old, ...(sameProvider ? {} : { api_base: "" }), ...model };
+  const res = await call(`${MODEL_CONFIG}/model_config_set`, { config });
+  if (!res || res.ok === false) throw new Error(res?.error || "not saved");
+  return res;
+}
+
+/** Agent Zero reads the model's name beside its message box once a chat: after a change made here, ask it to read again
+ *  (seen live on 2026-12-24: the old name stayed). Its own store and method; without them nothing happens. */
+export function showMainModel(screen, contextId = "") {
+  try {
+    Promise.resolve(screen?.store?.("modelConfig")?.refreshSwitcher?.(contextId)).catch(() => {});
+  } catch { /* only the name on Agent Zero's button is at stake */ }
+}
+
+/** 1.9.1.6 (owner point 276): use a fallback preset. Its main model goes to Agent Zero's settings (and the chat on
+ *  screen, if it had picked another model of its own, follows them again), then its lists to KAME's; `listsOnly` leaves
+ *  the main model. The main model goes first: refused, no list has moved. */
+export async function usePreset(call, preset, { contextId = "", listsOnly = false, screen = null } = {}) {
+  if (!listsOnly && preset.model && !preset.main_on) {
+    await setMainModel(call, preset.model);
+    const chat = `${MODEL_CONFIG}/model_override`;
+    const own = contextId ? await call(chat, { context_id: contextId, action: "get" }) : null;
+    if (own?.override) await call(chat, { context_id: contextId, action: "clear" });
+    showMainModel(screen, contextId);
+  }
+  return call(FALLBACK_SET, { op: "use_preset", name: preset.name, context_id: contextId, lists_only: listsOnly });
 }
 
 /** 1.9.1.1 (owner point 119): the menu's "Last replies" - the clock, the model, the model it answered for, its first

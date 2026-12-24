@@ -1,3 +1,28 @@
+# Agent Zero 1.9.1.6 validation
+
+## 1.9.1.6 - verified runtime
+
+Tested from 2026-12-22 to 2026-12-24 in one real Agent Zero (its launcher's own engine, Windows 11), free Google keys and six Gemini models.
+
+| Check | Result |
+|---|---|
+| Plugin suite | every test file green on the released code |
+| **1.9.1.6 against 1.9.1.5 in the real app, in turns (2026-12-24, 12 chats and 54 steps each, all answered)** | wait for the model, a step: 18.1 s -> 8.9 s (median 8.6 -> 6.5, worst 221 -> 31; without that one step of 221 s, 14.2 -> 8.9); whole chat 98 s -> 58 s; requests a step 3.8 -> 3.5 |
+| The same two in a calm hour (2026-12-23) | equal: 9.0 s and 8.7 s a step, with more requests in 1.9.1.6 (2.9 and 4.6 a step) |
+| An earlier build beside 1.9.0.9 and 1.9.1.5 on the same three tasks, then in reverse order (six chats each) | whole chat 80 s, 60 s and 43 s; wait for the model a step 15.9 s, 9.2 s and 10.4 s; steps 25, 28 and 19 (fewer steps is partly the model's own choice) |
+| Every menu of the plugin opened on the final build | nine of nine, no page error |
+| Weight (the whole Agent Zero, percent of one core of eight) | at rest 0.5%; during a reply 8.1%; memory 1,590 and 1,638 MB, Agent Zero's own included |
+| The page answers after the container starts | 36 s, the engine's own start included |
+
+One isolated test of the new rule alone (does a second request leaving with the reply help?), on 2026-12-24 in an hour of refusals, did not reach the mark set for it beforehand; the whole version did, in both apps.
+
+Not tested: any provider other than Google with a real key (they were checked against the providers' own documents); the same Agent Zero without the plugin, for its share of the weight.
+
+Limits the providers document: 193 read again, 164 as the provider means them, 26 say nothing, 3 are not used by Agent Zero, 0 wrong.
+`tools/parity_check.py` and `tools/authorship_check.py`: clean.
+
+The versions between 1.9.0.5 and 1.9.1.5 have their checks in their release notes.
+
 # Agent Zero 1.9.0.5 validation
 
 ## 1.9.0.5 - verified runtime
@@ -166,7 +191,7 @@ passed all 16 jobs at candidate ef204b4eb14af1ba811553c8ed340f4c12f3bcd6:
 
 ## Provider answer keys
 
-774 documented error shapes of 82 providers (`tests/provider_keys/`, the keys the
+837 documented error shapes of more than 70 providers (`tests/provider_keys/`, the keys the
 Hermes port is graded on), through `_is_terminal_error` and `_kame_decide_failure`
 (`tools/provider_doc_gate.py`). Floors pinned in `tests/test_v1_8_2_7_providers.py`.
 

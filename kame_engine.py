@@ -209,7 +209,7 @@ except Exception:
 # Before 1.0.9 the version was typed by hand in the banner, in the patch-failure
 # line and in the docs; one of them always drifted. Everything that prints a
 # version reads THIS constant now.
-KAME_VERSION = "1.9.1.5"      # 1.9.1.5: a reply leaves on several free keys at once, lost tool calls read back, a cut reply written again (decisions/0011); 1.9.1.4: a warning in Events opens only when the provider said something (since 1.9.0.3 every one did); the fallback model field keeps its focus and list (issue #1); the menu's Utility switch lists the background jobs' last replies; 1.9.1.3: a main that comes back slow waits behind the model that beat it (R1a); the mini menu: Events link, short row words, the models really asked; 1.9.1.0: the main comes back after a busy night, menus that stay open, the right key count and next model (owner point 112); 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
+KAME_VERSION = "1.9.1.6"      # 1.9.1.6: how far a limit reaches read from the provider's words, the agent knows KAME's state (kame_state), a call written with no marks is read, copies wait to be heard; 1.9.1.5: a reply leaves on several free keys at once, lost tool calls read back, a cut reply written again (decisions/0011); 1.9.1.4: a warning in Events opens only when the provider said something (since 1.9.0.3 every one did); the fallback model field keeps its focus and list (issue #1); the menu's Utility switch lists the background jobs' last replies; 1.9.1.3: a main that comes back slow waits behind the model that beat it (R1a); the mini menu: Events link, short row words, the models really asked; 1.9.1.0: the main comes back after a busy night, menus that stay open, the right key count and next model (owner point 112); 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
 
 # --- GLOBAL REGISTRY ---
 _KAME_KEY_HEALTH = {}  # { "provider:model": { "keys": {key: {sick_until, last_used, request_log, last_sick_at, consecutive_rl}} } }
@@ -434,10 +434,11 @@ _KAME_UNSIZED_THROTTLE_REST_S = 30.0
 
 # v1.8.1.0 (Hermes parity). Gemini's bare ``429 RESOURCE_EXHAUSTED`` - no
 # retryDelay, no Retry-After, no quotaId - rests the refused key 1s, then 2, 4,
-# 8, 16, 32, 64 and holds at 64, instead of the flat rest above. It arrives on
-# many keys at once and clears on all of them together, which points at a busy
-# model rather than a spent quota; in real use the ladder made fewer calls per
-# minute than the flat rest (24 against 29) without answering less. Only that
+# 8, 16, 32, 64 and holds at 64, never less than the flat rest above (since
+# 1.9.0.7: at its 30 s, five times 30, then 32 and 64; at 0, from 1 s). It arrives
+# on many keys at once and clears on all of them together, which points at a busy
+# model rather than a spent quota; with the ladder alone a refused key's next try
+# answered 8 of 262 times (2026-09-20). Only that
 # shape (``_is_bare_resource_exhausted``), reset by an answer, and a number the
 # provider states is always obeyed and never multiplied. Settings:
 # ``unsized_throttle_backoff`` (KAME_UNSIZED_BACKOFF) and
@@ -765,11 +766,13 @@ def set_daily_cooldown(seconds) -> None:
 
 def _kame_sync_daily_cooldown() -> None:
     """1.9.0.7 (B0.6): the decision core rests a key and model told "daily" for its re-test interval: the setting
-    ``daily_quota_cooldown_seconds`` (stock 3600) is that interval. Never raises."""
+    ``daily_quota_cooldown_seconds`` (stock 3600) is that interval. 1.9.1.6: and no key rests longer than
+    ``max_hold_seconds`` (stock 3600), whatever the provider states. Never raises."""
     try:
         core = globals().get("_KD")
         if core is not None:
             core.DAILY_COOLDOWN_S = float(_KAME_DAILY_COOLDOWN_S)
+            core.MAX_HOLD_S = float(_KAME_MAX_HOLD_S)
     except Exception:
         pass
 
@@ -793,6 +796,7 @@ def set_max_hold(seconds) -> None:
     v = _kame_clamped(seconds, 60.0, 86400.0)
     if v is not None:
         _KAME_MAX_HOLD_S = v
+        _kame_sync_daily_cooldown()
 
 
 def set_unsized_throttle_rest(seconds) -> None:
@@ -945,6 +949,8 @@ _KR = _kame_optional("kame_region")
 _KS = _kame_optional("kame_stitch")
 # 1.8.4.0 (E5, E6): what KAME did over time and the last 24 hours. Display only; optional like the rest.
 _KLIFE = _kame_optional("kame_lifetime")
+# 1.9.1.6: the fallback presets the person saved. Missing, none is shown.
+_KPRE = _kame_optional("kame_presets")
 
 
 def _kame_life(method, *args, **kwargs) -> None:
@@ -1644,7 +1650,7 @@ def wake_model(identity) -> int:
         for ident, state in _KAME_KEY_HEALTH.items():
             if not _kame_names_match(ident, identity):
                 continue
-            provider = str(ident).split(":", 1)[0]
+            provider = _kame_paid_from(ident)
             for key, kd in (state.get("keys") or {}).items():
                 _kame_zero_key(kd)
                 keys.append((ident, key))
@@ -1763,6 +1769,8 @@ def reset_pool() -> int:
                 _kame_zero_key(kd)
         _KAME_ACCOUNT_HOLDS.clear()
         _KAME_ACCOUNT_PENDING.clear()   # 1.9.0.5 (E2)
+        if _KAME_LIMITS is not None:
+            _KAME_LIMITS.clear()
         _KAME_STATED_RL.clear()
         _KAME_NO_ANSWER_SINCE.clear()
         _KAME_PROBED_AT.clear()   # 1.8.2.9: a pool that starts again has not been asked while busy
@@ -2013,8 +2021,8 @@ def _key_display_auth(key: str) -> str:
         return "------"
     if _KAME_KEY_LOG_STYLE == "prefix8":
         return _key_display(key)
-    if len(key) <= 16:
-        return key
+    if len(key) < 32:
+        return f"...{key[-4:]}"         # 1.9.1.6: 14 characters of a short one are most of it (up to 16 it was shown whole)
     return f"{key[:10]}...{key[-4:]}"
 
 
@@ -2613,6 +2621,7 @@ def _kame_key_view(now=None, known=True) -> dict:
             "soonest_s": round(soonest, 1) if (soonest is not None and not healthy) else None,
             "idle_for_s": round(now - last_used, 1) if last_used else None,
             "key_states": key_states,
+            "limit_group": _kame_limit_group(identity),
         })
     for entry in _KAME_FALLBACK_MODELS:      # a list model KAME has not served yet: a ring with no keys
         if not any(_kame_names_match(p["identity"], entry["identity"]) for p in pools):
@@ -2853,6 +2862,27 @@ def _kame_slot_of(agent, reader_name) -> str:
         return ""
 
 
+def fallback_setup(agent, lists) -> dict:
+    """1.9.1.6 (owner point 276): the setup in use as a fallback preset keeps it (``kame_presets``): the main model of
+    the chat on screen (``agent`` None: Agent Zero's setting) with its plain numbers, and the lists in force."""
+    slot = {}
+    try:
+        import importlib
+        mc = importlib.import_module("plugins._model_config.helpers.model_config")
+        slot = mc.get_chat_model_config(agent) or {}
+    except Exception:
+        pass
+    return _KPRE.setup(slot, {"main": lists[LANE_MAIN], "utility": lists[LANE_UTILITY]})
+
+
+def _kame_fallback_presets(agent, lists) -> dict:
+    """KAME's own fallback presets for the page and the chip's menu; nothing when they cannot be read."""
+    try:
+        return _KPRE.view(fallback_setup(agent, lists))
+    except Exception:
+        return {"fallback_presets": []}
+
+
 def _kame_preset_names() -> list:
     """Agent Zero's model presets by name (its own list, Default first); [] on a host without presets."""
     try:
@@ -2892,6 +2922,7 @@ def lanes_view(context_id=None) -> dict:
         "embedding_model": _kame_slot_of(agent, "get_embedding_model_config"),
         "main_switch": _KAME_MODEL_SWITCH, "utility_fallback": bool(_KAME_UTILITY_FALLBACK),
         "no_fallback": sorted(_KAME_NO_FALLBACK_IDS), "embedding": embedding_view(),
+        **_kame_fallback_presets(agent, lists),
     }
 
 
@@ -2975,10 +3006,9 @@ def _kame_fallback_view(now, context_id=None) -> dict:
                                   "Add some in the Fallback models tab and switching is automatic.")
     elif _KAME_NO_MODEL_FALLBACK:
         state, why = "off_by_flag", "Switching: off - \"Ignore my fallback list\" is on, so API Rotation waits for your keys."
-    elif mode == "never":
-        state, why = "off_by_zero", "Fallback: off - 'Fallback' is set to Never."
-    elif mode == "timed" and _KAME_FAILOVER_AFTER_S <= 0:
-        state, why = "off_by_zero", "Switching: off - your time is 0."
+    elif mode == "never" or (mode == "timed" and _KAME_FAILOVER_AFTER_S <= 0):
+        # 1.9.1.6 (owner point 281): one switch on screen, on or off; an older set time of 0 is off
+        state, why = "off_by_zero", "Fallback: off - turn it on with the switch of your list."
     else:
         # 1.9.0.7 (Hermes ``state._fallback_view``): a model whose every key rests is passed at once (the core's R5),
         # and a set time other than 0 works as Automatic (``_kame_switch_on``); the old words said "after a few
@@ -2988,8 +3018,6 @@ def _kame_fallback_view(now, context_id=None) -> dict:
                             "is resting, and the next model races a reply that is late (API Rotation learns how "
                             "long your model usually takes). Your model comes back as soon as it can answer, "
                             "and the first model in the list is always tried first.")
-        if mode == "timed":
-            why += " A set time other than 0 works as Automatic since 1.9.0.7."
     # 1.9.0.6 (0019 A6b, parity with Hermes ``state._fallback_view``): one line per model of the list the provider said
     # it does not know - the words of the page's ``missingModelLines``.
     missing = [f"Model '{e['missing_name'] or e.get('identity')}' was not found by {e['missing_provider']} - check the "
@@ -3305,7 +3333,7 @@ def _effective_hold_until(identity, key, kd):
     model_until = _model_hold(kd)
     if model_until > ceiling:
         kd["model_until"] = model_until = ceiling
-    account = _KAME_ACCOUNT_HOLDS.get((str(identity).split(":", 1)[0], key), {})
+    account = _KAME_ACCOUNT_HOLDS.get((_kame_paid_from(identity), key), {})
     account_until = float(account.get("until") or 0)
     if account_until > ceiling:
         account["until"] = account_until = ceiling
@@ -3319,9 +3347,14 @@ def _effective_hold_until(identity, key, kd):
     return kd["sick_until"]
 
 
+def _kame_paid_from(identity):
+    """Whose limit a whole-key hold is: the provider's, its free models apart (1.9.1.6, ``kame_decide.paid_from``)."""
+    return _KD.paid_from(identity) if _KD is not None else str(identity).split(":", 1)[0]
+
+
 def _refresh_account_projections(provider, key):
     for ident, state in _KAME_KEY_HEALTH.items():
-        if str(ident).split(":", 1)[0] == provider and key in state.get("keys", {}):
+        if _kame_paid_from(ident) == provider and key in state.get("keys", {}):
             _effective_hold_until(ident, key, state["keys"][key])
 
 
@@ -3385,7 +3418,7 @@ def _get_identity_state(identity, all_keys):
                     if account:
                         account = dict(account)
                         account["until"] = min(float(account["until"]), now + _KAME_MAX_HOLD_S)
-                        slot = (str(identity).split(":", 1)[0], k)
+                        slot = (_kame_paid_from(identity), k)
                         if account["until"] > _KAME_ACCOUNT_HOLDS.get(slot, {}).get("until", 0):
                             _KAME_ACCOUNT_HOLDS[slot] = account
                     kd_new["last_sick_at"] = float(held.get("at", now))
@@ -3424,10 +3457,16 @@ def _get_identity_state(identity, all_keys):
     return state
 
 
+def _kame_is_the_accounts(kind, scope) -> bool:
+    """Money is the account's. 1.9.1.6: but a free allowance given model by model (Alibaba's, Volcano's) is that model's."""
+    return kind in ("insufficient_quota", "billing") and scope != "per_model"
+
+
 def _mark_key_health(identity, key, success=True, delay=20, kind="other",
                      sized_by: str = "", bare: bool = False, scope: str = "",
-                     window: str = ""):
+                     window: str = "", account: str = ""):
     """Update health state for a key after a completed (or failed) attempt.
+    (v1.9.1.6: ``account`` is the organization the refusal names, or "".)
     (v1.9.0.2: an answer forgets the return time the provider named for the key, ``_KAME_STATED_BACK``.)
 
     Returns the ACTUAL delay applied (after any adaptive-backoff escalation)
@@ -3501,9 +3540,10 @@ def _mark_key_health(identity, key, success=True, delay=20, kind="other",
             _KAME_NO_ANSWER_SINCE.pop(identity, None)
             # v1.8.1.0: an account-wide hold this key carries on the provider's
             # other models is refuted by this answer — the account is serving.
-            provider = str(identity).split(":", 1)[0]
+            provider = _kame_paid_from(identity)
             _KAME_ACCOUNT_HOLDS.pop((provider, key), None)
             _KAME_ACCOUNT_PENDING.pop((provider, key), None)
+            _kame_note_limit(identity, key, "", "", "", now, 0)
             _refresh_account_projections(provider, key)
             _KAME_STATS["ok"] += 1
             _KAME_CALL_COUNT += 1
@@ -3718,12 +3758,13 @@ def _mark_key_health(identity, key, success=True, delay=20, kind="other",
             kd["last_hold_window"] = lane
             kd["last_hold_sized_by"] = sized_by or ""   # 1.9.0.5 (E1): who named this time, the provider or KAME
             kd["last_sick_at"] = now
-            account_wide = kind in ("insufficient_quota", "billing")
+            _kame_note_limit(identity, key, kind, scope, account, now, now + applied)
+            account_wide = _kame_is_the_accounts(kind, scope)
             if scope == "account" and not account_wide:
                 # 1.9.0.5 (E2, decisions/0036): proof is money (above), a deadline the PROVIDER stated, or a hold
                 # already confirmed and still standing. A label alone holds this model's key and waits for a
                 # DIFFERENT model to say the same on the same key within ``_KAME_ACCOUNT_CONFIRM_S``.
-                slot = (str(identity).split(":", 1)[0], key)
+                slot = (_kame_paid_from(identity), key)
                 if sized_by == "provider" or _KAME_ACCOUNT_HOLDS.get(slot, {}).get("until", 0) > now:
                     account_wide = True
                 else:
@@ -3742,7 +3783,7 @@ def _mark_key_health(identity, key, success=True, delay=20, kind="other",
                 # (Codex `usage_limit_reached`, OpenRouter's free-models bucket,
                 # a `PerProject` quota) — bounded by the same ceiling, and
                 # cleared on every model by this key's next answer.
-                provider = str(identity).split(":", 1)[0]
+                provider = _kame_paid_from(identity)
                 slot = (provider, key)
                 previous = _KAME_ACCOUNT_HOLDS.get(slot, {})
                 deadline = max(float(previous.get("until", 0) or 0), now + applied)
@@ -3979,9 +4020,24 @@ def _kame_quirk(exc, kind=""):
     if _KQ is None or exc is None:
         return None
     try:
-        return _KQ.reinterpret(_evidence_status(exc), kind or "other", str(exc), _quirk_body(exc))
+        body = _quirk_body(exc)
+        said = _KQ.reinterpret(_evidence_status(exc), kind or "other", str(exc), body)
+        # 1.9.1.6: a 403 of the host behind an aggregator denies this key nothing
+        return None if said == "denied" and _KE is not None and _KE.looks_like_upstream_wrapper(body) else said
     except Exception:
         return None
+
+
+def _kame_reach(kind, judgment, exc):
+    """How far a limit reaches: ``account``, ``per_model`` or no claim. 1.9.1.6: the provider's words are read for the
+    kind the engine settled on; before, money found by a quirk (out of credit on a 403) rested one model only."""
+    said = judgment.scope if judgment is not None and judgment.family in ("throttle", "billing") else ""
+    if _KQ is None:
+        return said
+    try:
+        return _KQ.quota_reach(kind, said, str(exc), _quirk_body(exc))
+    except Exception:
+        return said
 
 
 def _kame_closed_door(exc):
@@ -4497,7 +4553,7 @@ def _kame_rest_for_failure(identity, key, exc, elapsed=None):
     sized_by = _delay_source(exc, kind)
     bare = kind == "per_minute" and sized_by != "provider" and _is_bare_resource_exhausted(exc)
     judgment = _kame_judgment(exc)
-    scope = judgment.scope if judgment is not None and judgment.family in ("throttle", "billing") else ""
+    scope = _kame_reach(kind, judgment, exc)
     window = ""
     if judgment is not None and judgment.family == "throttle" and judgment.source == "window":
         window = judgment.window
@@ -4505,8 +4561,9 @@ def _kame_rest_for_failure(identity, key, exc, elapsed=None):
             "per_minute", "tokens_per_minute", "per_hour", "per_day"):
         window = judgment.window
     _kame_note_stated_back(identity, key, kind, delay, sized_by)   # v1.9.0.2 (Hermes H4): wording only
+    named = _KQ.account_named(str(exc), _quirk_body(exc)) if _KQ is not None else ""
     applied = _mark_key_health(identity, key, False, delay, kind, sized_by=sized_by, bare=bare,
-                               scope=scope, window=window)
+                               scope=scope, window=window, account=named)
     label = ""
     try:
         with _KAME_LOCK:
@@ -4983,7 +5040,7 @@ def _get_best_key(identity, all_keys):
             # v1.8.1.0: the first ready key in the order the user wrote them.
             # Health still decides WHICH keys are ready; only the choice among
             # them is given back.
-            best_key = healthy[0]
+            best_key = min(healthy, key=lambda k: _kame_asked_last(identity, k, now))   # 1.9.1.6: the first of them
         else:
             # v1.8.2.7 (Hermes 1.8.2.3): a key whose learned per-minute limit
             # is reached waits its turn behind one that is not, and between
@@ -4994,6 +5051,7 @@ def _get_best_key(identity, all_keys):
             best_key = min(healthy, key=lambda k: (
                 1 if (pool[k].get("consecutive_refusals") or pool[k].get("consecutive_denials")) else 0,
                 _ready(k),
+                _kame_asked_last(identity, k, now),
                 len(pool[k]["request_log"]),
                 pool[k]["last_used"],
                 _speed(k),
@@ -5150,6 +5208,16 @@ def _is_revoked_key(exc: Exception) -> bool:
     return any(pat.search(err_msg) for pat in _INVALID_KEY_PATTERNS)
 
 
+def _kame_judged_terminal(exc):
+    """Whether the refusal's own fields say the request is at fault; ``None`` when they do not say whose fault it is.
+    1.9.1.6: an aggregator relays the failure of the model's host, and only these of them are about the request (one was
+    asked for ever)."""
+    judgment = _kame_judgment(exc)
+    if judgment is None or judgment.family not in ("billing", "denial", "auth_dead", "throttle", "upstream"):
+        return None
+    return judgment.family == "upstream" and _evidence_status(exc) in (400, 404, 413, 422)
+
+
 def _is_terminal_error(exc: Exception) -> bool:
     """Classify errors as terminal (don't retry) or transient (rotate key)."""
     # v1.8.1.0: a verdict about the KEY or its account is never terminal for
@@ -5185,9 +5253,9 @@ def _is_terminal_error(exc: Exception) -> bool:
                 return True
         except Exception:
             pass
-    judgment = _kame_judgment(exc)
-    if judgment is not None and judgment.family in ("billing", "denial", "auth_dead", "throttle", "upstream"):
-        return False
+    judged = _kame_judged_terminal(exc)
+    if judged is not None:
+        return judged
     err_msg = _evidence_text(exc)
     # Rate-limit indicators always mean "try another key", never terminal
     _st = getattr(exc, "status_code", None)
@@ -6176,11 +6244,14 @@ def _kame_close_row(ctx, error) -> None:
         pass
 
 
-def _kame_usage(result):
+def _kame_usage(result, asked=None):
     """1.9.1.1 K4: the tokens (prompt, cached, thought, output) and finish reason Agent Zero's own result carries
-    (``LLMResult.usage`` / ``finish_reason``), for the calls.jsonl row. Empty when it says nothing; never raises."""
+    (``LLMResult.usage`` / ``finish_reason``), for the calls.jsonl row. Empty when it says nothing; never raises.
+    1.9.1.6: an answer that was a call nobody could read (``asked``) ends in that call's shape, not in ``stop``."""
     try:
-        return _KJ.usage_fields(result) if _KJ is not None and hasattr(_KJ, "usage_fields") else {}
+        said = _KJ.usage_fields(result) if _KJ is not None and hasattr(_KJ, "usage_fields") else {}
+        lost = getattr(asked, "unread", "")
+        return dict(said, finish="lost call " + lost) if lost else said
     except Exception:
         return {}
 
@@ -6573,11 +6644,12 @@ def _kame_entry_free(identity, keys=None, now=None) -> bool:
                 and _kame_probe_due(identity, now))
 
 
-def _kame_est_prompt_tokens(messages) -> int:
+def _kame_prompt_size(messages) -> tuple:
+    """1.9.1.6: ``(tokens, weight)`` of the messages, a picture not counted by its bytes (``prompt_size`` of the core)."""
     try:
-        return int(sum(len(str(getattr(m, "content", m) or "")) for m in (messages or [])) / 4)
+        return _KD.prompt_size(list(messages or []))
     except Exception:
-        return 0
+        return 0, 0
 
 
 def _kame_reasoning_call(ctx) -> bool:
@@ -7182,6 +7254,7 @@ def _kame_after_answer(identity, ctx, call_started_perf) -> None:
                 turn = _KAME_TURNS.get(id(context))
                 if turn is not None:
                     turn["steps"].append(row)
+            _kame_time_of_step(context, ctx, total, row["name"])      # 1.9.1.6
     except Exception:
         pass
 
@@ -7198,8 +7271,64 @@ def turn_started(agent) -> None:
             _KAME_TURNS[id(context)] = {"started": time.time(), "steps": []}
             while len(_KAME_TURNS) > _KAME_TURNS_KEEP:
                 _KAME_TURNS.pop(next(iter(_KAME_TURNS)))
+        if _KAME_REPLY_TIMES is not None:
+            _KAME_REPLY_TIMES.started(getattr(context, "id", "") or "")      # 1.9.1.6
     except Exception:
         pass
+
+
+# 1.9.1.6 (owner, 2026-12-21): the agent itself knows KAME's state (``kame_awareness``, one file in both ports).
+try:
+    from usr.plugins.api_rotation_by_kame import kame_awareness as _KA
+except Exception:
+    try:
+        import kame_awareness as _KA  # running from the plugin directory, e.g. in tests
+    except Exception:
+        _KA = None
+_KAME_REPLY_TIMES = _KA.Turns() if _KA is not None else None
+
+
+def _kame_time_of_step(context, ctx, total_s, model="") -> None:
+    """One step of the conversation was answered: its time until the first sign of life, a thought included; its model."""
+    if _KAME_REPLY_TIMES is None:
+        return
+    progress, facts = ctx.get("progress") or {}, ctx.get("facts") or {}
+    sign = progress.get("first_sign_at") or progress.get("first_text_at")
+    _KAME_REPLY_TIMES.answered(getattr(context, "id", "") or "", total_s,
+                               float(sign) - (time.time() - total_s) if sign else None,
+                               facts.get("sent") or facts.get("attempts"), model=model)
+
+
+def agent_used_tool(context_id, tool) -> None:
+    """Agent Zero ran a tool the last step asked for: its name, for "which model did what". ``kame_state`` notes itself,
+    before it answers. Never raises."""
+    try:
+        if _KAME_REPLY_TIMES is not None and tool != _KA.TOOL:
+            _KAME_REPLY_TIMES.used(context_id or "", tool)
+    except Exception:
+        pass
+
+
+def _kame_agent_views(context_id):
+    now = time.time()
+    entries = [dict(e, name=_kame_live_name(e["identity"])) for e in _kame_fallback_view(now, context_id)["entries"]]
+    listed = _KA.models(entries, _kame_key_view(now)["pools"], now, _kame_names_match)
+    return listed, _KAME_REPLY_TIMES.last(context_id or ""), now
+
+
+def agent_line(context_id) -> str:
+    """The line the agent gets with a message, or "" (with KAME off nothing it knows is of now). Never raises."""
+    try:
+        return "" if _KA is None or _KAME_ROTATION_DISABLED else _KA.line(*_kame_agent_views(context_id))
+    except Exception:
+        return ""
+
+
+def agent_detail(context_id) -> str:
+    """What the ``kame_state`` tool answers."""
+    _KAME_REPLY_TIMES.used(context_id or "", _KA.TOOL)
+    listed, replies, now = _kame_agent_views(context_id)
+    return _KA.detail(KAME_VERSION, listed, replies, replies_report(), now, utility_replies_report())
 
 
 def _kame_secs(seconds) -> str:
@@ -7271,7 +7400,7 @@ def _kame_note_utility_reply(identity, ctx, call_started_perf) -> None:
         origin = hop.get("origin") if hop else None
         row = {"at": time.time(), "model": _kame_model_label(identity), "name": _kame_live_name(identity),
                "for": _kame_model_label(origin) if origin else "",
-               "first_s": None, "total_s": total, "job": _kame_utility_job(ctx)}
+               "first_s": None, "total_s": total, "job": _kame_utility_job(ctx), "task": ctx.get("aux_task") or ""}
         if origin:
             row["for_name"] = _kame_live_name(origin)
         with _KAME_LOCK:
@@ -7293,7 +7422,8 @@ def _kame_note_utility_failed(ctx, identity, reason) -> None:
                 _KAME_UTILITY_FAILED_ROWS[key] = (now, held[1])
                 return
             row = {"at": now, "model": _kame_model_label(identity), "name": _kame_live_name(identity), "for": "",
-                   "first_s": None, "total_s": None, "failed": True, "reason": reason, "job": _kame_utility_job(ctx)}
+                   "first_s": None, "total_s": None, "failed": True, "reason": reason, "job": _kame_utility_job(ctx),
+                   "task": ctx.get("aux_task") or ""}
             _KAME_UTILITY_REPLIES.append(row)
             _KAME_UTILITY_FAILED_ROWS[key] = (now, row)
             for old in [k for k, (at, _row) in _KAME_UTILITY_FAILED_ROWS.items()
@@ -8304,6 +8434,31 @@ except Exception:
         _KD = None
 _kame_sync_daily_cooldown()
 
+#: 1.9.1.6: the keys to ask last (their order only) when a provider does not say whose limit it is.
+_KAME_LIMITS = _KD.KeyLimits() if _KD is not None else None
+
+
+def _kame_asked_last(identity, key, now):
+    """Whether a limit met on another model, or on another key of the same account, may hold for this key too."""
+    return _KAME_LIMITS is not None and _KAME_LIMITS.last(_kame_paid_from(identity), key, identity, now)
+
+
+def _kame_limit_group(identity):
+    """For the screens: models with the same name here share each key's limit; "" when the provider never said so."""
+    return _KAME_LIMITS.shared(_kame_paid_from(identity)) if _KAME_LIMITS is not None else ""
+
+
+def _kame_note_limit(identity, key, kind, reach, account, now, until):
+    """What an outcome teaches the order: a refusal (``until`` when it rests), or an answer (``until`` 0)."""
+    if _KAME_LIMITS is None:
+        return
+    provider = _kame_paid_from(identity)
+    if until:
+        _KAME_LIMITS.refused(provider, key, identity, kind, reach, account, until)
+    else:
+        _KAME_LIMITS.answered(provider, key, identity, now)
+
+
 _KAME_MISMATCH_SAID = {"n": 0}
 
 
@@ -8336,6 +8491,22 @@ def _kame_leg_role():
 #: 1.9.1.5: the request being made in this task is the reply's own chat, whose answer Agent Zero reads as a JSON object
 #: (``_kame_read_lost_call``); a utility call, or a call outside the walk, is not.
 _KAME_JSON_REPLY = contextvars.ContextVar("kame_json_reply", default=False)
+
+
+class _KameAsked:
+    """1.9.1.6: what ``_KAME_JSON_REPLY`` holds for one request of a chat reply: the conversation it was asked with, and the
+    shape of a call in its answer that could not be read (for its row in the log)."""
+
+    def __init__(self, messages):
+        self.messages, self.unread = messages, ""
+
+    def told(self) -> str:
+        out = []
+        for m in _kame_message_dicts(self.messages):
+            content = m["content"]
+            pieces = content if isinstance(content, list) else [content]
+            out += [str(p.get("text") or "") if isinstance(p, dict) else str(p or "") for p in pieces]
+        return "\n".join(out)
 
 
 _KAME_LEG_WHY = contextvars.ContextVar("kame_leg_why", default=None)
@@ -8662,7 +8833,7 @@ def _kame_aux_leg(act, cs, ledger, aux, entry, now, stream, reasoning):
         busy = {x.key for x in cs.legs}
         free = tuple(fp for fp in (entry.fp[k] for k in entry.keys)
                      if fp not in busy and not ledger.spent(fp, bucket) and ledger.rest_until(fp, bucket) <= now
-                     and ("*", fp) not in cs.bad_keys and (entry.identity, fp) not in cs.bad_keys)
+                     and not _KD.refused_key(cs.bad_keys, entry.identity, fp))
         if not free:
             return act
         return _KD.Action("send", entry=entry.identity, key=free[0], role=_KD.LEG, why="aux_same_bucket", keys=free,
@@ -8750,13 +8921,14 @@ def _kame_kind(exc, entry="", tokens=0):
             return D.USER_STOP, None, None
         if _kame_is_identical_refusal(exc):
             return D.IDENTICAL_LOCK, None, None
+        status, text = _evidence_status(exc), _evidence_text(exc)
+        if _KQ is not None and _KQ.names_broken_answer(status, text):
+            return D.BROKEN_ANSWER, None, None
         if _is_terminal_error(exc):
-            status = _evidence_status(exc)
-            text = _evidence_text(exc)
             if _kame_is_missing(entry):
                 return D.MODEL_MISSING, None, None
-            if status == 413 or "context_length_exceeded" in text or "context length" in text \
-                    or "maximum context" in text or "too many tokens" in text:
+            if status == 413 or any(words in text for words in ("context_length_exceeded", "context length",
+                                                                "maximum context", "too many tokens")):
                 return D.TOO_BIG, None, None
             # a cache refusal that came out of the attempt was refused again without the cache (A1 resends once):
             # the request's own fault on this model
@@ -8800,7 +8972,7 @@ def _kame_kind(exc, entry="", tokens=0):
             retry = None
             try:
                 stated = _extract_retry_delay(exc)
-                retry = float(stated) if stated else None
+                retry = None if stated is None else float(stated)     # 1.9.1.6: the user's 0 is a rest of 0, not "unknown"
             except Exception:
                 retry = None
             return D.MINUTE_SPENT, retry, None
@@ -8838,6 +9010,7 @@ class _KameWalked:
         self.cs_leg = cs_leg
         self.bucket = bucket or ""
         self.done = False
+        self.asked = False              # 1.9.1.6: its ``_KameAsked``, when it is a chat reply's
 
     @property
     def role(self):
@@ -8912,14 +9085,15 @@ async def _kame_carousel(self, ctx):
     conv = D.conversation_fp(_kame_message_dicts(ctx.get("messages")))
     max_wait = float(_KAME_MAX_TOTAL_WAIT_S) if _KAME_MAX_TOTAL_WAIT_S > 0 else None
     cross = _kame_cross_allowed(ctx)
+    tokens, weight = _kame_prompt_size(ctx.get("messages"))
     cs = D.CallState(conv=conv, started_at=time.monotonic(), stream=stream,
                      aux=(aux.budget.klass if aux is not None else None), max_wait_s=max_wait,
-                     tokens=_kame_est_prompt_tokens(ctx.get("messages")), cross=cross,
+                     tokens=tokens, weight=weight, cross=cross,
                      fan=D.fan_copies(stream, aux is not None or not _kame_main(ctx), _kame_legs_cap()))
     state = {"empty_budget": _KAME_EMPTY_RETRY_BUDGET, "attempt_no": 0, "first_error": None, "last_exc": None,
              "last_kind": "", "race": None, "wait_since": None, "failures": 0,
              "silent_next": time.monotonic() + _KAME_SILENT_LINE_EVERY_S,
-             "call_bad": set(), "held": set(), "wake": 0.0, "last_failed": None, "no_fix": set(), "denied": {},
+             "call_bad": set(), "held": set(), "wake": 0.0, "last_failed": None, "no_fix": set(), "denied": {}, "marks": set(),
              "sends": {}}           # per model: the reply's own requests; its copies (the fan) are apart
     empty_counts = {}
     walked = {}                 # leg number -> _KameWalked, of the race in ``state["race"]``
@@ -8960,6 +9134,23 @@ async def _kame_carousel(self, ctx):
         w.done = True
         cs.close(w.entry, w.fp, w.cs_leg)     # its own leg: S1 may open two on one key and model (decisions/0006)
 
+    def judge_fault(w, exc, kind, sc, prog):
+        """``judge_refusal`` for a model that refused the request itself: its event, row and log. Returns the kind (a model
+        that is not there is known only now)."""
+        _kame_note_terminal(w.entry, exc)
+        if kind == D.REQUEST_FAULT and _kame_is_missing(w.entry):
+            kind = D.MODEL_MISSING
+        if state["first_error"] is None:
+            state["first_error"] = exc
+        again = _kame_asks_again(cs, w.entry, kind)
+        _kame_event("rotation" if again else "surfaced", w.entry, w.key, code=sc, detail=str(exc),
+                    reason="answer the provider could not read" if again else "request", error_type=type(exc).__name__)
+        row(w, "refused" if again else "terminal", kind if again else "", sc, progress=prog)
+        if _KJ is not None:
+            _KJ.record_refusal(identity=w.entry, key=w.key, exc=exc, status=sc, kind=kind if again else "terminal")
+        state["last_kind"] = "request"
+        return kind
+
     def judge_refusal(w, exc, elapsed):
         """A refused leg: the pool's record (rests for the page, events, rows) and the core's (ledger, call). The leg
         leaves the core's call state in ``cs.refused``, which reads its start: a request refused at the door is not one
@@ -8971,21 +9162,11 @@ async def _kame_carousel(self, ctx):
         own = w.own
         state["failures"] += own
         kind, retry, named = _kame_kind(exc, w.entry, cs.tokens)
-        terminal = kind in (D.REQUEST_FAULT, D.TOO_BIG, D.MODEL_MISSING)
+        terminal = kind in D.REQUEST_KINDS
         sc = _evidence_status(exc)
         prog = (state["race"].progress.get(w.leg_no) if state["race"] is not None else None) or {}
         if terminal:
-            _kame_note_terminal(w.entry, exc)
-            if kind == D.REQUEST_FAULT and _kame_is_missing(w.entry):
-                kind = D.MODEL_MISSING
-            if state["first_error"] is None:
-                state["first_error"] = exc
-            _kame_event("surfaced", w.entry, w.key, reason="request", code=sc, detail=str(exc),
-                        error_type=type(exc).__name__)
-            row(w, "terminal", "", sc, progress=prog)
-            if _KJ is not None:
-                _KJ.record_refusal(identity=w.entry, key=w.key, exc=exc, status=sc, kind="terminal")
-            state["last_kind"] = "request"
+            kind = judge_fault(w, exc, kind, sc, prog)
         else:
             applied, akind, sc2, rung, sized_by = _kame_decide_failure(w.entry, w.key, exc, elapsed=elapsed)
             _tally_failure(w.entry, akind, sc2, sized_by)
@@ -8997,15 +9178,7 @@ async def _kame_carousel(self, ctx):
                                    rest=applied, sized_by=rung or sized_by)
             if moves:
                 state["last_failed"] = (w.entry, w.key)
-            pair = (w.entry, w.key)
-            if akind == "insufficient_quota" and _no_clock_fixes(exc):
-                state["no_fix"].add(pair)
-            else:
-                state["no_fix"].discard(pair)
-            if akind == "denied":
-                state["denied"][pair] = sc2
-            else:
-                state["denied"].pop(pair, None)
+            _kame_note_closed(state, (w.entry, w.key), akind, exc, sc2)
             _log_failure(ctx["call_type"], ctx.get("model_short", ""), w.key, exc, akind, applied, sc2, w.entry,
                          by_id[w.entry].keys if w.entry in by_id else [w.key], label=rung)
             state["last_kind"] = akind
@@ -9027,11 +9200,10 @@ async def _kame_carousel(self, ctx):
             state["sends"][w.entry] = state["sends"].get(w.entry, 0) + 1
             state["last_failed"] = None
         close_leg(w)            # the core closed it; nothing is left to close unless it no longer had it
-        if kind in (D.CREDENTIAL, D.BILLING) and not _kame_walk_any_free(cs, entries):
-            # plan 1.1 "today's handling, unchanged": the key rests on the pool's own (escalating) time and is asked
-            # again; the call's mark must never leave a reply with nothing to ask (tools/chaos.py: one key, a 401, a
-            # wait for ever). A key the pool retired ends the reply (_kame_walk_hopeless).
-            cs.bad_keys.discard(("*", w.fp))
+        if kind in (D.CREDENTIAL, D.BILLING):
+            state["marks"] |= {("*", w.fp), (D.paid_from(w.entry), w.fp), (w.entry, w.fp)}
+        if terminal or kind in (D.CREDENTIAL, D.BILLING):
+            _kame_walk_unstick(cs, entries, state["marks"])
         if kind == D.MODEL_BUSY and sign:
             _kame_health_note(w.entry, False, call_id)
             stats.forget(w.entry)
@@ -9122,7 +9294,7 @@ async def _kame_carousel(self, ctx):
             exc = task.exception()
             if exc is None:
                 result = task.result()
-                prog = dict(race.progress.get(leg_no) or {}, usage=_kame_usage(result))     # 1.9.1.1 K4
+                prog = dict(race.progress.get(leg_no) or {}, usage=_kame_usage(result, w.asked))     # 1.9.1.1 K4
                 verdict = race.whole(leg_no, not _kame_result_is_empty(result), prog.get("any"))
                 if verdict == "waits":
                     continue
@@ -9151,8 +9323,8 @@ async def _kame_carousel(self, ctx):
                 # 1.0.6 / 1.0.9, unchanged: an empty answer moves to the next key; with no other key this reply may
                 # use (one key; or text on the screen and its model's keys all tried), the same key is asked again
                 # - the budget above bounds it, and its second empty rests it 3 s. Never a wait with nothing to ask.
-                if not _kame_walk_any_free(cs, entries):
-                    cs.bad_keys.discard((w.entry, w.fp))
+                state["marks"].add((w.entry, w.fp))
+                _kame_walk_unstick(cs, entries, state["marks"])
                 continue
             if _KAME_PASSTHROUGH_EXC and isinstance(exc, _KAME_PASSTHROUGH_EXC):
                 await _kame_walk_cancel(race)
@@ -9265,12 +9437,14 @@ async def _kame_carousel(self, ctx):
                 ledger.sent(act.entry, fp, cs.conv, act.domain, at=at, role=act.role, bucket=act.bucket, lead=lead)
                 cs_leg = cs.open(act, fp, at)
                 state["sends"][e.identity] = state["sends"].get(e.identity, 0) + (not cs_leg.copy)
+                ctx["sent"] = ctx.get("sent", 0) + 1          # 1.9.1.6: all of them, what the agent is told it cost
                 leg_no = len(race.tasks)
                 w = _KameWalked(leg_no, e.identity, key, fp, act.domain, time.time(), at, cs_leg,
                                 bucket=act.bucket or ledger.bucket_of(e.identity))
                 walked[leg_no] = w
                 token, why_token = _KAME_LEG_ROLE.set(act.role), _KAME_LEG_WHY.set(act.why)
-                json_token = _KAME_JSON_REPLY.set(_kame_main(ctx))
+                w.asked = _kame_main(ctx) and _KameAsked(ctx.get("messages"))
+                json_token = _KAME_JSON_REPLY.set(w.asked)
                 try:
                     race.start_with(leg_no, key, e.run_for_key(key), identity=e.identity,
                                     heard=_kame_to_hear(act.why, act.role), free=ledger.is_free(fp, w.bucket))
@@ -9552,8 +9726,8 @@ async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats,
                 elif stitcher.forwarded:
                     ctx["resume_noprogress"] = 0
             kind, retry, named = _kame_kind(exc, w.entry, cs.tokens)
-            if kind in (D.REQUEST_FAULT, D.TOO_BIG, D.MODEL_MISSING):
-                kind = D.DEAD_CONNECTION          # text was shown, so the request itself is fine: asked again
+            if kind in D.REQUEST_KINDS:
+                kind = D.DEAD_CONNECTION         # text was shown, so the request itself is fine: asked again
             applied, akind, sc, rung, sized_by = _kame_decide_failure(w.entry, w.key, exc,
                                                                      elapsed=time.monotonic() - w.started_mono)
             _kame_walk_row(ctx, w, "refused", akind, sc, applied, rung or sized_by, call_started, st, call_id,
@@ -9576,7 +9750,7 @@ async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats,
         result = await _kame_finish_continuation(ctx, result)
     # the pool's record of an answer (1.8.x), for the model that answered
     other = w.entry != identity
-    ctx["facts"] = {"attempts": max(1, asks),
+    ctx["facts"] = {"attempts": max(1, asks), "sent": int(ctx.get("sent") or 1),
                     "waited_s": (time.time() - st.cold_since) if (st.sleep_count and st.cold_since) else 0.0}
     _kame_say_recovered(ctx, st, call_started)
     _kame_status_release(st)
@@ -9629,7 +9803,7 @@ def _kame_walk_why(cs, identity) -> str:
     kinds = [r.kind for r in cs.refusals if r.entry == identity]
     if any(k == _KD.MODEL_BUSY for k in kinds):
         return "busy"
-    if any(k in (_KD.REQUEST_FAULT, _KD.TOO_BIG, _KD.MODEL_MISSING) for k in kinds):
+    if any(k in _KD.REQUEST_KINDS for k in kinds):
         return "refused"
     if any(k in (_KD.DAY_SPENT, _KD.MINUTE_SPENT) for k in kinds):
         return "quota"
@@ -9672,44 +9846,90 @@ def _kame_walk_filter(act, cs, ledger, stats, now, cross=True):
 
 def _kame_walk_any_free(cs, entries) -> bool:
     """Is any key of this reply's candidates free of the call's own marks (and of the pool's holds, mirrored into
-    them)? With text on the screen, only its model counts. Never raises."""
+    them)? With text on the screen, only its model counts; a model that refused the request is asked no more. Never raises."""
     try:
-        pool = [x for x in entries if not (cs.seen and cs.seen_entry and x.identity != cs.seen_entry)]
-        return any((x.identity, fp) not in cs.bad_keys and ("*", fp) not in cs.bad_keys
-                   for x in pool for fp in x.fp.values())
+        gone = cs.refused_entries()
+        pool = [x for x in entries if x.identity not in gone
+                and not (cs.seen and cs.seen_entry and x.identity != cs.seen_entry)]
+        return any(not _KD.refused_key(cs.bad_keys, x.identity, fp) for x in pool for fp in x.fp.values())
     except Exception:
         return True
 
 
+def _kame_asks_again(cs, entry, kind) -> bool:
+    """1.9.1.6: whether a model whose own answer broke stays in the reply (the first time). Nothing is handed to Agent Zero
+    then: the page and the log said "surfaced" of a reply that went on and was answered."""
+    return kind == _KD.BROKEN_ANSWER and not any(r.kind == kind and r.entry == entry for r in cs.refusals)
+
+
+def _kame_walk_unstick(cs, entries, marks) -> None:
+    """Plan 1.1 "today's handling, unchanged": a call's own marks never leave a reply with nothing to ask (tools/chaos.py: one
+    key, a 401, a wait for ever). With no key free, those a bad credential, an empty balance or an empty answer put on one are
+    taken off: it rests on the pool's own (escalating) time and is asked again. 1.9.1.6: also when it is the last free MODEL
+    that goes, refusing the request; and every such mark, not the last one's alone."""
+    if marks and not _kame_walk_any_free(cs, entries):
+        cs.bad_keys -= marks
+        marks.clear()
+
+
+#: 1.9.1.6: a key denied one model by name (its other models stay), in place of the status of a bare denial.
+_KAME_ONE_MODEL = "model"
+
+
+def _kame_denied_how(exc, status):
+    """What a denial closes for its key: this model, when its words name it, or the key (its status: a bare one)."""
+    return _KAME_ONE_MODEL if _KQ is not None and _KQ.names_one_model(_evidence_text(exc)) else status
+
+
+def _kame_note_closed(state, pair, kind, exc, status) -> None:
+    """What this refusal says of its key and model for the rest of the reply: nothing a clock fixes (``no_fix``), a denial
+    (``denied``), or neither any more. Read by ``_kame_closed_doors``."""
+    if kind == "insufficient_quota" and _no_clock_fixes(exc):
+        state["no_fix"].add(pair)
+    else:
+        state["no_fix"].discard(pair)
+    if kind == "denied" or (pair[1] == _KAME_OWN_KEY and kind in ("auth", "revoked")):
+        # Agent Zero's own key, refused at its door: KAME has no other for this model, and no rest for it either
+        state["denied"][pair] = _kame_denied_how(exc, status)
+    else:
+        state["denied"].pop(pair, None)
+
+
+def _kame_closed_doors(pairs, no_fix, denied):
+    """Why each key still in this call can answer nothing, or ``None`` for one that may. STATE 70 (Hermes 1.8.2.7 H1): a bare
+    denial counts for every model of the call (else a two-model chain waited for ever); 1.9.1.6: one that names its model,
+    for that model, and one of Agent Zero's own key, which is another key at each provider, too."""
+    bare = {k for (_e, k), how in denied.items() if how != _KAME_ONE_MODEL and k != _KAME_OWN_KEY}
+    with _KAME_LOCK:
+        # 1.8.x, unchanged: a key refused at the door three times (a bad or revoked key) is retired
+        retired = {(e, k) for e, k in pairs
+                   if (((_KAME_KEY_HEALTH.get(e) or {}).get("keys") or {}).get(k) or {}).get("retired_at")}
+    return {"plan" if p in no_fix else "denied" if p in denied or p[1] in bare else "bad" if p in retired else None
+            for p in pairs}
+
+
 def _kame_walk_hopeless(cs, entries, ledger, no_fix, denied):
-    """What no wait can fix (1.8.1.2 and 1.8.2.7, unchanged): every key of every model still in this call said its
-    plan or country does not include the service (``usage_not_included``, Google's FAILED_PRECONDITION), or every key
-    was denied this model with one status. A refused credential or an empty balance is not here: the key rests on the
-    pool's own time and is asked again. ``None`` while anything else could still answer."""
+    """What no wait can fix (1.8.1.2 and 1.8.2.7): every key of every model still in this call said its plan or country
+    does not include the service (``usage_not_included``, Google's FAILED_PRECONDITION), was denied this model, or was
+    retired (``_kame_closed_doors``). A credential refused for the first time or an empty balance is not here: the key rests
+    on the pool's own time and is asked again. ``None`` while anything else could still answer."""
     try:
         now = time.monotonic()
         refused = cs.refused_entries()
         live = [e for e in entries if ledger.missing_until(e.identity) <= now and e.identity not in refused]
         pairs = [(e.identity, k) for e in live for k in e.keys]
-        if not pairs:
+        why = _kame_closed_doors(pairs, no_fix, denied)
+        if not pairs or None in why:
             return None
-        if all(p in no_fix for p in pairs):
-            return "every key: plan or country does not allow this"
-        # STATE 70 (Hermes 1.8.2.7 H1): a denied key carries the call's "*" mark, so it is never asked on the other
-        # models of the call; its denial counts for every one of them (else a two-model chain waited for ever)
-        by_key = {k: s for (_e, k), s in denied.items()}
-        if all(k in by_key for _e, k in pairs) and len({by_key[k] for _e, k in pairs}) == 1:
-            return "every key refused this model"
-        with _KAME_LOCK:
-            retired = all((((_KAME_KEY_HEALTH.get(e) or {}).get("keys") or {}).get(k) or {}).get("retired_at")
-                          for e, k in pairs)
-        if retired:
-            # 1.8.x, unchanged: a key refused at the door three times (a bad or revoked key) is retired; with every
-            # key retired nothing can answer until a person fixes the keys
-            return "every key was refused at the door (a bad or revoked key)"
-        return None
+        return _KAME_HOPELESS[why.pop()] if len(why) == 1 else "no key may use a model of this reply (bad keys, denied keys)"
     except Exception:
         return None
+
+
+#: ... with one reason for every key; with several (one bad key beside keys denied the model: 1.9.1.5 waited for ever, asking
+#: nothing) nothing can answer either until a person fixes the keys.
+_KAME_HOPELESS = {"plan": "every key: plan or country does not allow this", "denied": "every key refused this model",
+                  "bad": "every key was refused at the door (a bad or revoked key)"}
 
 
 def _kame_walk_raise(act, ctx, identity, first_error, last_exc, last_kind, st):
@@ -9859,7 +10079,7 @@ def _kame_heard_failure(w, exc, ledger, conv, pool, call_id, row) -> None:
         row(w, "lost")
         return
     kind, retry, named = _kame_kind(exc, w.entry, 0)
-    if kind in (D.REQUEST_FAULT, D.TOO_BIG, D.MODEL_MISSING):
+    if kind in D.REQUEST_KINDS:
         row(w, "terminal", "", _evidence_status(exc))
         return
     applied, akind, sc2, rung, sized_by = _kame_decide_failure(w.entry, w.key, exc,
@@ -10494,8 +10714,11 @@ def _kame_read_lost_call(reader, chunk) -> None:
     if (not message or _KQ is None or getattr(reader, "_kame_said", False) or getattr(reader, "is_function_call", False)
             or not _KAME_JSON_REPLY.get()):
         return
-    call = _KQ.lost_call(message)
+    asked = _KAME_JSON_REPLY.get()
+    call = _KQ.lost_call(message, getattr(asked, "told", None))
     if call is None:
+        if isinstance(asked, _KameAsked):
+            asked.unread = _KQ.call_shape(message)
         return
     said = json.dumps({"tool_name": call[0], "tool_args": call[1]}, ensure_ascii=False)
     candidate["content"] = {"role": "model", "parts": parts + [{"text": said}]}

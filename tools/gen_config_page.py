@@ -18,9 +18,6 @@ CHOICE_NOTES = {"hedge_mode": (SPEED_HELP, SPEED_FOOTNOTE)}
 
 #: 1.8.3.0 (A6): the stored value of a choice saved before the choice existed (kame_settings.choice_from_config).
 LEGACY_INIT = {
-    "model_switch": "(config.failover_after_seconds === undefined || config.failover_after_seconds === null "
-                    "|| Number(config.failover_after_seconds) === 60) ? 'auto' : "
-                    "(Number(config.failover_after_seconds) <= 0 ? 'never' : 'timed')",
     "first_token_wait": "(config.stream_silence_timeout_seconds === undefined || config.stream_silence_timeout_seconds === null "
                         "|| Number(config.stream_silence_timeout_seconds) === 0) ? 'auto' : 'timed'",
 }

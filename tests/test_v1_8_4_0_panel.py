@@ -101,7 +101,8 @@ def test_the_three_quick_controls_have_their_one_line():
                       "model_switch": "When your model cannot answer, the next one on your list does.",
                       "reply_notice": "A short notice after each reply."}
     out = run_store("await store.refresh(); return store.quickCards[0].rows.map(m => [m.name, m.line]);", loaded())
-    assert out == [[k, S.LINE[k]] for k in ("hedge_mode", "model_switch", "reply_notice")]
+    # 1.9.1.6 (owner point 281): Fallback is the list's own switch, on the Lanes card above
+    assert out == [[k, S.LINE[k]] for k in ("hedge_mode", "reply_notice")]
 
 
 def test_the_long_text_is_behind_the_toggle_and_closed_by_default():

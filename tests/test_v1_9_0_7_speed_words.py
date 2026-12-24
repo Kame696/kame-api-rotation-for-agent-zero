@@ -231,10 +231,10 @@ def test_the_switching_sentence_says_a_set_time_works_as_automatic_and_zero_is_o
     why = K.status_view()["fallback"]["why"]
     assert why.startswith("Switching: automatic - when your provider is busy, Agent Zero answers with the next model "
                           "below at once; the same when your model is out of today's quota or every key is resting")
-    assert why.endswith(" A set time other than 0 works as Automatic since 1.9.0.7."), why
+    assert why.endswith("is always tried first."), why        # 1.9.1.6 (owner point 281): no "set time" on screen
     _switch("timed", 0)
     view = K.status_view()["fallback"]
-    assert (view["state"], view["why"]) == ("off_by_zero", "Switching: off - your time is 0.")
+    assert (view["state"], view["why"]) == ("off_by_zero", "Fallback: off - turn it on with the switch of your list.")
     _switch("auto")
     assert "set time" not in K.status_view()["fallback"]["why"]
 

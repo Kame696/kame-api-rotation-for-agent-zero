@@ -31,9 +31,9 @@ def with_data(**extra):
 
 def test_quick_controls_are_the_settings_rows_in_hermes_order():
     out = run_store("await store.refresh(); return store.quickCards[0].rows.map(m => m.name);", loaded())
-    assert out == ["hedge_mode", "model_switch", "reply_notice"]
+    assert out == ["hedge_mode", "reply_notice"]      # 1.9.1.6 (owner point 281): Fallback's switch is on the Lanes card
     timed = run_store("await store.refresh(); return store.quickCards[0].rows.map(m => m.name);", loaded(model_switch="timed"))
-    assert timed == ["hedge_mode", "model_switch", "failover_after_seconds", "reply_notice"]
+    assert timed == ["hedge_mode", "reply_notice"]
 
 
 def test_quick_controls_draw_the_same_row_as_the_settings_tab():
@@ -109,14 +109,14 @@ def test_the_third_sentence_about_switching_is_the_hermes_sentence_with_the_host
         "Add some in the Fallback models tab and switching is automatic.")
     K.set_fallback_models("google/gemini-3.7-flash")
     K.set_model_switch("never")
-    assert K.status_view()["fallback"]["why"] == "Fallback: off - 'Fallback' is set to Never."
+    assert K.status_view()["fallback"]["why"] == "Fallback: off - turn it on with the switch of your list."
     K.set_model_switch("timed")
     K.set_failover_after(60)
     # 1.9.0.7: a set time other than 0 works as Automatic (Hermes ``state._fallback_view``, the same words); the
     # input is unchanged, the old "once you have waited 60 s" sentence promised a hand-over the core does not make
     why = K.status_view()["fallback"]["why"]
     assert why.startswith("Switching: automatic - when your provider is busy, Agent Zero answers") and \
-        why.endswith(" A set time other than 0 works as Automatic since 1.9.0.7."), why
+        why.endswith("is always tried first."), why      # 1.9.1.6 (owner point 281): no "set time" on screen
     K.set_model_switch("auto")
     K.set_no_model_fallback(True)
     try:
@@ -193,16 +193,8 @@ def test_right_now_says_what_hermes_says_idle_calling_rotated_waiting():
     assert "Right now" in PANEL and "x-show=\"$store.kamePanel.activity.kind !== 'idle'\"" not in PANEL
 
 
-def test_the_fallback_list_is_shown_inside_its_shelf_with_how_each_model_is_doing():
+def test_the_fallback_list_is_drawn_once_in_its_own_tab():
+    """1.8.3.0 to 1.9.1.5 also wrote it, with each model's keys, on the Settings tab (1.9.1.6, owner point 280)."""
     out = run_store("await store.refresh(); return store.fallbackList;", loaded(fallback_models="google/gemini-3.7-flash"))
-    assert out["why"].startswith("Switching: automatic - when your provider is busy, Agent Zero answers")
-    # 1.9.0.9 (owner point 90, 2026-12-07): the main model is numbered 0 in both ports; was [1, 2]
-    assert [e["n"] for e in out["entries"]] == [0, 1]
-    assert out["entries"][0]["yours"] is True and out["entries"][1]["yours"] is False
-    assert out["entries"][1]["state"] == "API Rotation has not served this model yet"
-    # 1.9.0.7: background jobs walked the list (H10). 1.9.0.9 (RULES P17, owner 2026-12-07): one lane per role, so
-    # they never use it and the utility has its own list; the input is unchanged
-    assert out["how"] == ("Change this list in the Fallback models tab. Background jobs never use it: the utility "
-                          "model has its own list there (Main model | Utility model).")
-    # 1.9.0.9 (owner point 94): the Fallback tab draws the list once, in its editor; the text stays on the Settings tab
-    assert PANEL.count("fallbackList.why") == 1
+    assert out == {"warning": "", "missing": []}
+    assert "fallbackList.why" not in PANEL and PANEL.count("fallbackList.warning") == 2, "one line: when to show it and what it says"

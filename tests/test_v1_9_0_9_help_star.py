@@ -24,7 +24,7 @@ def test_the_guide_says_one_key_per_project_and_the_lists_per_role():
 
 
 def test_the_star_is_in_the_panel_header_only():
-    head = PANEL[PANEL.index('<div class="kame-head">'):PANEL.index('<div class="kame-tabs">')]
+    head = PANEL[PANEL.index('<div class="kame-head">'):PANEL.index('<div class="kame-tabs"')]
     assert STAR in head and 'href="https://github.com/Kame696/kame-api-rotation-for-agent-zero"' in head
     assert 'rel="noopener noreferrer"' in head
     assert STAR not in CHIP, "the chip lives on Agent Zero's own screen"

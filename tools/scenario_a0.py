@@ -445,6 +445,9 @@ class Run:
         inv["internal_errors"] = int(errors()) if callable(errors) else 0
         inv["cache_requests"] = sum(1 for r in reqs if r.get("cache"))
         inv["cache400"] = sum(1 for r in reqs if r["outcome"] == "cache400")
+        refused = sorted((r["end"], r["entry"]) for r in reqs if r["outcome"] == "cache400")
+        inv["cache_after_refusal"] = sum(1 for r in reqs if r.get("cache") and any(
+            r["entry"] == entry and r["t"] > at for at, entry in refused))
         if self.mixed and self.calls:
             first_call = self.calls[0]
             sends = [r for r in reqs if r["host"] == 0 and r["entry"].startswith("other:")]

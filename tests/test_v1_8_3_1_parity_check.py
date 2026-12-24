@@ -10,6 +10,7 @@ needed each fail it.
 from __future__ import annotations
 
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -101,15 +102,29 @@ def test_a_changed_range_choice_group_or_advanced_flag_is_found(monkeypatch):
     def changed():
         rows, order = real()
         rows["hedge_max_legs"] = {**rows["hedge_max_legs"], "hi": 9}
-        rows["model_switch"] = {**rows["model_switch"], "choices": ["never", "auto", "timed"]}
-        rows["failover_after_seconds"] = {**rows["failover_after_seconds"], "advanced": True}
+        # 1.9.1.6 (owner point 281): model_switch and failover_after_seconds are on no screen now, so two that are
+        rows["first_token_wait"] = {**rows["first_token_wait"], "choices": ["off", "auto", "timed"]}
+        rows["stream_silence_timeout_seconds"] = {**rows["stream_silence_timeout_seconds"], "advanced": True}
         rows["reply_notice"] = {**rows["reply_notice"], "group": "speed"}
         return rows, order
 
     monkeypatch.setattr(P, "agent_zero_rows", changed)
     found = {(row["subject"], row["field"]) for row in P.check()["differences"]}
-    assert {("hedge_max_legs", "hi"), ("model_switch", "choices"), ("failover_after_seconds", "advanced"),
+    assert {("hedge_max_legs", "hi"), ("first_token_wait", "choices"), ("stream_silence_timeout_seconds", "advanced"),
             ("reply_notice", "group")} <= found, found
+
+
+@needs_hermes
+def test_what_is_on_no_screen_is_the_same_in_both():
+    """The check above compares what a screen shows; a setting hidden in one port only would slip past it."""
+    line = next(x for x in (P.HERMES / "settings.py").read_text(encoding="utf-8").splitlines() if x.startswith("HIDDEN"))
+    names = P.read_py_constants(P.HERMES / "settings.py")
+    theirs = {names[word] for word in re.findall(r"[A-Z][A-Z_]+", line) if word != "HIDDEN"}
+    line = next(x for x in (ROOT / "kame_settings.py").read_text(encoding="utf-8").splitlines() if x.startswith("HIDDEN"))
+    mine = set(re.findall(r'"([a-z_]+)"', line))
+    assert mine == {"key_reserve", "model_switch", "failover_after_seconds"}
+    known = set(re.findall(r"^([a-z_]+):", (ROOT / "default_config.yaml").read_text(encoding="utf-8"), re.M))
+    assert theirs & known == mine, "Hermes hides something Agent Zero shows, or the other way round"
 
 
 @needs_hermes

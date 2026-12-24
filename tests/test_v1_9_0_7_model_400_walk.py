@@ -140,7 +140,9 @@ def test_cache400_on_the_harness_answers_every_call_with_no_critical_error():
         assert line, proc.stdout[-1500:] + proc.stderr[-2000:]
         inv = json.loads(line[-1])["inv"]
         assert inv["critical"] == 0 and inv["died"] == 0, (seed, inv)
-        assert inv["cache400"] <= 1, "hydrogen is remembered after its first cache refusal"
+        # 1.9.1.6: until 1.9.1.4 this read "cache400 <= 1". The race of 1.9.1.5 may have two requests out when the first
+        # refusal arrives (seed 2: they left at 26.4 and 28.1 s, it came at 30.4); what is held is what is learned from it.
+        assert inv["cache_after_refusal"] == 0, "hydrogen is remembered after its first cache refusal"
         if seed in (0, 1):
             assert inv["answers"] == inv["calls"], (seed, inv)
         else:

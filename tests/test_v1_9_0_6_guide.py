@@ -8,7 +8,7 @@ PANEL = (Path(__file__).resolve().parents[1] / "webui" / "kame-panel.html").read
 
 
 def test_the_round_i_is_in_the_tab_bar_and_opens_the_guide():
-    tabs = PANEL[PANEL.index('<div class="kame-tabs">'):]
+    tabs = PANEL[PANEL.index('<div class="kame-tabs"'):]
     tabs = tabs[:tabs.index("</div>")]
     assert re.search(r'class="kame-info-tab".*?aria-label="How to install or configure".*?>i</button>', tabs, re.S)
     assert "$store.kamePanel.tab = 'guide'" in tabs

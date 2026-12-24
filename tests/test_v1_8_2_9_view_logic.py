@@ -214,7 +214,7 @@ def test_three_sentences_when_everything_is_fine():
     assert said["line1"].startswith("Ready — your next reply goes to gemini-3.5-flash (")
     assert "(2 of 2 keys ready)." in said["line1"]
     assert said["tone"] in ("good", "warn")
-    assert said["line3"].startswith("Next reply: ")
+    assert said["line3"] == "", "1.9.1.6 (owner point 280): the first sentence has just named that model"
 
 
 def test_a_wait_is_said_with_the_time_left_and_nothing_is_spent():

@@ -95,6 +95,11 @@
                 Fallback <span class="kame-rot-track" :class="p.fallbackOn ? 'kame-rot-track-on' : ''"><span class="kame-rot-knob"></span></span>
               </button>
             </div>
+            <div class="kame-rot-dots" x-show="p.dots.length">
+              <template x-for="d in p.dots" :key="d.id">
+                <span class="kame-rot-dotname"><span class="kame-rot-pdot" aria-hidden="true" :style="'background:' + d.colour"></span><span x-text="d.name"></span></span>
+              </template>
+            </div>
             <template x-for="m in p.rows" :key="m.identity">
               <div class="kame-rot-model">
                 <span class="kame-rot-idx" :class="m.index === 0 ? 'kame-rot-idx-0' : ''" x-text="m.index"></span>
@@ -107,6 +112,37 @@
             <div class="kame-rot-empty" x-show="!p.rows.length" x-text="p.lane === 'utility' ? 'No utility model set.' : 'No model yet.'"></div>
           </div>
         </template>
+
+        <!-- 1.9.1.6 (owner points 276, 278): the fallback presets saved in KAME, one line until clicked; the open list
+             ends with the way to make one. Agent Zero's own presets are chosen in its chat and stay out of this menu
+             (owner point 134) -->
+        <div class="kame-rot-section" x-show="p.hasLanes">
+          <button type="button" class="kame-rot-fold" :aria-expanded="$store.kameRotation.presetsOpen ? 'true' : 'false'"
+                  @click="$store.kameRotation.presetsOpen = !$store.kameRotation.presetsOpen">
+            <span class="kame-rot-cap">Fallback presets</span>
+            <span class="kame-rot-foldnow" x-text="p.presetNow"></span>
+            <span aria-hidden="true" x-text="$store.kameRotation.presetsOpen ? '\u25be' : '\u25b8'"></span>
+          </button>
+          <div class="kame-rot-presets" x-show="$store.kameRotation.presetsOpen">
+            <template x-for="f in p.fallbackPresets" :key="f.name">
+              <div class="kame-rot-preset">
+                <div class="kame-rot-presetline">
+                  <b x-text="f.name"></b>
+                  <span x-show="f.state" :class="f.state === 'changed' ? 'kame-rot-t-warn' : 'kame-rot-t-good'" x-text="f.state"></span>
+                  <span class="kame-rot-presettools">
+                    <button type="button" class="kame-rot-switch" x-show="!f.state || f.state === 'changed'" :disabled="$store.kameRotation.busyLane"
+                            title="Sets the lists of this preset; your main model stays" @click="$store.kameRotation.usePreset(f, true)">Fallbacks only</button>
+                    <button type="button" class="kame-rot-switch kame-rot-use" x-show="f.state !== 'in use'" :disabled="$store.kameRotation.busyLane"
+                            title="Sets your main model and every list of this preset" @click="$store.kameRotation.usePreset(f)">Use</button>
+                  </span>
+                </div>
+                <div class="kame-rot-presetchain" x-effect="$store.kameRotation.tip($el, f.ids.join('\n'))" x-text="f.line || 'no model'"></div>
+              </div>
+            </template>
+            <button type="button" class="kame-rot-newpreset" title="Save your main model and its fallbacks under a name"
+                    @click="$store.kameRotation.createPreset(); ensureModalOpen('/plugins/api_rotation_by_kame/webui/main.html')">+ Create a preset</button>
+          </div>
+        </div>
 
         <!-- 1.9.1.1 (owner point 119): the last replies are back in the menu - clock, model, the model it answered
              for, first word / total -->
@@ -166,6 +202,19 @@
   .kame-rot-switch { font-size: .75rem; border: 1px solid var(--color-border, #555); border-radius: .4rem;
     background: transparent; color: var(--color-text); padding: .15rem .45rem; cursor: pointer; }
   .kame-rot-switch-on { border-color: #38bdf8; }
+  /* 1.9.1.6: the fallback presets */
+  .kame-rot-presets { max-height: 11rem; overflow-y: auto; }
+  .kame-rot-preset { margin-top: .4rem; font-size: .76rem; }
+  .kame-rot-presetline { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .kame-rot-presettools { display: inline-flex; gap: .3rem; margin-left: auto; }
+  .kame-rot-presetchain { margin-top: .15rem; font-family: var(--font-family-code); font-size: .68rem; opacity: .7;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kame-rot-use { border-color: #10b981; }
+  .kame-rot-fold { display: flex; align-items: baseline; gap: .5rem; width: 100%; padding: 0; border: 0; background: transparent;
+    color: var(--color-text); cursor: pointer; text-align: left; font-size: .74rem; }
+  .kame-rot-foldnow { flex: 1 1 auto; min-width: 0; text-align: right; opacity: .75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .kame-rot-newpreset { margin-top: .5rem; padding: 0; border: 0; background: transparent; color: #38bdf8; font-size: .76rem; cursor: pointer; }
+  .kame-rot-newpreset:hover { text-decoration: underline; }
   .kame-rot-anchor {
     position: static;
     display: flex;
@@ -308,6 +357,9 @@
   .kame-rot-rfor { opacity: .6; }
   .kame-rot-rtimes { flex: none; font-variant-numeric: tabular-nums; opacity: .85; }
   .kame-rot-mring svg { width: 100%; height: 100%; display: block; }
+  .kame-rot-dots { display: flex; flex-wrap: wrap; gap: .2rem .8rem; margin: .3rem 0 .1rem; font-size: .7rem; opacity: .8; }
+  .kame-rot-dotname { display: inline-flex; align-items: center; gap: .3rem; }
+  .kame-rot-pdot { width: .5rem; height: .5rem; border-radius: 50%; }
   .kame-rot-mname {
     flex: 1 1 auto;
     min-width: 0;
@@ -382,6 +434,9 @@
       width: min(18rem, calc(100vw - 3rem));
     }
   }
+  /* 1.9.1.6 (owner point 280): opened from Agent Zero's "More controls" it is placed on the screen by Agent Zero, so on a
+     phone it may take the whole width and the models' names are read to the end */
+  .kame-rot-popover.overflow-panel { width: min(23rem, calc(100vw - 1rem)) !important; }
   .light-mode .kame-rot-popover {
     background: var(--color-panel);
     box-shadow: 0 4px 14px rgba(0, 0, 0, .12);

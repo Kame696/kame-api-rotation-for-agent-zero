@@ -41,9 +41,11 @@ def test_one_key_not_yet_denied_keeps_the_reply_going():
     assert K._kame_walk_hopeless(_Call(), _entries(), _Ledger(), set(), denied) is None
 
 
-def test_two_statuses_are_not_one_refusal():
+def test_two_statuses_end_it_as_one_does():
+    # until 1.9.1.5 this said "not one refusal": the reply then waited for ever with nothing asked, for a denied key is
+    # never asked again in its reply (review of 1.9.1.6, A2). The keys and refusals are the same; what is promised changed.
     denied = {(M38, KEYS[0]): 403, (M38, KEYS[1]): 403, (M37, KEYS[2]): 401}
-    assert K._kame_walk_hopeless(_Call(), _entries(), _Ledger(), set(), denied) is None
+    assert K._kame_walk_hopeless(_Call(), _entries(), _Ledger(), set(), denied) == "every key refused this model"
 
 
 if __name__ == "__main__":

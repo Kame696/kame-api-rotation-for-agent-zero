@@ -146,6 +146,36 @@ class _Headers(dict):
         return super().__contains__(str(key).lower())
 
 
+def _strings(node):
+    if isinstance(node, dict):
+        for value in node.values():
+            yield from _strings(value)
+    elif isinstance(node, (list, tuple)):
+        for value in node:
+            yield from _strings(value)
+    elif isinstance(node, str) and node.strip():
+        yield node.strip()
+
+
+def _only_placeholders(body):
+    """1.9.1.6: every string of the documented body is a "<text>" stand-in. The words the page gives are then only in
+    ``message_template``; 37 rows were graded without them."""
+    found = list(_strings(body))
+    return bool(found) and all(s.startswith("<") and s.endswith(">") for s in found)
+
+
+#: 1.9.1.6: a limit on the key and one on the account hold the same thing here, every model of that key: the engine
+#: has one word for both.
+_WHOLE_KEY = frozenset({"account", "credential"})
+
+
+def _scope_agrees(expected, produced):
+    if expected in _WHOLE_KEY:
+        return produced in _WHOLE_KEY
+    # "unknown" is no claim, and silence acts on the one model that was refused (RULES P6).
+    return produced == "model"
+
+
 def build_exception(row):
     name = str(row.get("exception_type") or "APIStatusError")
     cls = type(name, (Exception,), {})
@@ -154,6 +184,8 @@ def build_exception(row):
     if isinstance(body, (dict, list)):
         text = json.dumps(body)
         message = f"Error code: {status} - {body!r}" if status is not None else str(row.get("message_template") or text)
+        if _only_placeholders(body) and row.get("message_template"):
+            message = f"Error code: {status} - {row['message_template']}"
     else:
         text = str(body or "")
         message = str(row.get("message_template") or text or name)
@@ -168,6 +200,8 @@ def build_exception(row):
         if isinstance(code, str) and code.strip():
             exc.code = code.strip()
     exc.response = types.SimpleNamespace(text=text, status_code=status, headers=_Headers(row.get("headers") or {}))
+    if row.get("url"):  # the documented address, for a code that means that only there
+        exc.request = types.SimpleNamespace(url=row["url"])
     return exc
 
 
@@ -185,12 +219,16 @@ def build_litellm_exception(row):
     cls = type(name, (Exception,), {})
     body = row.get("body")
     text = json.dumps(body) if isinstance(body, (dict, list)) else str(body or row.get("message_template") or "")
+    if isinstance(body, (dict, list)) and _only_placeholders(body) and row.get("message_template"):
+        text = str(row["message_template"])
     provider = str(row.get("provider") or "x").split(" ", 1)[0].split("(", 1)[0].strip().title().replace("-", "")
     exc = cls(f"litellm.{name}: {provider}Exception - {text}")
     if isinstance(status, int):
         exc.status_code = status
     exc.llm_provider = provider.lower()
     exc.response = types.SimpleNamespace(text=text, status_code=status, headers=_Headers(row.get("headers") or {}))
+    if row.get("url"):  # the documented address, for a code that means that only there
+        exc.request = types.SimpleNamespace(url=row["url"])
     return exc
 
 
@@ -228,7 +266,9 @@ def run_row(K, row, shape="sdk"):
     except (TypeError, ValueError):
         hold = None
     return {"terminal": False, "kind": kind, "hold_s": hold,
-            "scope": seen.get("scope") or "", "window": seen.get("window") or ""}
+            # 1.9.1.6: what the engine was told; with no reach told, only the refused model rests.
+            "scope": ("account" if seen.get("scope") == "account" else "per_model") if seen else "",
+            "window": seen.get("window") or ""}
 
 
 def grade(row, out):
@@ -250,7 +290,8 @@ def grade(row, out):
             # Agent Zero has no host-owned recovery to defer to: handing the error
             # back is the same act as raising it.
             expected = "raise_to_host"
-        agree[field] = None if expected in (None, "", "unclear") else produced[field] == expected
+        same = _scope_agrees(expected, produced[field]) if field == "scope" else produced[field] == expected
+        agree[field] = None if expected in (None, "", "unclear") else same
     stated = row.get("stated_seconds")
     if isinstance(stated, (int, float)) and produced["action"] == "rotate_key":
         expected_hold = min(float(stated), 3600.0)

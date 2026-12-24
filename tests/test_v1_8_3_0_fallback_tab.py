@@ -3,7 +3,8 @@
 Fallback is not a number of seconds, it is a choice: Automatic / Set time / Never, the seconds only under
 "Set time" (Hermes' Settings tab, and Agent Zero's since 1.8.2.8). The Fallback models tab used to keep a
 second, contradicting field "Switch to the next model after (seconds)". Now the tab shows the SAME shelf,
-drawn by the same markup from the same data, above the list editor. The page logic runs in node against the
+drawn by the same markup from the same data, above the list editor (1.9.1.6, owner point 279: the list and its
+presets come first, the settings after them). The page logic runs in node against the
 real status report (`tests/js/hooks.mjs`); the markup is checked in the file.
 """
 from __future__ import annotations
@@ -40,7 +41,7 @@ def test_the_fallback_tab_draws_the_shelf_with_the_markup_of_the_settings_tab():
     # Until 1.9.0.8 the Fallback tab copied the Settings tab's markup. 1.9.0.9 (owner points 94, 100, approved mockup
     # audit/2026-12-07-ui-review-mockups/a0.png) draws the same card, from the same data and save path (the data
     # tests below), one line per setting with its long text behind "i", so the list is not pushed down the page.
-    settings_markup = card_block("$store.kamePanel.settingCards")
+    settings_markup = card_block("$store.kamePanel.settingsTabCards")
     fallback_markup = card_block("$store.kamePanel.fallbackCards")
     assert '<template x-for="m in card.rows" :key="m.name">' in settings_markup
     assert '<template x-for="m in card.rows" :key="m.name">' in fallback_markup
@@ -48,12 +49,18 @@ def test_the_fallback_tab_draws_the_shelf_with_the_markup_of_the_settings_tab():
                   "'When to change it: ' + m.when", "$store.kamePanel.save(m.name, c)", "$store.kamePanel.reset(m.name)"):
         assert piece in fallback_markup, piece
     fallback = PANEL.split("<!-- ===== Fallback models ===== -->", 1)[1].split("<!-- ===== Events", 1)[0]
-    assert fallback.index("fallbackCards") < fallback.index("kame-fb-row"), "above the list editor"
+    # 1.9.1.6 (owner points 279, 280): what a person comes for comes first - the list, the presets that save it, then
+    # the fine settings (they stood above the list from 1.8.3.0 to 1.9.1.5)
+    order = [fallback.index(word) for word in ("kame-fb-row", "Fallback presets</div>", "fallbackCards")]
+    assert order == sorted(order), order
 
 
-def test_the_shelf_does_not_offer_to_open_the_tab_it_is_on():
-    assert "card.shows_fallback &amp;&amp; $store.kamePanel.tab !== 'fallback'" in card_block("$store.kamePanel.settingCards")
-    assert "shows_fallback" not in card_block("$store.kamePanel.fallbackCards")
+def test_the_shelf_is_on_the_fallback_tab_only():
+    """1.9.1.6 (owner point 280): the Settings tab repeated the shelf and the whole list, with a button to this tab;
+    Hermes' has had neither since 1.9.0.9."""
+    assert "shows_fallback" not in PANEL and "fallbackList.entries" not in PANEL
+    out = run_store("await store.refresh(); return [store.settingsTabCards.map(c => c.id), store.fallbackCards.map(c => c.id)];", loaded())
+    assert "extra" not in out[0] and "speed" in out[0] and out[1] == ["extra"]
 
 
 def test_the_intro_names_the_main_model_rule_and_the_old_wording_is_gone():
@@ -74,24 +81,12 @@ def test_the_intro_names_the_main_model_rule_and_the_old_wording_is_gone():
 
 # -- the data -------------------------------------------------------------------------------------
 
-def test_fallback_is_three_buttons_in_hermes_order_and_the_seconds_wait_for_set_time():
-    out = run_store(
-        "await store.refresh();"
-        "const [card] = store.fallbackCards; const m = card.rows.find(r => r.name === 'model_switch');"
-        "return { id: card.id, title: card.title, rows: card.rows.map(r => r.name),"
-        "        buttons: store.choicesOf(m).map(c => store.choiceLabel(m, c)) };", loaded())
-    assert out["title"] == "If your model cannot answer"
-    assert out["buttons"] == ["Automatic", "Set time", "Never"]
-    assert out["rows"] == ["model_switch", "reply_notice"], "no seconds under Automatic, and the advanced two wait to be asked"
-
-
-def test_the_seconds_appear_under_set_time_and_only_there():
-    timed = run_store("await store.refresh(); return store.fallbackCards[0].rows.map(r => r.name);",
-                      loaded(model_switch="timed"))
-    assert timed == ["model_switch", "failover_after_seconds", "reply_notice"]
-    never = run_store("await store.refresh(); return store.fallbackCards[0].rows.map(r => r.name);",
-                      loaded(model_switch="never"))
-    assert "failover_after_seconds" not in never
+def test_fallback_is_no_row_the_switch_of_the_list_says_it():
+    """1.9.1.6 (owner point 281): Automatic / Set time / Never and its seconds left the page; the list has one switch."""
+    names = "await store.refresh(); store.showAdvanced = SHOWN; return store.fallbackCards[0].rows.map(r => r.name);"
+    for mode in ("auto", "timed", "never"):
+        assert run_store(names.replace("SHOWN", "false"), loaded(model_switch=mode)) == ["reply_notice"], mode
+        assert not {"model_switch", "failover_after_seconds"} & set(run_store(names.replace("SHOWN", "true"), loaded(model_switch=mode)))
 
 
 def test_the_advanced_two_follow_the_advanced_rule():
@@ -101,7 +96,7 @@ def test_the_advanced_two_follow_the_advanced_rule():
         "await store.refresh(); store.showAdvanced = true;"
         "return [store.fallbackCards[0].rows.map(r => r.name), store.settingCards.find(c => c.id === 'extra').rows.map(r => r.name)];",
         loaded())
-    assert sorted(shown[0]) == ["max_total_wait_seconds", "model_switch", "never_fall_back_to_another_model", "reply_notice"]
+    assert sorted(shown[0]) == ["max_total_wait_seconds", "never_fall_back_to_another_model", "reply_notice"]
     assert shown[0] == shown[1], "the same rows in the same order as the Settings tab"
     changed = run_store("await store.refresh(); return store.fallbackCards[0].rows.map(r => r.name);",
                         loaded(max_total_wait_seconds=600))

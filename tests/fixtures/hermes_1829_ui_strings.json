@@ -30,8 +30,6 @@
       "title": "If your model cannot answer",
       "note": "When your provider is busy, every key of your model is resting, or a reply takes too long.",
       "keys": [
-        "model_switch",
-        "failover_after_seconds",
         "reply_notice",
         "live_chat_line",
         "max_total_wait_seconds",
@@ -109,60 +107,6 @@
     "disabled": "rotation_disabled"
   },
   "settings": [
-    {
-      "key": "model_switch",
-      "kind": "string",
-      "title": "Fallback",
-      "help": "Uses the fallback models you set in Hermes (hermes fallback add), as one big pool where your best model always comes first. Every reply starts on your best model and uses all of its keys. Your next model is asked at once when your model says it is busy, is out of today's quota or has every key resting, and beside a reply that is late; the first to answer is shown. Automatic: late is about twice the model's usual first word, at most 22 s (30 s for a model that thinks), learned on this computer (6 s before it is measured, 12 s for a model that thinks). Set time: since 1.9.0.7 the same as Automatic, except a time of 0, which turns switching off as Never. Never: always wait for this model's keys. The next reply starts on your best model again; one API Rotation knows is still busy or resting is passed down without spending a request. Nothing switches after part of an answer is on screen.",
-      "when": "Leave on Automatic. Never if you would rather always wait for the model you picked.",
-      "detail": "Uses the fallback models you set in Hermes (hermes fallback add), as one big pool where your best model always comes first. Every reply starts on your best model and uses all of its keys. Your next model is asked at once when your model says it is busy, is out of today's quota or has every key resting, and beside a reply that is late; the first to answer is shown. Automatic: late is about twice the model's usual first word, at most 22 s (30 s for a model that thinks), learned on this computer (6 s before it is measured, 12 s for a model that thinks). Set time: since 1.9.0.7 the same as Automatic, except a time of 0, which turns switching off as Never. Never: always wait for this model's keys. The next reply starts on your best model again; one API Rotation knows is still busy or resting is passed down without spending a request. Nothing switches after part of an answer is on screen.",
-      "impact": "high",
-      "advanced": false,
-      "units": "",
-      "min": null,
-      "max": null,
-      "step": null,
-      "off_or_at_least": null,
-      "consequential": false,
-      "default": "auto",
-      "env": "KAME_MODEL_SWITCH",
-      "group": "extra",
-      "choice_order": [
-        "auto",
-        "timed",
-        "never"
-      ],
-      "choice_labels": {
-        "auto": "Automatic",
-        "timed": "Set time",
-        "never": "Never"
-      },
-      "choice_help": {},
-      "choice_footnote": ""
-    },
-    {
-      "key": "failover_after_seconds",
-      "kind": "number",
-      "title": "Fallback after (seconds)",
-      "help": "Only with Fallback set to 'Set time'. Since 1.9.0.7 only 0 is read: it keeps every reply on the model you picked. Any other number works as Automatic.",
-      "when": "Rarely. Since 1.9.0.7 only 0 matters: it turns switching off, as Never.",
-      "detail": "Works only when you have set fallback models in Hermes (hermes fallback add); with no list nothing ever switches. Read only with Fallback set to 'Set time', and since 1.9.0.7 only as 0: a time of 0 keeps every reply on the model you picked, as Never. Any other number works as Automatic: your next model is asked beside a late reply at a time API Rotation learns from the model. API Rotation itself never chooses a model.",
-      "impact": "medium",
-      "advanced": false,
-      "units": "seconds",
-      "min": 0.0,
-      "max": 3600.0,
-      "step": null,
-      "off_or_at_least": null,
-      "consequential": false,
-      "default": 60.0,
-      "env": "KAME_FAILOVER_AFTER",
-      "group": "extra",
-      "choice_order": null,
-      "choice_labels": {},
-      "choice_help": {},
-      "choice_footnote": ""
-    },
     {
       "key": "reply_notice",
       "kind": "string",
@@ -295,7 +239,7 @@
         "adaptive": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.",
         "max": "When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent."
       },
-      "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. On free keys (the provider told their daily limit) a silent reply also asks other models of your list, or other keys of the same one, the likeliest to answer first, as long as the day has requests to spare: sixteen at most - the line below shows what was really spent."
+      "choice_footnote": "It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. On free keys (the provider told their daily limit) a silent reply also asks other models of your list, or other keys of the same one, the likeliest to answer first, and when your model is sometimes very late one or two of them leave together with the reply, as long as the day has requests to spare: sixteen at most, not counting one refused for its quota - the line below shows what was really spent."
     },
     {
       "key": "first_token_wait",
@@ -700,9 +644,9 @@
       "key": "unsized_throttle_backoff",
       "kind": "flag",
       "title": "Short ladder: bare RESOURCE_EXHAUSTED",
-      "help": "Applies to one error only: an HTTP 429 whose structured status is RESOURCE_EXHAUSTED and that carries no retry number and no quotaId (Gemini's bare refusal). On, that key rests 1s, then 2, 4, 8, 16, 32... on each consecutive repeat on the same key and model, up to the cap below, instead of the flat rest. Every other throttle keeps the flat rest. It resets to 1s the moment that key answers, or when a refusal carries a number the provider stated; a stated number is never multiplied. In real use it made fewer calls per minute than the flat rest (24 against 29) without answering less. Off restores the flat rest exactly.",
-      "when": "Keep on. It retries a bare 'rate limit' after 1, 2, 4… seconds instead of a fixed wait.",
-      "detail": "Applies to one error only: an HTTP 429 whose structured status is RESOURCE_EXHAUSTED and that carries no retry number and no quotaId (Gemini's bare refusal). On, that key rests 1s, then 2, 4, 8, 16, 32... on each consecutive repeat on the same key and model, up to the cap below, instead of the flat rest. Every other throttle keeps the flat rest. It resets to 1s the moment that key answers, or when a refusal carries a number the provider stated; a stated number is never multiplied. In real use it made fewer calls per minute than the flat rest (24 against 29) without answering less. Off restores the flat rest exactly.",
+      "help": "Applies to one error only: an HTTP 429 whose structured status is RESOURCE_EXHAUSTED and that carries no retry number and no quotaId (Gemini's bare refusal). On, each consecutive repeat on the same key and model doubles that key's rest: 1s, then 2, 4, 8, 16, 32... up to the cap below, and never less than 'Rest after an unsized throttle'. With that rest at its 30s default the key rests 30s for the first five refusals in a row, then 32 and 64; with it at 0 it rests 1, 2, 4... It resets the moment that key answers, or when a refusal carries a number the provider stated; a stated number is never multiplied. Every other throttle keeps the flat rest. Off, the rest never grows.",
+      "when": "Keep on. A key refused again and again with a bare 'rate limit' rests a little longer each time.",
+      "detail": "Applies to one error only: an HTTP 429 whose structured status is RESOURCE_EXHAUSTED and that carries no retry number and no quotaId (Gemini's bare refusal). On, each consecutive repeat on the same key and model doubles that key's rest: 1s, then 2, 4, 8, 16, 32... up to the cap below, and never less than 'Rest after an unsized throttle'. With that rest at its 30s default the key rests 30s for the first five refusals in a row, then 32 and 64; with it at 0 it rests 1, 2, 4... It resets the moment that key answers, or when a refusal carries a number the provider stated; a stated number is never multiplied. Every other throttle keeps the flat rest. Off, the rest never grows.",
       "impact": "medium",
       "advanced": true,
       "units": "",
@@ -723,9 +667,9 @@
       "key": "unsized_throttle_rest_seconds",
       "kind": "number",
       "title": "Rest after an unsized throttle",
-      "help": "How long a credential rests after a per-minute or rate-limit refusal that never once named a number - no retry hint, no window. Measured on real traffic: a refused key retried within 30s answered 0 of 73 times, and over the whole recorded corpus 30s avoids 388 of 413 avoidable refused calls while delaying 6 answers - the best return of any rest tried. Set to 0 to offer the credential again immediately instead. Clamped to 0-300; past 300 this is no longer an unsized throttle's business.",
-      "when": "Rarely. The wait for a rate limit that states no time, when the ladder is off.",
-      "detail": "How long a credential rests after a per-minute or rate-limit refusal that never once named a number - no retry hint, no window. Measured on real traffic: a refused key retried within 30s answered 0 of 73 times, and over the whole recorded corpus 30s avoids 388 of 413 avoidable refused calls while delaying 6 answers - the best return of any rest tried. Set to 0 to offer the credential again immediately instead. Clamped to 0-300; past 300 this is no longer an unsized throttle's business.",
+      "help": "How long a credential rests after a per-minute or rate-limit refusal that never once named a number - no retry hint, no window. Measured on real traffic: a refused key retried within 30s answered 0 of 73 times, and over the whole recorded corpus 30s avoids 388 of 413 avoidable refused calls while delaying 6 answers - the best return of any rest tried. Set to 0 to offer the credential again immediately instead (Gemini's bare RESOURCE_EXHAUSTED then follows the short ladder: 1, 2, 4... seconds). Clamped to 0-300; past 300 this is no longer an unsized throttle's business.",
+      "when": "Rarely. The wait for a rate limit that states no time. 0 tries Gemini's bare refusal after 1, 2, 4… seconds.",
+      "detail": "How long a credential rests after a per-minute or rate-limit refusal that never once named a number - no retry hint, no window. Measured on real traffic: a refused key retried within 30s answered 0 of 73 times, and over the whole recorded corpus 30s avoids 388 of 413 avoidable refused calls while delaying 6 answers - the best return of any rest tried. Set to 0 to offer the credential again immediately instead (Gemini's bare RESOURCE_EXHAUSTED then follows the short ladder: 1, 2, 4... seconds). Clamped to 0-300; past 300 this is no longer an unsized throttle's business.",
       "impact": "low",
       "advanced": true,
       "units": "seconds",
@@ -746,9 +690,9 @@
       "key": "unsized_backoff_max_seconds",
       "kind": "number",
       "title": "Where the ladder stops",
-      "help": "The longest rest the bare RESOURCE_EXHAUSTED ladder above will reach. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64: the fastest measured recovery for this error is 23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to 3600 for the uncapped doubling (1, 2, 4 ... up to an hour). The ceiling on any hold still bounds it. Clamped to 1-3600.",
-      "when": "Rarely. Where the 1, 2, 4… ladder stops.",
-      "detail": "The longest rest the bare RESOURCE_EXHAUSTED ladder above will reach. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64: the fastest measured recovery for this error is 23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to 3600 for the uncapped doubling (1, 2, 4 ... up to an hour). The ceiling on any hold still bounds it. Clamped to 1-3600.",
+      "help": "The longest rest the bare RESOURCE_EXHAUSTED ladder above will reach. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64 (the steps under 'Rest after an unsized throttle' last as long as that rest): the fastest measured recovery for this error is 23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to 3600 for the uncapped doubling, up to an hour. The ceiling on any hold still bounds it. Clamped to 1-3600.",
+      "when": "Rarely. Where the growing rest stops.",
+      "detail": "The longest rest the bare RESOURCE_EXHAUSTED ladder above will reach. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64 (the steps under 'Rest after an unsized throttle' last as long as that rest): the fastest measured recovery for this error is 23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to 3600 for the uncapped doubling, up to an hour. The ceiling on any hold still bounds it. Clamped to 1-3600.",
       "impact": "low",
       "advanced": true,
       "units": "seconds",
@@ -1054,1328 +998,1312 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2602
+      "hermes_line": 2798
     },
     {
       "hermes": "What API Rotation did",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2646
+      "hermes_line": 2843
     },
     {
       "hermes": "Quick controls",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2857
+      "hermes_line": 3053
     },
     {
       "hermes": "Getting started",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5572
+      "hermes_line": 5933
     },
     {
       "hermes": "Nothing to report: every reply went straight out.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2714
+      "hermes_line": 2911
     },
     {
       "hermes": "No replies yet.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2707
+      "hermes_line": 2904
     },
     {
       "hermes": "Waiting for your keys. Nothing went wrong on your side.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2711
+      "hermes_line": 2908
     },
     {
       "hermes": "A star helps others find it.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2736
+      "hermes_line": 2933
     },
     {
       "hermes": "Why?",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3060
+      "hermes_line": 3263
     },
     {
       "hermes": "All events →",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2693
+      "hermes_line": 2890
     },
     {
       "hermes": "All settings →",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2863
+      "hermes_line": 3057
     },
     {
-      "hermes": "The three you may want to change often. Everything else is in Settings.",
+      "hermes": "The two you may want to change often. Everything else is in Settings.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2857
+      "hermes_line": 3053
     },
     {
       "hermes": "Wake this model",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2539
+      "hermes_line": 2730
     },
     {
       "hermes": "Try this model now",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2551
+      "hermes_line": 2742
     },
     {
       "hermes": "Wake it",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2532
+      "hermes_line": 2723
     },
     {
       "hermes": "Its keys start again as if never tried; a key that is really spent is refused again. No key is deleted.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2518
+      "hermes_line": 2709
     },
     {
-      "hermes": "In the order of your fallback list: API Rotation starts every reply on your model (0), and goes down the list when a model is busy, slow or out of quota.",
+      "hermes": "In the order of your fallback list: API Rotation starts on your model (0) while it answers well, and goes down the list when a model is busy, slow or out of quota.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2600
+      "hermes_line": 2793
     },
     {
       "hermes": "One ring per provider and model. A key spent on one model keeps its allowance on another.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2601
+      "hermes_line": 2796
     },
     {
       "hermes": "Also used by background jobs",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2607
+      "hermes_line": 2804
     },
     {
       "hermes": "Background jobs and your quota",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2824
+      "hermes_line": 3021
     },
     {
       "hermes": "Titles, summaries and other side jobs spend the same per-model quota as your chats.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2823
+      "hermes_line": 3020
     },
     {
       "hermes": "Nothing wrong.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2092
+      "hermes_line": 2260
     },
     {
       "hermes": "Every model is busy — API Rotation keeps asking, your best first, until one answers.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2108
+      "hermes_line": 2277
     },
     {
       "hermes": "No model can answer right now — API Rotation waits for the first key to come back.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2109
+      "hermes_line": 2278
     },
     {
       "hermes": "Nothing is ready right now — see the models below.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2028
+      "hermes_line": 2188
     },
     {
       "hermes": "Answering now",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2001
+      "hermes_line": 2158
     },
     {
       "hermes": "Everything works without changing anything here. Changes apply on the next message and survive restarts.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4339
+      "hermes_line": 4678
     },
     {
       "hermes": "API Rotation settings · all at their defaults",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4341
+      "hermes_line": 4680
     },
     {
       "hermes": "Reset to defaults",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4363
+      "hermes_line": 4737
     },
     {
       "hermes": "Clear pool",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4368
+      "hermes_line": 4727
     },
     {
       "hermes": "Clear events",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4383
+      "hermes_line": 4732
     },
     {
       "hermes": "Hide advanced settings",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4392
+      "hermes_line": 4706
     },
     {
       "hermes": "Reset everything",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4407
+      "hermes_line": 4755
     },
     {
       "hermes": "Clear the pool",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4420
+      "hermes_line": 4768
     },
     {
       "hermes": "Settings that are already tuned or only one unusual setup needs. Hidden unless you changed them.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4388
+      "hermes_line": 4702
     },
     {
       "hermes": "Hide these switches",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3490
+      "hermes_line": 3693
     },
     {
       "hermes": "Empties the event list on the Events page. Nothing else changes.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4382
+      "hermes_line": 4731
     },
     {
       "hermes": "Only clears rotation and quarantine; it does not delete any key.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4367
+      "hermes_line": 4726
     },
     {
       "hermes": "Last replies",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5260
+      "hermes_line": 5620
     },
     {
       "hermes": "Right now",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6108
+      "hermes_line": 6472
     },
     {
       "hermes": "This Hermes process",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6120
+      "hermes_line": 6484
     },
     {
       "hermes": "Keys asked together",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6133
+      "hermes_line": 6497
     },
     {
       "hermes": "Still waiting",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5161
+      "hermes_line": 5521
     },
     {
       "hermes": "Power: how much this changes what you notice. High = every conversation, Medium = one situation, Low = fine-tuning.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3028
+      "hermes_line": 3229
     },
     {
       "hermes": "When to change it: ",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2992
+      "hermes_line": 3192
     },
     {
       "hermes": "Reset every setting?",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4416
+      "hermes_line": 4764
     },
     {
       "hermes": "Clear the pool?",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4428
+      "hermes_line": 4776
     },
     {
       "hermes": "Every key starts again as if it had never been tried: cooldowns, quarantines and the request history are forgotten. This does not delete any key, and a key that is genuinely spent will simply be refused again.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4423
+      "hermes_line": 4771
     },
     {
       "hermes": "Turn it on",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3163
+      "hermes_line": 3366
     },
     {
       "hermes": "This API Rotation reports no settings.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3503
+      "hermes_line": 3706
     },
     {
       "hermes": "Not sorted into any of the groups above.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3585
+      "hermes_line": 3787
     },
     {
       "hermes": "empty = not used",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3438
+      "hermes_line": 3641
     },
     {
       "hermes": "Saving…",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4330
+      "hermes_line": 4670
     },
     {
       "hermes": "Nothing anywhere mentions this one, so the built-in default is in force.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2901
+      "hermes_line": 3095
     },
     {
       "hermes": "is set in the environment, which outranks everything else.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2898
+      "hermes_line": 3092
     },
     {
       "hermes": "This one counts whole things, so it takes a whole number.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 423
+      "hermes_line": 426
     },
     {
       "hermes": "anything shorter fires while a healthy provider is still connecting.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 427
+      "hermes_line": 430
     },
     {
       "hermes": "This is the switch people reach for when they suspect API Rotation of breaking something — it is reversible, and nothing is uninstalled.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 3166
+      "hermes_line": 3369
     },
     {
       "hermes": "Show the ",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 3490
+      "hermes_line": 3693
     },
     {
       "hermes": "Reading this list",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5382
+      "hermes_line": 5742
     },
     {
       "hermes": "The background calls Hermes makes on its own",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5193
+      "hermes_line": 5553
     },
     {
       "hermes": "Each word on this list, and what it means.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5382
+      "hermes_line": 5742
     },
     {
       "hermes": "API Rotation rotating",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5331
+      "hermes_line": 5691
     },
     {
       "hermes": "providers refusing",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5340
+      "hermes_line": 5700
     },
     {
       "hermes": "Rotations, recoveries, continued answers and waits — the plugin doing its job.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5333
+      "hermes_line": 5693
     },
     {
       "hermes": "What the providers said. A refusal here is not a fault in API Rotation; it is what API Rotation is for.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5342
+      "hermes_line": 5702
     },
     {
       "hermes": "Everything in the buffer, newest first.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5324
+      "hermes_line": 5684
     },
     {
       "hermes": "Every background call in the buffer, newest first.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5209
+      "hermes_line": 5569
     },
     {
       "hermes": "all tasks",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5207
+      "hermes_line": 5567
     },
     {
       "hermes": "What went wrong",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4610
+      "hermes_line": 4957
     },
     {
       "hermes": "What the provider actually sent, with anything key-shaped removed before it was stored.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5006
+      "hermes_line": 5366
     },
     {
       "hermes": "Click to see what the provider actually said.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4818
+      "hermes_line": 5178
     },
     {
       "hermes": "see the error",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4906
+      "hermes_line": 5266
     },
     {
       "hermes": "Keys appear as fingerprints: a hash, never a prefix of the key itself. Provider error text is scrubbed before it is written down, because a provider can quote your own prompt back inside an error.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5308
+      "hermes_line": 5668
     },
     {
       "hermes": "The model that wrote each of the last replies of your conversation (each step of a reply that uses tools is a reply of its own), the time to its first word and in total. A model from your fallback list says which model it answered for.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5257
+      "hermes_line": 5617
     },
     {
       "hermes": "Nothing of that kind yet.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5370
+      "hermes_line": 5730
     },
     {
       "hermes": "Nothing recorded yet. Every rotation, refusal, cut answer and continuation appears here as it happens.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5371
+      "hermes_line": 5731
     },
     {
       "hermes": "API Rotation is running and has not been asked to route a call yet in this process.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5063
+      "hermes_line": 5423
     },
     {
       "hermes": "An empty list above means nothing failed.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5066
+      "hermes_line": 5426
     },
     {
       "hermes": "Everything below is what it last knew, not what is happening now.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5060
+      "hermes_line": 5420
     },
     {
       "hermes": "API Rotation keeps trying, as configured.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5165
+      "hermes_line": 5525
     },
     {
       "hermes": "Auxiliary model calls",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5197
+      "hermes_line": 5557
     },
     {
       "hermes": "Click a task to see only its calls.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5193
+      "hermes_line": 5553
     },
     {
       "hermes": "They share the same keys and the same pools as the chat (one pool per provider and model), so this is only a separate view, never a separate rotation.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5193
+      "hermes_line": 5553
     },
     {
       "hermes": "Naming this chat",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4713
+      "hermes_line": 5072
     },
     {
       "hermes": "Shrinking a long conversation",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4714
+      "hermes_line": 5074
     },
     {
       "hermes": "The key this call went out on answered, first time.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4516
+      "hermes_line": 4863
     },
     {
       "hermes": "The provider refused this key for THIS model only",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4519
+      "hermes_line": 4866
     },
     {
       "hermes": "The provider said this is not a valid credential. Replace it — waiting will not repair one.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4520
+      "hermes_line": 4867
     },
     {
       "hermes": "This key was rested for a minute or more before it will be offered again.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4521
+      "hermes_line": 4868
     },
     {
       "hermes": "A key answered after API Rotation had already rotated at least once. The rotation worked.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4522
+      "hermes_line": 4869
     },
     {
       "hermes": "This key was rested briefly and the next call went somewhere else.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4525
+      "hermes_line": 4872
     },
     {
       "hermes": "An answer that was cut short was continued on another key and joined back up.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4527
+      "hermes_line": 4874
     },
     {
       "hermes": "A lot of keys refused at once, which is usually the provider rather than your keys.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4528
+      "hermes_line": 4875
     },
     {
       "hermes": "The provider stopped in the middle of an answer.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4529
+      "hermes_line": 4876
     },
     {
       "hermes": "Your model could not answer now — its provider said it is busy (overloaded, or timing out on several keys), it was far slower than usual, or every key was resting — so this reply fell back to the next model of your fallback list. The next reply starts on your best model again.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4530
+      "hermes_line": 4877
     },
     {
       "hermes": "The previous key did not answer, so API Rotation asked this one instead — or a slow reply got a backup key racing it.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4532
+      "hermes_line": 4879
     },
     {
       "hermes": "Every key was resting, so API Rotation waited instead of spending a request it knew would be refused.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4533
+      "hermes_line": 4880
     },
     {
       "hermes": "the next request uses another key",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4577
+      "hermes_line": 4924
     },
     {
       "hermes": "the key sits out, the others carry on",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4573
+      "hermes_line": 4920
     },
     {
       "hermes": "out of rotation until you replace it (/kame-keys)",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4572
+      "hermes_line": 4919
     },
     {
       "hermes": "keys keep rotating; repeats are counted, not listed",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4581
+      "hermes_line": 4928
     },
     {
       "hermes": "continuing on another key from where it stopped",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4582
+      "hermes_line": 4929
     },
     {
       "hermes": "shown to you as one answer",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4580
+      "hermes_line": 4927
     },
     {
       "hermes": "no request is sent until a key is back",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4586
+      "hermes_line": 4933
     },
     {
       "hermes": "the next model of your list answers this reply",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4583
+      "hermes_line": 4930
     },
     {
       "hermes": "the provider rejected the request itself",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4702
+      "hermes_line": 5061
     },
     {
       "hermes": "a rate limit with no quota number",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4705
+      "hermes_line": 5064
     },
     {
       "hermes": "The provider said how long. This wait is its number, not ours.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4890
+      "hermes_line": 5250
     },
     {
       "hermes": "Nothing in the response said how long. This wait is a fallback.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 4891
+      "hermes_line": 5251
     },
     {
       "hermes": "Fingerprint of the source actually installed. Compare it with the build you deployed.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5929
+      "hermes_line": 6296
     },
     {
       "hermes": "to replace",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1998
+      "hermes_line": 2155
     },
     {
       "hermes": "not rotating",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1034
+      "hermes_line": 1037
     },
     {
       "hermes": "reading ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1074
+      "hermes_line": 1077
     },
     {
       "hermes": "live",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5450
+      "hermes_line": 5810
     },
     {
       "hermes": "Reading the pool…",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5955
+      "hermes_line": 6322
     },
     {
       "hermes": "This install is incomplete — API Rotation is not rotating.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2096
+      "hermes_line": 2264
     },
     {
       "hermes": "Re-deploy the whole plugin directory. A copy that does not recurse drops core/ ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6006
+      "hermes_line": 6373
     },
     {
       "hermes": "and leaves a plugin that registers, reports itself active, and does nothing.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6006
+      "hermes_line": 6373
     },
     {
       "hermes": "API Rotation is loaded but every call keeps the key Hermes resolved: ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6038
+      "hermes_line": 6402
     },
     {
       "hermes": "The numbers below are the last reading, not the current one — ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5897
+      "hermes_line": 6258
     },
     {
       "hermes": "the backend is probably restarting.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5897
+      "hermes_line": 6258
     },
     {
       "hermes": " left rotation — the provider refused ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6053
+      "hermes_line": 6417
     },
     {
       "hermes": "so API Rotation no longer offers ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6053
+      "hermes_line": 6417
     },
     {
       "hermes": "Nothing was deleted: paste the replacement over ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6053
+      "hermes_line": 6417
     },
     {
       "hermes": "back by itself. Your other keys are carrying every turn meanwhile.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6053
+      "hermes_line": 6417
     },
     {
       "hermes": " just refused and ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6065
+      "hermes_line": 6429
     },
     {
       "hermes": " still being tried. ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6065
+      "hermes_line": 6429
     },
     {
       "hermes": "One refusal is not proof — an expired token a second from refreshing sends the same thing — ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6065
+      "hermes_line": 6429
     },
     {
       "hermes": " in a row, with nothing working in between.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6065
+      "hermes_line": 6429
     },
     {
       "hermes": "Ready — your next reply goes to ",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2024
+      "hermes_line": 2184
     },
     {
       "hermes": " old — Hermes may be restarting.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2099
+      "hermes_line": 2267
     },
     {
       "hermes": "API Rotation is loaded but not rotating — see the note below.",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2102
+      "hermes_line": 2270
     },
     {
       "hermes": "Idle. A key is ready, so the next call goes straight out.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1554
+      "hermes_line": 1557
     },
     {
       "hermes": "Idle, and every key is resting. The first one comes back in ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1555
+      "hermes_line": 1558
     },
     {
       "hermes": "Rotated. Attempt ",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1564
+      "hermes_line": 1567
     },
     {
       "hermes": " rather than failing the turn — press Esc to stop.",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1575
+      "hermes_line": 1578
     },
     {
       "hermes": "Recovered",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6124
+      "hermes_line": 6488
     },
     {
       "hermes": "answered after a rotation",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6124
+      "hermes_line": 6488
     },
     {
       "hermes": "Surfaced",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6125
+      "hermes_line": 6489
     },
     {
       "hermes": "errors API Rotation let through",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6125
+      "hermes_line": 6489
     },
     {
       "hermes": "Rotations",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5333
+      "hermes_line": 5693
     },
     {
       "hermes": "Fallbacks",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6127
+      "hermes_line": 4266
     },
     {
       "hermes": "replies your fallback list answered: the model was busy, resting or too slow",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6127
+      "hermes_line": 6491
     },
     {
       "hermes": "quota ran out, so several keys were tried at once",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6133
+      "hermes_line": 6497
     },
     {
       "hermes": "Waited",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6135
+      "hermes_line": 6499
     },
     {
       "hermes": "Answers cut",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6137
+      "hermes_line": 6501
     },
     {
       "hermes": "the provider stopped mid-sentence",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6137
+      "hermes_line": 6501
     },
     {
       "hermes": "Continued",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6139
+      "hermes_line": 6503
     },
     {
       "hermes": "finished on another key, as one reply",
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 6139
+      "hermes_line": 6503
     },
     {
       "hermes": "Backend process ",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6177
+      "hermes_line": 6541
     },
     {
       "hermes": "/kame for the same picture in the chat, /kame-quota per key and model, /kame-keys to add keys in bulk",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6181
+      "hermes_line": 6545
     },
     {
       "hermes": "KAME API Rotation is made by ",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6227
+      "hermes_line": 6591
     },
     {
       "hermes": "github.com/Kame696",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6193
+      "hermes_line": 6557
     },
     {
       "hermes": "⭐ Star it on GitHub",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6230
+      "hermes_line": 6594
     },
     {
       "hermes": "Made by KAME",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6240
+      "hermes_line": 6604
     },
     {
       "hermes": "KAME API Rotation is designed and built by ",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6238
+      "hermes_line": 6602
     },
     {
       "hermes": ". Free and MIT-licensed. If it saves your conversations from rate limits, a star on GitHub helps other people find it — it costs nothing.",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6238
+      "hermes_line": 6602
     },
     {
       "hermes": "⭐ Star on GitHub",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6245
+      "hermes_line": 6609
     },
     {
       "hermes": "KAME on GitHub (Kame696)",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6246
+      "hermes_line": 6610
     },
     {
       "hermes": "Report a problem",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6247
-    },
-    {
-      "hermes": "API Rotation has not served this model yet",
-      "files": [
-        "kame-panel-store.js"
-      ],
-      "hermes_line": 3661
+      "hermes_line": 6611
     },
     {
       "hermes": "not used yet",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1932
+      "hermes_line": 1812
     },
     {
       "hermes": "out for today",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1706
+      "hermes_line": 1713
     },
     {
       "hermes": "overloaded (the provider said so) — asked again soon",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1947
+      "hermes_line": 2104
     },
     {
       "hermes": "no key used yet",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1995
+      "hermes_line": 2152
     },
     {
       "hermes": "out of credit",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1719
+      "hermes_line": 1876
     },
     {
       "hermes": "daily quota spent",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1720
+      "hermes_line": 1877
     },
     {
       "hermes": "per-minute limit",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1725
+      "hermes_line": 1882
     },
     {
       "hermes": "key revoked",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1727
+      "hermes_line": 1884
     },
     {
       "hermes": "refused as a credential",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1718
+      "hermes_line": 1875
     },
     {
       "hermes": "out of rotation — replace it",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1708
+      "hermes_line": 1715
     },
     {
       "hermes": "refused — still being tried",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 1519
+      "hermes_line": 1522
     },
     {
       "hermes": "resting (thin)",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2450
+      "hermes_line": 2640
     },
     {
       "hermes": "out for today (dotted)",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2451
+      "hermes_line": 2641
     },
     {
       "hermes": "Not for this model",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 4489
+      "hermes_line": 4836
     },
     {
       "hermes": "Bad key",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 4491
+      "hermes_line": 4838
     },
     {
       "hermes": "Key benched",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 4492
+      "hermes_line": 4839
     },
     {
       "hermes": "Answered on retry",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 4493
+      "hermes_line": 4840
     },
     {
       "hermes": "Key rests",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 4496
+      "hermes_line": 4843
     },
     {
       "hermes": "Setting changed",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 4498
+      "hermes_line": 4845
     },
     {
       "hermes": "Provider outage",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 4500
+      "hermes_line": 4847
     },
     {
       "hermes": "Answer cut",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 4501
+      "hermes_line": 4848
     },
     {
       "hermes": "Next key",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 4504
+      "hermes_line": 4851
     },
     {
       "hermes": "All keys resting",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 4505
+      "hermes_line": 4852
     },
     {
       "hermes": "Passed to Hermes",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 4503
+      "hermes_line": 4850
     },
     {
       "hermes": "just now",
       "files": [
         "kame-view.js"
       ],
-      "hermes_line": 2416
+      "hermes_line": 2603
     }
   ],
   "adapted": [
-    {
-      "hermes": "(your model)",
-      "agent_zero": "(your chat model, from Agent Zero's model settings - not a fallback entry)",
-      "files": [
-        "kame-panel-store.js"
-      ],
-      "hermes_line": 3659,
-      "reason": "issue #1 (1.9.0.7): Agent Zero's chat model comes from its own model settings and is never a fallback entry; a local one is never used as a fallback, and the note says which"
-    },
     {
       "hermes": "Keys are added or removed with /kame-keys (or in Hermes’ own key settings); this page never touches one.",
       "agent_zero": "Keys are added or removed with",
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2558,
+      "hermes_line": 2749,
       "reason": "Agent Zero keeps its keys in Settings > API keys, one comma-separated field per provider"
     },
     {
@@ -2384,7 +2312,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 2823,
+      "hermes_line": 3020,
       "reason": "Agent Zero has no profiles; the sentence stops before the Hermes-only clause"
     },
     {
@@ -2393,7 +2321,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5588,
+      "hermes_line": 5949,
       "reason": "same advice, pointing at Agent Zero's own Settings > API keys"
     },
     {
@@ -2402,7 +2330,7 @@
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 2900,
+      "hermes_line": 3094,
       "reason": "Agent Zero keeps its plugin settings in its own settings store, not in config.yaml"
     },
     {
@@ -2411,7 +2339,7 @@
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 390,
+      "hermes_line": 393,
       "reason": "the Source badge names the place the value was stored"
     },
     {
@@ -2420,7 +2348,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4351,
+      "hermes_line": 4690,
       "reason": "Agent Zero has no .env of its own for this: the sentence names the settings it reads"
     },
     {
@@ -2429,7 +2357,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4362,
+      "hermes_line": 4736,
       "reason": "Hermes stores the settings in .env lines; Agent Zero stores them in its plugin settings"
     },
     {
@@ -2438,7 +2366,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 4409,
+      "hermes_line": 4757,
       "reason": "same promise without the .env clause; Agent Zero's fallback list is part of its settings and is kept"
     },
     {
@@ -2447,7 +2375,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5308,
+      "hermes_line": 5668,
       "reason": "Agent Zero's list records the decisions and the failures, not one row per call (the Last replies card carries the answers)"
     },
     {
@@ -2456,7 +2384,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5235,
+      "hermes_line": 5595,
       "reason": "Agent Zero's jobs are not Hermes' auxiliary tasks"
     },
     {
@@ -2465,7 +2393,7 @@
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5350,
+      "hermes_line": 5710,
       "reason": "Agent Zero's tab is called Background jobs"
     },
     {
@@ -2474,7 +2402,7 @@
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 5897,
+      "hermes_line": 6258,
       "reason": "Agent Zero's page reads the status on demand; Hermes' reads a file the backend writes"
     },
     {
@@ -2483,7 +2411,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5959,
+      "hermes_line": 6326,
       "reason": "there is no snapshot file on Agent Zero: the page asks the plugin directly"
     },
     {
@@ -2492,7 +2420,7 @@
       "files": [
         "kame-panel-store.js"
       ],
-      "hermes_line": 1507,
+      "hermes_line": 1510,
       "reason": "Agent Zero keeps the keys in Settings > API keys, one field per provider"
     },
     {
@@ -2501,7 +2429,7 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6119,
+      "hermes_line": 6483,
       "reason": "Agent Zero's side calls are its background jobs, not an auxiliary lane"
     },
     {
@@ -2510,17 +2438,8 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 6177,
+      "hermes_line": 6541,
       "reason": "Agent Zero reads its status every few seconds (the footer says how many), Hermes reads a local file every second"
-    },
-    {
-      "hermes": "Change this list below or in Hermes (hermes fallback add / remove): both edit the same list. Background jobs never use it: a background task with a model of its own has its own list below.",
-      "agent_zero": "Change this list in the Fallback models tab. Background jobs never use it: the utility model has its own list there (Main model | Utility model).",
-      "files": [
-        "kame-panel-store.js"
-      ],
-      "hermes_line": 3680,
-      "reason": "Agent Zero edits the list on its own tab and has one utility model; Hermes has a list per background task"
     },
     {
       "hermes": "What API Rotation can see",
@@ -2528,14 +2447,14 @@
       "files": [
         "kame-panel.html"
       ],
-      "hermes_line": 5744,
+      "hermes_line": 6105,
       "reason": "the card is the 1.8.2.8 'what the host looks like' card, named for the host"
     }
   ],
   "not_ported": [
     {
       "hermes": "Waiting for the first snapshot…",
-      "hermes_line": 6267,
+      "hermes_line": 6631,
       "reason": "Hermes' second entry of the form, under Settings > Plugins, has no Agent Zero twin: the form lives only on this page"
     }
   ]

@@ -69,20 +69,6 @@
       </div>
       <div class="field">
         <div class="field-label">
-          <div class="field-title">Fallback <span style="opacity:.55;font-size:.8em">●●● High</span></div>
-          <div class="field-description">Uses the fallback models in the Fallback models tab, as one big pool where your best model always comes first. Every reply starts on your best model and uses all of its keys. Your next model is asked at once when your model says it is busy, is out of today's quota or has every key resting, and beside a reply that is late; the first to answer is shown. Automatic: late is about twice the model's usual first word, at most 22 s (30 s for a model that thinks), learned on this computer (6 s before it is measured, 12 s for a model that thinks). Set time: since 1.9.0.7 the same as Automatic, except a time of 0, which turns switching off as Never. Never: always wait for this model's keys. The next reply starts on your best model again; one API Rotation knows is still busy or resting is passed down without spending a request. Nothing switches after part of an answer is on screen.<br><i>When to change it: Leave on Automatic. Never if you would rather always wait for the model you picked.</i></div>
-        </div>
-        <div class="field-control"><select x-model="config.model_switch" x-init="if (config.model_switch === undefined || config.model_switch === null) config.model_switch = (config.failover_after_seconds === undefined || config.failover_after_seconds === null || Number(config.failover_after_seconds) === 60) ? 'auto' : (Number(config.failover_after_seconds) <= 0 ? 'never' : 'timed')"><option value="auto">Automatic</option><option value="timed">Set time</option><option value="never">Never</option></select></div>
-      </div>
-      <div class="field" x-show="(config.model_switch === 'timed')">
-        <div class="field-label">
-          <div class="field-title">Fallback after (seconds) <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
-          <div class="field-description">Only with Fallback set to 'Set time'. Since 1.9.0.7 only 0 is read: it keeps every reply on the model you picked. Any other number works as Automatic.<br><i>When to change it: Rarely. Since 1.9.0.7 only 0 matters: it turns switching off, as Never.</i></div>
-        </div>
-        <div class="field-control"><input type="number" step="any" min="0" max="3600" x-model.number="config.failover_after_seconds" x-init="if (config.failover_after_seconds === undefined || config.failover_after_seconds === null) config.failover_after_seconds = 60" /></div>
-      </div>
-      <div class="field">
-        <div class="field-label">
           <div class="field-title">Show which model answered <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
           <div class="field-description">After a reply, a short notice says the model that wrote it and how long it took, and when a model from your fallback list answered. Never part of the conversation the model reads.<br><i>When to change it: Only another model, if a notice after every reply is too much.</i></div>
         </div>
@@ -113,7 +99,7 @@
           <div class="field-description" x-show="config.hedge_mode === 'off'">One request at a time, never more: the cheapest, and a slow reply simply waits.</div>
           <div class="field-description" x-show="config.hedge_mode === 'adaptive'">When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.</div>
           <div class="field-description" x-show="config.hedge_mode === 'max'">When a model is slow, API Rotation asks other keys or models beside it and shows the first answer; the line below shows what was really spent.</div>
-          <div class="field-description" x-show="config.hedge_mode !== 'off'">It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. On free keys (the provider told their daily limit) a silent reply also asks other models of your list, or other keys of the same one, the likeliest to answer first, as long as the day has requests to spare: sixteen at most - the line below shows what was really spent.</div></div>
+          <div class="field-description" x-show="config.hedge_mode !== 'off'">It may also ask a model of your list that is usually much faster at its own usual time, and a reply whose every request stays silent far past its usual time up to three more times, one at a time. On free keys (the provider told their daily limit) a silent reply also asks other models of your list, or other keys of the same one, the likeliest to answer first, and when your model is sometimes very late one or two of them leave together with the reply, as long as the day has requests to spare: sixteen at most, not counting one refused for its quota - the line below shows what was really spent.</div></div>
       </div>
       <div class="field">
         <div class="field-label">
@@ -241,21 +227,21 @@
       <div class="field" x-show="advanced">
         <div class="field-label">
           <div class="field-title">Short ladder: bare RESOURCE_EXHAUSTED <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
-          <div class="field-description">Applies to one error only: an HTTP 429 whose structured status is RESOURCE_EXHAUSTED and that carries no retry number and no quotaId (Gemini's bare refusal). On, that key rests 1s, then 2, 4, 8, 16, 32... on each consecutive repeat on the same key and model, up to the cap below, instead of the flat rest. Every other throttle keeps the flat rest. It resets to 1s the moment that key answers, or when a refusal carries a number the provider stated; a stated number is never multiplied. In real use it made fewer calls per minute than the flat rest (24 against 29) without answering less. Off restores the flat rest exactly.<br><i>When to change it: Keep on. It retries a bare 'rate limit' after 1, 2, 4… seconds instead of a fixed wait.</i></div>
+          <div class="field-description">Applies to one error only: an HTTP 429 whose structured status is RESOURCE_EXHAUSTED and that carries no retry number and no quotaId (Gemini's bare refusal). On, each consecutive repeat on the same key and model doubles that key's rest: 1s, then 2, 4, 8, 16, 32... up to the cap below, and never less than 'Rest after an unsized throttle'. With that rest at its 30s default the key rests 30s for the first five refusals in a row, then 32 and 64; with it at 0 it rests 1, 2, 4... It resets the moment that key answers, or when a refusal carries a number the provider stated; a stated number is never multiplied. Every other throttle keeps the flat rest. Off, the rest never grows.<br><i>When to change it: Keep on. A key refused again and again with a bare 'rate limit' rests a little longer each time.</i></div>
         </div>
         <div class="field-control"><label class="toggle"><input type="checkbox" x-model="config.unsized_throttle_backoff" x-init="if (config.unsized_throttle_backoff === undefined || config.unsized_throttle_backoff === null) config.unsized_throttle_backoff = true" /><span class="toggler"></span></label></div>
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
           <div class="field-title">Rest after an unsized throttle <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">How long a credential rests after a per-minute or rate-limit refusal that never once named a number - no retry hint, no window. Measured on real traffic: a refused key retried within 30s answered 0 of 73 times, and over the whole recorded corpus 30s avoids 388 of 413 avoidable refused calls while delaying 6 answers - the best return of any rest tried. Set to 0 to offer the credential again immediately instead. Clamped to 0-300; past 300 this is no longer an unsized throttle's business.<br><i>When to change it: Rarely. The wait for a rate limit that states no time, when the ladder is off.</i></div>
+          <div class="field-description">How long a credential rests after a per-minute or rate-limit refusal that never once named a number - no retry hint, no window. Measured on real traffic: a refused key retried within 30s answered 0 of 73 times, and over the whole recorded corpus 30s avoids 388 of 413 avoidable refused calls while delaying 6 answers - the best return of any rest tried. Set to 0 to offer the credential again immediately instead (Gemini's bare RESOURCE_EXHAUSTED then follows the short ladder: 1, 2, 4... seconds). Clamped to 0-300; past 300 this is no longer an unsized throttle's business.<br><i>When to change it: Rarely. The wait for a rate limit that states no time. 0 tries Gemini's bare refusal after 1, 2, 4… seconds.</i></div>
         </div>
         <div class="field-control"><input type="number" step="any" min="0" max="300" x-model.number="config.unsized_throttle_rest_seconds" x-init="if (config.unsized_throttle_rest_seconds === undefined || config.unsized_throttle_rest_seconds === null) config.unsized_throttle_rest_seconds = 30" /></div>
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
           <div class="field-title">Where the ladder stops <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">The longest rest the bare RESOURCE_EXHAUSTED ladder above will reach. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64: the fastest measured recovery for this error is 23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to 3600 for the uncapped doubling (1, 2, 4 ... up to an hour). The ceiling on any hold still bounds it. Clamped to 1-3600.<br><i>When to change it: Rarely. Where the 1, 2, 4… ladder stops.</i></div>
+          <div class="field-description">The longest rest the bare RESOURCE_EXHAUSTED ladder above will reach. The default, 64, runs 1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64 (the steps under 'Rest after an unsized throttle' last as long as that rest): the fastest measured recovery for this error is 23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to 3600 for the uncapped doubling, up to an hour. The ceiling on any hold still bounds it. Clamped to 1-3600.<br><i>When to change it: Rarely. Where the growing rest stops.</i></div>
         </div>
         <div class="field-control"><input type="number" step="any" min="1" max="3600" x-model.number="config.unsized_backoff_max_seconds" x-init="if (config.unsized_backoff_max_seconds === undefined || config.unsized_backoff_max_seconds === null) config.unsized_backoff_max_seconds = 64" /></div>
       </div>

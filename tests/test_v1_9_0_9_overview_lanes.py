@@ -136,9 +136,14 @@ def test_row_zero_is_the_lanes_own_model_and_saves_through_agent_zeros_model_set
     every other field sent back as Agent Zero gave it."""
     assert '<span class="kame-fb-n kame-fb-n0">0</span>' in PANEL
     assert "$store.kamePanel.saveHead()" in PANEL and "$store.kamePanel.cancelHead()" in PANEL
-    store = (Path(__file__).resolve().parents[1] / "webui" / "kame-panel-store.js").read_text(encoding="utf-8")
-    assert '"/plugins/_model_config/model_config_get"' in store and '"/plugins/_model_config/model_config_set"' in store
-    assert "config[slot] = { ...old, provider, name" in store
+    webui = Path(__file__).resolve().parents[1] / "webui"
+    store = (webui / "kame-panel-store.js").read_text(encoding="utf-8")
+    # 1.9.1.6: the two calls moved to kame-view.js, one way for the page's row 0 and for a fallback preset
+    view = (webui / "kame-view.js").read_text(encoding="utf-8")
+    assert "setMainModel(callJsonApi, { provider, name }, slot)" in store
+    assert 'const MODEL_CONFIG = "/plugins/_model_config"' in view
+    assert "/model_config_get`" in view and "/model_config_set`, { config }" in view
+    assert "config[slot] = { ...old, " in view
     assert 'this.editLane === "utility" ? "utility_model" : "chat_model"' in store
 
 

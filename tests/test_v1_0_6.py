@@ -196,9 +196,9 @@ check("auth display respects an explicit 'prefix8' style (unchanged)",
       K._key_display_auth(_LONG_KEY) == K._key_display(_LONG_KEY))
 K._KAME_KEY_LOG_STYLE = "fingerprint"  # restore default
 
-# Short key: nothing meaningful to redact, shown as-is
-check("a short key (<=16 chars) is shown in full (nothing to usefully hide)",
-      K._key_display_auth("shortkey123") == "shortkey123")
+# 1.9.1.6 (review of 2026-12-23, K6): a short key is a key too; it was shown whole here, now only its end is.
+check("a short key is named by its end, never shown whole",
+      K._key_display_auth("shortkey123") == "...y123")
 
 # Structural: the auth-warning call site no longer gates on _lvl_normal()
 # (previously `if _lvl_normal():` wrapped the auth PrintStyle.warning call,

@@ -12,6 +12,11 @@ after the list. Only rows with a provider AND a model are saved; at most 12.
 ``op: "use_plain"`` drops a preset's own list so it uses the plain one again. ``op: "no_fallback"``
 with ``model`` and ``on`` is the per-model "no fallback" switch (`no_fallback_models`).
 
+1.9.1.6 (owner point 276): KAME's own fallback presets (`kame_presets.py`), by ``name``: ``op: "save_preset"`` keeps the
+main model and the lists in force for the chat on screen (``context_id``), ``"use_preset"`` writes a preset's lists where
+the lists in force live, ``"rename_preset"`` (``to``) and ``"delete_preset"``. The main model itself is Agent Zero's
+setting: the page changes it through Agent Zero's own API before it asks for the lists (`webui/kame-view.js`).
+
 Saved through the same path as `kame_settings_set` and applied at once. It receives and returns
 provider names and model names only, never a key.
 """
@@ -63,6 +68,22 @@ def _use_plain(config: dict, preset: str, lane: str) -> dict:
     return {"ok": True, "message": f"{preset or 'this preset'} uses the plain {lane} list again"}
 
 
+def _keep_preset(engine, op: str, body: dict) -> dict:
+    """Save, rename or delete one of KAME's fallback presets: its own file changes, no setting does."""
+    from usr.plugins.api_rotation_by_kame import kame_presets
+
+    name = body.get("name")
+    if op == "save_preset":
+        agent = engine._kame_context_agent(body.get("context_id"))
+        lists = engine.lane_lists(engine._kame_effective_preset(agent) if agent is not None else "")
+        ok, message = kame_presets.save(name, engine.fallback_setup(agent, lists))
+    elif op == "rename_preset":
+        ok, message = kame_presets.rename(name, body.get("to"))
+    else:
+        ok, message = kame_presets.delete(name)
+    return {"ok": ok, "message": message}
+
+
 class KameFallbackSet(ApiHandler):
     async def process(self, input: Input, request: Request) -> Output:
         try:
@@ -72,6 +93,8 @@ class KameFallbackSet(ApiHandler):
             return {"ok": False, "message": f"{type(exc).__name__}: {exc}"}
         body = input or {}
         op = str(body.get("op") or "list")
+        if op in ("save_preset", "rename_preset", "delete_preset"):
+            return _keep_preset(engine, op, body)
         lane = str(body.get("lane") or "main")
         preset = str(body.get("preset") or "").strip()
         if lane not in LANE_KEYS:
@@ -83,7 +106,9 @@ class KameFallbackSet(ApiHandler):
             from helpers.plugins import get_plugin_config, save_plugin_config
 
             config = dict(get_plugin_config(PLUGIN, agent=None) or {})
-            if op == "no_fallback":
+            if op == "use_preset":
+                out = self._use_preset(engine, table, config, body)
+            elif op == "no_fallback":
                 out = _no_fallback(engine, config, str(body.get("model") or ""), bool(body.get("on")))
             elif op == "use_plain":
                 out = _use_plain(config, preset, lane)
@@ -101,6 +126,31 @@ class KameFallbackSet(ApiHandler):
         except Exception:
             pass
         return out
+
+    def _use_preset(self, engine, table, config: dict, body: dict) -> dict:
+        """Both lists of a fallback preset, each written where the list in force for the chat on screen lives (the
+        plain setting, or the list tied to that chat's Agent Zero preset). Says when the chat kept another main model."""
+        from usr.plugins.api_rotation_by_kame import kame_presets
+
+        wanted = kame_presets.get(body.get("name"))
+        if wanted is None:
+            return {"ok": False, "message": "no such preset"}
+        agent = engine._kame_context_agent(body.get("context_id"))
+        theirs = engine._kame_effective_preset(agent) if agent is not None else ""
+        tied = _presets(config)
+        own = tied.get(_preset_name(tied, theirs)) or {}
+        for lane in LANE_KEYS:
+            out = self._list(engine, table, config, wanted[lane], lane, theirs if lane in own else "")
+            if not out["ok"]:
+                return out
+        ok, message = kame_presets.mark_used(wanted["name"])
+        now = engine.fallback_setup(agent, engine.lane_lists(theirs))["model"]
+        if body.get("lists_only"):
+            message = f"the fallbacks of “{wanted['name']}” are in use; your main model stays"
+        elif ok and wanted["model"] and kame_presets._id(now) != kame_presets._id(wanted["model"]):
+            message = (f"the fallbacks of “{wanted['name']}” are in use, but this chat kept its main model: "
+                       "its project or profile chooses it")
+        return {"ok": ok, "message": message}
 
     @staticmethod
     def _list(engine, table, config: dict, rows, lane: str, preset: str) -> dict:

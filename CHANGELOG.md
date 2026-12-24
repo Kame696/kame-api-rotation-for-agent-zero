@@ -1,5 +1,71 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.1.6 - The agent knows its keys; more finished answers are read (2026-12-22)
+
+Released with Hermes 1.9.1.6.
+
+- **On free keys, a reply no longer waits alone on a model that is sometimes very late.** When about one reply in ten of your model comes far later than usual, and your keys still have at least twice the requests a busy
+  day needs, one or two more requests leave together with the reply: to another model of your list first, then to another key. The first to answer is shown and the others are cut. It never happens on paid keys or a subscription
+  login, or with "Save requests" on, and a small set of keys keeps its day.
+- **Any provider: KAME knows how far a limit reaches.** A refusal may close one model on a key, or the whole key. KAME now reads it in the
+  provider's own words: of 193 documented limits, 164 are read as the provider means them (107 before), 26 say nothing at all, and the other 3 come by
+  a route Agent Zero does not use. When a provider says nothing, a key refused on two models is asked last, never set aside. A key with no money left rests for every
+  model, not for one, and what KAME knows of a provider's address now holds on the errors real clients raise.
+- **One key or one model is enough again.** Refusals that ended a reply another model or another try could still answer, and that a longer list hid. "This key
+  may not use this model" now closes that model only: your other models of the same key are asked. When a model writes an answer the provider cannot
+  read (Google's "malformed response", Groq's `failed_generation`), the next model answers, or the same one is asked once more. And a request a gateway such
+  as OpenRouter passes back as wrong ends with that error instead of being asked for ever.
+- **A key's free models and its paid ones are no longer rested together.** OpenRouter and NagaAI give the models whose name ends in `:free` a daily limit
+  of their own. When that day was over, KAME also rested the paid models of the key, up to an hour; when the credit was over, also the free ones.
+- **More providers read today:** Z.AI (all its plan codes, and its Chinese address), Kimi, Alibaba (every address, its plans' too), MiniMax, Azure, Perplexity,
+  GigaChat, Command Code, Aion, NagaAI and the gateways that run new-api. Among them, errors that look like "no money" and are a wait of a minute, and the reverse.
+- **Two settings do what they say again.** "Ceiling on any hold" is really the longest a key rests, whatever the provider asked for. "Rest after an unsized throttle" at 0 tries a key again at once: Gemini's
+  bare `RESOURCE_EXHAUSTED` after 1, 2, 4, 8 seconds. By default it rests 30 (measured: a key asked again sooner answered 0 times in 73). Both had stopped working in 1.9.0.7.
+- **The agent knows how KAME is doing.** With each message it gets one short line (keys free, models overloaded, where the last reply's time went), and a
+  read-only tool, `kame_state`, has the detail. Ask it "how are my keys?" and it answers from KAME itself instead of searching files. It never sees a key.
+  It can also tell which model gave each answer, which model used each tool and which one did the background jobs, from KAME's record and not from the
+  model's own idea of its name. That detail is read only when the agent asks for it, so it adds nothing to a message.
+  The line adds about 100 tokens to a message; `KAME_NO_AGENT_LINE=1` in the environment turns it off and leaves the tool.
+- **Each provider has its colour.** On the Overview and in the mini menu a model's ring is drawn in its provider's colour, with the names beside "Your
+  models"; your order stays. A ring in slices has one slice a key; a ring in one piece, marked "shared limit", means the provider said the limit is the
+  key's and its models share it. Point at one and the others that share it light up. KAME marks it only after the provider's own words said so, and learns it again after a
+  restart. A local model (Ollama, llama.cpp and others) has a colour too, and says "local model" instead of "not used yet".
+- **Fewer requests wasted in a burst.** Three requests of one model that said nothing yet are enough: the next copy waits three seconds, the time
+  a refusal takes to arrive, so an overloaded model no longer takes a request from every key at once.
+- **More answers that were thrown away are read.** Some models write a tool call with no quotes and no marks around its text. Google ends that answer with
+  no text, and Agent Zero saw an empty one. KAME reads it now, splitting it only at the arguments Agent Zero itself showed the model for
+  that tool; at any doubt it asks again, as before.
+- **In a busy hour, your model that answers is asked again sooner.** When every model had refused and the reply was held by one silent request to a model that almost never answered, KAME left the
+  one that usually does alone for 30 to 120 seconds. Now it is asked again 10 seconds after its last refusal. Nothing changes in a calm hour.
+- **A key whose day is over no longer leaves the reply alone on the next one.** When the model you wait for had just refused one key for the day, KAME went on with its next key but
+  sent no other request beside it, however many keys were free: a reply once waited 45 seconds so. Now that request has company as any other.
+- **A reply no longer waits on silent requests while other models rest.** When every other model of your list was marked busy from an earlier storm, a reply could stay half a minute on one or two
+  requests. Now, while everything it asked stays silent, one model more is asked: after 7 seconds with one model out, 14 with two, 21 with three, as long as your free keys have room for the day.
+- **Your keys stay out of every text.** Some providers repeat the key in their error. KAME removed the shapes it knew; now it removes the exact keys it uses, whatever they look like, from its logs and its page. The console names a
+  short key by its last four characters only, a key pasted in the wrong place of `/kame-keys` or of a setting is not repeated, and the check of a new key never follows a redirect to another address.
+- **`/model` and Enter no longer opens KAME's quota.** Agent Zero's menu also searches the descriptions, and a word in the one of `/kame-quota` took that Enter; `/per` (permissions) too. KAME is out of the way now.
+  Agent Zero itself still wants a command's whole name: with Enter on `/model` it answers "Unknown command", with or without KAME; type `/models`, or click it in the menu.
+- **Fallback presets.** Save your main model and its fallbacks under a name (Fallback models tab). Each preset shows its models in order, and says whether it is in use. One click uses all of it, another only its
+  fallbacks and leaves your main model; update, rename and delete are on the same row. In the mini menu they are one line that opens with a click, with "+ Create a preset" at its end. The Agent Zero presets that this tab used to list are gone from it: Agent Zero has them in its
+  chat, and none was changed. A list you tied to one of them still works and is still edited there.
+- **The screens in the order you need them, and on a phone.** Every tab now fits a phone: the Overview takes about half the scrolling it did, Settings a quarter, and nothing runs off the side; the mini menu shows the models' whole names there.
+  Fallback models: your list first, with one switch that says the truth (it stayed green with "Fallback" set to Never, and now turning it on also undoes that), then the presets, then the fine settings. Settings: one short line each and the
+  rest behind the "i"; the buttons that clear or reset moved to the end, under Maintenance. "All settings" and "All events" open the other tab from its top. Keys of two models are no longer added up in one number.
+- **Fallback is on or off.** "Automatic / Set time / Never" and "Fallback after (seconds)" are gone from every screen: a set time had worked as Automatic since 1.9.0.7, and how long to wait is "Wait for the first token". One switch, on the
+  list, the same on the Overview and in the mini menu. A configuration that says "never", or a set time of 0, still loads and shows as off.
+- "Reserve keys", hidden since 1.8.4.0, no longer shows among the advanced settings.
+- **Computer use: a screenshot no longer counts as a book.** KAME measured a picture by its bytes, about fifty times what it takes of a model's memory. After one refusal "too long", every step
+  with screenshots looked too long for that model; when it looked so for every model, the reply ended with nothing asked. Now a picture counts as a picture, and a size alone never ends a reply.
+- **A model that cannot see pictures is not an overloaded one.** Local servers (llama.cpp, Ollama) say so with an error 500, and KAME asked again for ever. Now the next model answers, or their own
+  error comes back at once.
+- **A list of its own for an Agent Zero preset (issue #6, thanks to dark-penguin).** The page opens on the list the current chat uses, not on the one you looked at last. "Give it its own list" has a Cancel before you
+  save, and a preset without a list of its own shows the default list it uses, where it said "no list yet".
+- **A reply no longer waits with nothing left to ask.** When your last free key gave an empty answer while another model had refused the request, or when some keys were bad and the others were not allowed the
+  model, KAME waited for ever. Now it asks what can still answer, and when no key can, it ends with the provider's own error.
+- **A key of Agent Zero's own that is refused is asked once in a reply.** With a fallback model that used it, a wrong key was asked again and again, without a pause.
+- **An overloaded model is not promised the next reply.** After a restart in a busy hour, the page could name as the next one a model KAME still held as
+  overloaded, because it had not been called since the start. Now it says every model is busy, as it is.
+
 ## 1.9.1.5 - A reply no longer waits on one slow key; answers that were thrown away are read (2026-12-20)
 
 Released with Hermes 1.9.1.5. 1.9.1.4 was never published on its own: everything under it ships here.
@@ -12,7 +78,7 @@ Released with Hermes 1.9.1.5. 1.9.1.4 was never published on its own: everything
 - **The day is made to last.** The less a model's day has left for your next replies, the less KAME sends beside
   this one; with few keys or few models KAME keeps them for the replies to come. Models that share one daily limit at the
   provider are counted as one. A model the provider calls overloaded gets one request, never copies on other keys: in a
-  storm they are refused together. Never more than sixteen requests beside a reply; paid keys are never used for this. "Save
+  storm they are refused together. Never more than sixteen requests beside a reply, not counting one refused for its quota; paid keys are never used for this. "Save
   requests", or fewer than 3 in "Most parallel requests per call", turns it all off; the panel counts each one as an
   extra request, and each one counts in its key's daily limit, also when it is cut.
 - **A key called used up for the day is tried again.** A provider's daily limit does not always close at once. When no key

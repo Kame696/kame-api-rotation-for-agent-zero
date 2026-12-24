@@ -152,7 +152,7 @@ def test_kind_numbers_defaults_units_and_switches_are_hermes_ones(hermes_key):
 
 
 def test_the_choice_words_are_hermes_words():
-    for key in ("model_switch", "first_token_wait", "reply_notice", "hedge_mode"):
+    for key in ("first_token_wait", "reply_notice", "hedge_mode"):      # 1.9.1.6 (point 281): model_switch has no row
         row = HERMES[key]
         assert S.choice_labels_now(key, 10) == row["choice_labels"], key
         assert S.choice_help_now(key, 10) == row["choice_help"], key
@@ -279,10 +279,10 @@ def test_the_panel_report_carries_everything_the_hermes_row_shows():
     assert row["when"] == HERMES["hedge_max_legs"]["when"] == "Lower to 2 to allow at most one request beside a reply."
     assert meta["stream_silence_timeout_seconds"]["off_or_at_least"] == 5
     assert meta["rotation_disabled"]["consequential"] is True and meta["rotation_disabled"]["impact"] == "escape"
-    assert meta["model_switch"]["detail"] == "" or meta["model_switch"]["detail"] != "x"
-    assert meta["failover_after_seconds"]["detail"].startswith("Works only when you have set fallback models")
+    # 1.9.1.6: a hidden setting is not sent, as in Hermes ("Reserve keys" was, and showed under the advanced ones)
+    assert S.HIDDEN == {"key_reserve", "model_switch", "failover_after_seconds"} and not S.HIDDEN & set(meta)
     order = [m["name"] for m in out["settings_meta"]]
-    assert order == list(S.SETTINGS), "served in the order of the table"
+    assert order == [n for n in S.SETTINGS if n not in S.HIDDEN], "served in the order of the table"
     assert [g["id"] for g in out["setting_groups"]] == [g for g, *_ in S.GROUPS]
 
 

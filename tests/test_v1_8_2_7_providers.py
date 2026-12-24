@@ -21,7 +21,8 @@ sys.modules["a0_1827_gate"] = G
 spec.loader.exec_module(G)
 K = G.load_engine()
 
-FLOORS = {"family": 674, "action": 675, "window": 116, "scope": 96, "rest": 6}
+#: Raised in 1.9.1.6 (scope: how far a limit reaches, 96 before).
+FLOORS = {"family": 680, "action": 676, "window": 119, "scope": 122, "rest": 6}
 HERMES_1827 = {"family": 670, "action": 670, "window": 116, "scope": 92}
 
 
@@ -142,7 +143,7 @@ def test_416_is_terminal():
 # The same rows the way LiteLLM hands them to Agent Zero (mapped class, body only
 # in the message and on `response.text`). Before 1.8.2.7 an `APIConnectionError`
 # carrying a 402 "insufficient balance" was read as a dropped socket.
-LITELLM_FLOORS = {"family": 670, "action": 674, "window": 115, "scope": 96, "rest": 6}
+LITELLM_FLOORS = {"family": 676, "action": 675, "window": 117, "scope": 122, "rest": 6}
 
 
 @pytest.fixture(scope="module")

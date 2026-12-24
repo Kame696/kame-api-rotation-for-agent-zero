@@ -61,21 +61,20 @@ SETTINGS: Dict[str, tuple] = {
         "Fallback",
         (
             "Uses the fallback models in the Fallback models tab, as one big pool where your best model "
-            "always comes first. Every reply starts on your best model and uses all of its keys. Your next "
+            "comes first. A reply starts on your best model while it answers well, and uses all of its keys. Your next "
             "model is asked at once when your model says it is busy, is out of today's quota or has every key "
-            "resting, and beside a reply that is late; the first to answer is shown. Automatic: late is about "
+            "resting, and beside a reply that is late; the first to answer is shown. Late is about "
             "twice the model's usual first word, at most 22 s (30 s for a model that thinks), learned on this "
-            "computer (6 s before it is measured, 12 s for a model that thinks). Set time: since 1.9.0.7 the "
-            "same as Automatic, except a time of 0, which turns switching off as Never. Never: always wait for "
+            "computer (6 s before it is measured, 12 s for a model that thinks). Off: always wait for "
             "this model's keys. The next reply starts on your best "
-            "model again; one API Rotation knows is still busy or resting is passed down without spending a "
-            "request. Nothing switches after part of an answer is on screen.")),
+            "model again; one API Rotation knows is still busy, resting or much slower than the next is passed down "
+            "without spending a request. Nothing switches after part of an answer is on screen.")),
     "failover_after_seconds": (
         "number", 60, 0, 3600, None, "KAME_FAILOVER_AFTER",
         "Fallback after (seconds)",
         (
-            "Only with Fallback set to 'Set time'. Since 1.9.0.7 only 0 is read: it keeps every reply on the "
-            "model you picked. Any other number works as Automatic.")),
+            "No longer used: Fallback is on or off. Kept for an older configuration, where 0 still turns "
+            "Fallback off; any other number changes nothing.")),
     "reply_notice": (
         "choice", "never", None, None, ("always", "switches", "never"), "KAME_REPLY_NOTICE",   # 1.9.0.9: off by default
         "Show which model answered",
@@ -245,12 +244,13 @@ SETTINGS: Dict[str, tuple] = {
         "Short ladder: bare RESOURCE_EXHAUSTED",
         (
             "Applies to one error only: an HTTP 429 whose structured status is RESOURCE_EXHAUSTED and "
-            "that carries no retry number and no quotaId (Gemini's bare refusal). On, that key rests 1s, "
-            "then 2, 4, 8, 16, 32... on each consecutive repeat on the same key and model, up to the cap "
-            "below, instead of the flat rest. Every other throttle keeps the flat rest. It resets to 1s "
-            "the moment that key answers, or when a refusal carries a number the provider stated; a "
-            "stated number is never multiplied. In real use it made fewer calls per minute than the flat "
-            "rest (24 against 29) without answering less. Off restores the flat rest exactly.")),
+            "that carries no retry number and no quotaId (Gemini's bare refusal). On, each consecutive "
+            "repeat on the same key and model doubles that key's rest: 1s, then 2, 4, 8, 16, 32... up to "
+            "the cap below, and never less than 'Rest after an unsized throttle'. With that rest at its "
+            "30s default the key rests 30s for the first five refusals in a row, then 32 and 64; with it "
+            "at 0 it rests 1, 2, 4... It resets the moment that key answers, or when a refusal carries a "
+            "number the provider stated; a stated number is never multiplied. Every other throttle keeps "
+            "the flat rest. Off, the rest never grows.")),
     "unsized_throttle_rest_seconds": (
         "number", 30, 0, 300, None, "KAME_UNSIZED_REST",
         "Rest after an unsized throttle",
@@ -259,17 +259,19 @@ SETTINGS: Dict[str, tuple] = {
             " number - no retry hint, no window. Measured on real traffic: a refused key retried within "
             "30s answered 0 of 73 times, and over the whole recorded corpus 30s avoids 388 of 413 "
             "avoidable refused calls while delaying 6 answers - the best return of any rest tried. Set to"
-            " 0 to offer the credential again immediately instead. Clamped to 0-300; past 300 this is no "
-            "longer an unsized throttle's business.")),
+            " 0 to offer the credential again immediately instead (Gemini's bare RESOURCE_EXHAUSTED then "
+            "follows the short ladder: 1, 2, 4... seconds). Clamped to 0-300; past 300 this is no longer "
+            "an unsized throttle's business.")),
     "unsized_backoff_max_seconds": (
         "number", 64, 1, 3600, None, "KAME_UNSIZED_BACKOFF_MAX",
         "Where the ladder stops",
         (
             "The longest rest the bare RESOURCE_EXHAUSTED ladder above will reach. The default, 64, runs "
-            "1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64: the fastest measured recovery for this "
-            "error is 23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to "
-            "3600 for the uncapped doubling (1, 2, 4 ... up to an hour). The ceiling on any hold still "
-            "bounds it. Clamped to 1-3600.")),
+            "1, 2, 4, 8, 16, 32, 64 seconds and then holds at 64 (the steps under 'Rest after an unsized "
+            "throttle' last as long as that rest): the fastest measured recovery for this error is "
+            "23-34s, so going far past 64 only keeps a key out longer than it needed. Set it to 3600 for "
+            "the uncapped doubling, up to an hour. The ceiling on any hold still bounds it. Clamped to "
+            "1-3600.")),
     "stream_resume_limit": (
         "number", -1, -1, 10, None, "KAME_STREAM_RESUME_LIMIT",
         "Resume attempts per turn",
@@ -428,12 +430,12 @@ WHEN: Dict[str, str] = {
     "fallback_models": (
         "Add the models you would accept when yours is busy or out of quota. Put your best second "
         "choice first."),
-    "model_switch": "Leave on Automatic. Never if you would rather always wait for the model you picked.",
+    "model_switch": "Leave it on. Off if you would rather always wait for the model you picked.",
     "utility_fallback_models": "Add cheap models you would accept for background jobs when your utility model is busy.",
     "utility_fallback": "Leave on. Off if background jobs must always run on your utility model.",
     "no_fallback_models": "Only for a model whose replies must never come from another model.",
     "preset_lists": "Edit it in the Fallback models tab.",
-    "failover_after_seconds": "Rarely. Since 1.9.0.7 only 0 matters: it turns switching off, as Never.",
+    "failover_after_seconds": "Leave it: Fallback has its own switch.",
     "reply_notice": "Only another model, if a notice after every reply is too much.",
     "max_total_wait_seconds": "Change only if you would rather get an error than wait for your keys to come back.",
     "never_fall_back_to_another_model": "Only if you keep a fallback list but want API Rotation to wait for your keys anyway.",
@@ -459,9 +461,9 @@ WHEN: Dict[str, str] = {
     "key_region_overrides": "Only if one key must be treated as a different region (Vertex, Bedrock).",
     "daily_quota_cooldown_seconds": "Only if your provider's daily quota resets at a known time API Rotation cannot read.",
     "max_hold_seconds": "The longest any key is ever benched. Lower it to retry spent keys sooner.",
-    "unsized_throttle_backoff": "Keep on. It retries a bare 'rate limit' after 1, 2, 4… seconds instead of a fixed wait.",
-    "unsized_throttle_rest_seconds": "Rarely. The wait for a rate limit that states no time, when the ladder is off.",
-    "unsized_backoff_max_seconds": "Rarely. Where the 1, 2, 4… ladder stops.",
+    "unsized_throttle_backoff": "Keep on. A key refused again and again with a bare 'rate limit' rests a little longer each time.",
+    "unsized_throttle_rest_seconds": "Rarely. The wait for a rate limit that states no time. 0 tries Gemini's bare refusal after 1, 2, 4… seconds.",
+    "unsized_backoff_max_seconds": "Rarely. Where the growing rest stops.",
     "stream_resume_limit": "Rarely. Caps how often one cut answer is continued.",
     "kame_log_level": "Only when you are looking for a problem in Agent Zero's console.",
     "key_log_style": "Rarely. Leave it on fingerprint unless you must match a key against your own records.",
@@ -492,8 +494,8 @@ LINE: Dict[str, str] = {
 DETAIL: Dict[str, str] = {
     "failover_after_seconds": (
         "Works only when you have set fallback models in the Fallback models tab; with no list "
-        "nothing ever switches. Read only with Fallback set to 'Set time', and since 1.9.0.7 only as 0: a "
-        "time of 0 keeps every reply on the model you picked, as Never. Any other number works as Automatic: "
+        "nothing ever switches. An older setting, read only as 0, which keeps every reply on the model you "
+        "picked, as Fallback off. Any other number changes nothing: "
         "your next model is asked beside a late reply, inside API Rotation, at a time it learns from the "
         "model. Agent Zero's own model setting is not touched: the next reply starts on the model you "
         "picked again."),
@@ -585,7 +587,10 @@ CONSEQUENTIAL = frozenset({"rotation_disabled", "carousel_disabled"})
 #: 2026-11-08, a box someone must fill in before it does anything goes against "nothing to
 #: configure", and his fallback list already covers a paid key on another provider. Empty (the
 #: default) leaves every pick as in 1.8.3.1.
-HIDDEN = frozenset({"key_reserve"})
+#: 1.9.1.6 (owner point 281): ``model_switch`` and ``failover_after_seconds``. Fallback is on or off, by the switch of
+#: the list itself (the small menu and the Overview draw the same one); "Set time" worked as Automatic since 1.9.0.7,
+#: and how long to wait is "Wait for the first token". An older "timed" is still read: 0 seconds is off.
+HIDDEN = frozenset({"key_reserve", "model_switch", "failover_after_seconds"})
 
 
 #: 1.8.2.9 (U4): the shelves of the settings page, ``(id, title, note, keys)``, in the order they
@@ -596,8 +601,7 @@ HIDDEN = frozenset({"key_reserve"})
 GROUPS = (
     ("extra", "If your model cannot answer",
      "When your provider is busy, every key of your model is resting, or a reply takes too long.",
-     ("model_switch", "failover_after_seconds", "reply_notice", "max_total_wait_seconds",
-      "never_fall_back_to_another_model")),
+     ("reply_notice", "max_total_wait_seconds", "never_fall_back_to_another_model")),
     ("speed", "Speed",
      "How API Rotation keeps answers fast. Already tuned; the first two are the ones worth knowing.",
      ("hedge_mode", "first_token_wait", "stream_silence_timeout_seconds", "hedge_max_legs",
@@ -656,7 +660,7 @@ SWITCH = {"hedge_mode": ("off", "adaptive")}
 #: 1.8.2.8: what each choice is called on screen, in the order it is shown.
 CHOICE_LABELS = {
     "hedge_mode": (("adaptive", "Off"), ("off", "On")),      # 1.9.1.1: one switch; "max" still loads as "Off"
-    "model_switch": (("auto", "Automatic"), ("timed", "Set time"), ("never", "Never")),
+    "model_switch": (("auto", "On"), ("never", "Off")),
     "first_token_wait": (("auto", "Automatic"), ("timed", "Set time"), ("off", "Off")),
     "reply_notice": (("always", "Every reply"), ("switches", "Only another model"), ("never", "Never")),
     "prompt_caching": (("auto", "Automatic"), ("off", "Off")),
@@ -664,7 +668,6 @@ CHOICE_LABELS = {
 }
 #: 1.8.2.8: a number shown only under one answer of a choice.
 DEPENDS_ON = {
-    "failover_after_seconds": ("model_switch", "timed"),
     "stream_silence_timeout_seconds": ("first_token_wait", "timed"),
 }
 #: Switches that turn a part of KAME off: a folded card of their own.
@@ -713,8 +716,9 @@ CHOICE_FOOTNOTE: Dict[str, str] = {
                  'and a reply whose every request stays silent far past its usual time up to three more '
                  'times, one at a time. On free keys (the provider told their daily limit) a silent '
                  'reply also asks other models of your list, or other keys of the same one, the likeliest to '
-                 'answer first, as long as the day has requests to spare: sixteen at most - the line below shows '
-                 'what was really spent.'),
+                 'answer first, and when your model is sometimes very late one or two of them leave together '
+                 'with the reply, as long as the day has requests to spare: sixteen at most, not counting one '
+                 'refused for its quota - the line below shows what was really spent.'),
 }
 
 
@@ -765,6 +769,16 @@ def canonical(name: str, raw: Any = None) -> Tuple[str, Any]:
     return new, raw
 
 
+def _as_typed(text: str) -> str:
+    """What was typed, to say it back; a long word may be an API key pasted in the wrong field (1.9.1.6)."""
+    return repr(text) if len(text) < 16 else "what was typed"
+
+
+def name_typed(name: str) -> str:
+    """A setting's name nobody knows, to say it back: it is small letters and ``_``. Anything else may be a key (1.9.1.6)."""
+    return f"`{name}`" if name.replace("_", "").isalpha() and name.islower() and len(name) < 48 else "That"
+
+
 def parse(name: str, raw: Any) -> Tuple[bool, Any, str]:
     """``(ok, value, message)`` for one setting and one typed value.
 
@@ -774,7 +788,7 @@ def parse(name: str, raw: Any) -> Tuple[bool, Any, str]:
     name, raw = canonical(name, raw)
     row = SETTINGS.get(name)
     if row is None:
-        return False, None, f"`{name}` is not an API Rotation setting. `/kame get` lists them."
+        return False, None, f"{name_typed(str(name))} is not an API Rotation setting. `/kame get` lists them."
     kind, _default, low, high, choices = row[0], row[1], row[2], row[3], row[4]
     text = str(raw).strip() if raw is not None else ""
     lowered = text.lower()
@@ -783,7 +797,7 @@ def parse(name: str, raw: Any) -> Tuple[bool, Any, str]:
             return True, True, ""
         if lowered in _FALSE:
             return True, False, ""
-        return False, None, f"{name} takes true or false; {text!r} is neither"
+        return False, None, f"{name} takes true or false; {_as_typed(text)} is neither"
     if kind == "text":
         value = text
         limit = 32000 if name == "preset_lists" else 4000     # 1.9.0.9: two lists for each preset
@@ -793,13 +807,13 @@ def parse(name: str, raw: Any) -> Tuple[bool, Any, str]:
     if kind == "choice":
         if lowered in choices:
             return True, lowered, ""
-        return False, None, f"{name} accepts {', '.join(sorted(choices))}; {text!r} is not one of them"
+        return False, None, f"{name} accepts {', '.join(sorted(choices))}; {_as_typed(text)} is not one of them"
     try:
         number = float(text)
     except ValueError:
         number = float("nan")
     if number != number:
-        return False, None, f"{name} takes a number of {UNITS.get(name, 'seconds')}; {text!r} is not one"
+        return False, None, f"{name} takes a number of {UNITS.get(name, 'seconds')}; {_as_typed(text)} is not one"
     if number < low or number > high:
         return False, None, f"{name} accepts {low:g} to {high:g}; {number:g} is outside that"
     floor = OFF_OR_AT_LEAST.get(name)

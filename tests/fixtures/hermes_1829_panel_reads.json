@@ -46,6 +46,7 @@
     "pools[].in_flight",
     "pools[].key_states",
     "pools[].keys",
+    "pools[].limit_group",
     "pools[].reserve_keys",
     "pools[].sent_24h",
     "pools[].soonest_s",

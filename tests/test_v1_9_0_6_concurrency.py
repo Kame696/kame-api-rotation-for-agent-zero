@@ -342,14 +342,15 @@ def test_a1_the_prompt_cache_table_is_read_outside_its_lock(monkeypatch):
 # --- A2: what belongs to one conversation stays with it ----------------------------------------------------------
 
 def test_a2_environment_reads_are_process_settings_never_conversation_state():
-    """0019 A2: `os.environ` is read in four places only, and none holds anything of one conversation: the
-    settings loaded at start, the data directory, the remembered-trouble kill switch, and the settings page's
-    "which variable overrides this" hint."""
+    """0019 A2: `os.environ` is read in five places only, and none holds anything of one conversation: the
+    settings loaded at start, the data directory, the remembered-trouble kill switch, the settings page's
+    "which variable overrides this" hint, and (1.9.1.6) the switch that keeps the agent's line out of the messages."""
     import ast
     from pathlib import Path
 
     allowed = {("kame_engine.py", "_kame_apply_env_overrides"), ("kame_journal.py", "data_dir"),
-               ("kame_model_health.py", "disabled"), ("kame_settings.py", "env_override")}
+               ("kame_model_health.py", "disabled"), ("kame_settings.py", "env_override"),
+               ("kame_awareness.py", "line")}
     found = set()
     for path in sorted(Path(K.__file__).parent.glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))

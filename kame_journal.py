@@ -109,11 +109,13 @@ def fingerprint(key: str) -> str:
     """The same 6-character id the logs and the chip already show."""
     if not key:
         return "------"
+    hold(key)
     return "k" + hashlib.sha256(key.encode("utf-8", errors="replace")).hexdigest()[:5]
 
 
 def _long_hash(key: str) -> str:
     """A longer hash for the health file: six characters collide across pools."""
+    hold(key)
     return hashlib.sha256(("kame:" + (key or "")).encode("utf-8", errors="replace")).hexdigest()[:16]
 
 
@@ -162,6 +164,32 @@ _KEY_FIELD = re.compile(
 )
 
 
+#: 1.9.1.6, as in Hermes' core/redact.py: the keys KAME asks with, and each part of one written in two (``id.secret``): a
+#: provider that repeats one leaves nothing of it, whatever its shape. In memory only, the newest ones.
+_HELD: Dict[str, None] = {}
+_HELD_MOST = 1024
+_HELD_SHORTEST = 12
+
+
+def hold(key: Any) -> None:
+    """Take this exact key out of everything ``redact`` sees from now on (both ways KAME names a key call it). Never raises."""
+    whole = str(key or "")
+    if whole.startswith("own:"):
+        return          # Agent Zero's own key, named by its model (``_KameWalkEntry``): no key, and its name is to be read
+    for part in (whole, *whole.split(".")):
+        if len(part) >= _HELD_SHORTEST and part not in _HELD:
+            for oldest in tuple(_HELD)[:len(_HELD) + 1 - _HELD_MOST] if len(_HELD) >= _HELD_MOST else ():
+                _HELD.pop(oldest, None)
+            _HELD[part] = None
+
+
+def _without_held(raw: str) -> str:
+    for part in tuple(_HELD):
+        if part in raw:
+            raw = raw.replace(part, "[redacted]")
+    return raw
+
+
 def redact(text: Any, limit: int = 600) -> str:
     """Scrub a payload of anything shaped like a credential, then bound it."""
     try:
@@ -181,7 +209,7 @@ def redact(text: Any, limit: int = 600) -> str:
                 raw = json.dumps(_scrub_fields(json.loads(raw)), ensure_ascii=False, default=str)
             except (ValueError, TypeError):
                 pass
-        raw = _QUERY_SECRET.sub(lambda m: m.group(1) + "[redacted]", raw)
+        raw = _QUERY_SECRET.sub(lambda m: m.group(1) + "[redacted]", _without_held(raw))
         raw = _SECRET_FIELD.sub(r'\1"[redacted]"', raw)
         raw = re.sub(r"\bBearer[ \t]+[^\s,;\"'}\]]+", "Bearer [redacted]", raw, flags=re.I)
         raw = _KEY.sub("[redacted]", raw)
@@ -496,6 +524,7 @@ def record_refusal(*, identity: str = "", key: str = "", exc: Any = None,
     try:
         if not RECORDER_ON:
             return
+        hold(key)
         provider, _, model = str(identity or "").partition(":")
         row: Dict[str, Any] = {
             "at": round(time.time(), 3),
@@ -760,7 +789,12 @@ class ForgetHoldsResult(int):
 
 
 def _provider(identity: str) -> str:
-    return str(identity or "").split(":", 1)[0]
+    """Whose limit a whole-key hold is (1.9.1.6): the provider's, its free models apart, as the engine reads it."""
+    try:
+        from usr.plugins.api_rotation_by_kame import kame_decide as core
+    except Exception:
+        import kame_decide as core  # running from the plugin directory, e.g. in tests
+    return core.paid_from(identity)
 
 
 def _clean_health_row(row: Any, now: float, *, account: bool = False) -> Optional[Dict[str, Any]]:

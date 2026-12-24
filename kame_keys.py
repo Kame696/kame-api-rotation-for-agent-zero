@@ -519,7 +519,9 @@ def http_status(url: str, headers: Optional[Dict[str, str]] = None,
     import urllib.error
     import urllib.request
     try:
-        request = urllib.request.Request(url, headers=dict(headers or {}), method="GET")
+        request = urllib.request.Request(url, method="GET")
+        for name, value in dict(headers or {}).items():
+            request.add_unredirected_header(name, value)        # 1.9.1.6: a redirect does not take the key elsewhere
         with urllib.request.urlopen(request, timeout=timeout) as reply:
             return int(reply.status)
     except urllib.error.HTTPError as exc:

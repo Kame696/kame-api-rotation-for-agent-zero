@@ -53,8 +53,8 @@ def test_the_agent_zero_shelf_follows_rest_times_and_troubleshooting_closes_the_
 
 def test_hermes_keys_sit_where_hermes_puts_them():
     by_group = {g: list(keys) for g, _t, _n, keys in S.GROUPS}
-    assert by_group["extra"] == ["model_switch", "failover_after_seconds", "reply_notice", "max_total_wait_seconds",
-                                 "never_fall_back_to_another_model"]
+    # 1.9.1.6 (owner point 281): "model_switch" and its seconds are the list's own switch now, on no shelf in both ports
+    assert by_group["extra"] == ["reply_notice", "max_total_wait_seconds", "never_fall_back_to_another_model"]
     assert by_group["speed"][:3] == ["hedge_mode", "first_token_wait", "stream_silence_timeout_seconds"]
     # 1.8.4.0: "Reserve keys" was added here, then hidden before it shipped (kame_settings.HIDDEN), as in Hermes
     assert by_group["keyring"] == ["share_pool_health", "pacing_rpm_overrides", "key_region_overrides"]
@@ -81,7 +81,7 @@ def test_the_basic_settings_are_the_ones_hermes_does_not_mark_advanced():
     expected = tuple(key for g, _t, _n, keys in S.GROUPS if g != "off" for key in keys if key not in S.ADVANCED)
     assert S.VISIBLE == expected
     assert "rotation_disabled" not in S.VISIBLE and "fallback_models" not in S.VISIBLE
-    assert {"model_switch", "hedge_mode"} <= set(S.VISIBLE)
+    assert {"first_token_wait", "hedge_mode"} <= set(S.VISIBLE)
     assert "hedge_burst" in S.ADVANCED
 
 

@@ -361,12 +361,12 @@ for _key, _default in (("live_status_disabled", "false"),
 
 check("F11 every setting in default_config.yaml is reachable from the screen "
       "(except the debug-only raw-error dump, which the log level covers, and key_reserve, "
-      "hidden before 1.8.4.0 shipped: owner 2026-11-08)",
+      "hidden before 1.8.4.0 shipped: owner 2026-11-08; and the two the Fallback switch replaced: owner point 281, 2026-12-24)",
       all(f"config.{k}" in _html
           for k in re.findall(r"^([a-z_]+):", _yaml_src, re.M)
-          if k not in ("kame_log_full_errors", "kame_wait_notice", "kame_collapse_storm_logs", "key_reserve")),
+          if k not in ("kame_log_full_errors", "kame_wait_notice", "kame_collapse_storm_logs", "key_reserve", "model_switch", "failover_after_seconds")),
       str([k for k in re.findall(r"^([a-z_]+):", _yaml_src, re.M)
-           if k not in ("kame_log_full_errors", "kame_wait_notice", "kame_collapse_storm_logs", "key_reserve")
+           if k not in ("kame_log_full_errors", "kame_wait_notice", "kame_collapse_storm_logs", "key_reserve", "model_switch", "failover_after_seconds")
            and f"config.{k}" not in _html]))
 check("F12 the screen uses A0's own settings markup",
       'class="field-title"' in _html and 'class="section-title"' in _html

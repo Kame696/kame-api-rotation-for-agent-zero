@@ -329,6 +329,27 @@ def test_the_copies_are_one_row_in_events_and_no_rescue(world):
     assert len([r for _k, r in events() if "free keys" in r]) == 1, events()
     assert not [k for k, _r in events() if k in ("switch", "recovery")], events()
     assert ctx["facts"]["attempts"] == 1, "answered on its first request: no 'answered on request 5'"
+    assert ctx["facts"]["sent"] == 6, "1.9.1.6: the agent is told every request that left"
+
+
+@pytest.mark.parametrize("who", ["a copy", "another model"])
+def test_the_agent_is_told_every_request_that_left(world, monkeypatch, who):
+    """1.9.1.6 (2026-12-22, his Agent Zero): 5 were told and 11 had left; only the asks of the model that answered counted.
+    The number the agent reads is held against the requests the providers received."""
+    free()
+    if who == "a copy":
+        script(world, "home", r5=("answer", 1.0))
+    else:
+        K.set_fallback_models(NEXT)
+        script(world, "home", r1=(busy, 0.3))
+        world.plan[NEXT] = lambda key, n: ("answer", 1.0)
+    result, ctx, _ = reply(world)
+    assert result[0] == "answer from " + ("home" if who == "a copy" else NEXT), result
+    times = K._KA.Turns()
+    monkeypatch.setattr(K, "_KAME_REPLY_TIMES", times)
+    K._kame_time_of_step(type("Chat", (), {"id": "c"})(), ctx, 2.0)
+    left = len(world.log)
+    assert left > 3 and times.last("c")[0]["requests"] == left, (left, times.last("c"))
 
 
 def test_the_panel_counts_the_copies_as_extra_requests(world):

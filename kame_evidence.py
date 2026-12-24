@@ -138,6 +138,19 @@ _put(Reading(THROTTLE, why="a per-credential counter is spent"),
      "Too Many Requests", "RESOURCE_EXHAUSTED", "RATE_LIMIT_EXCEEDED", "QUOTA_EXCEEDED",
      "gemini_rate_limited", "Throttling", "concurrency_limit_exceeded",
      "too_many_concurrent_requests", "slow_down")
+# OpenRouter (1.9.1.6, as Hermes catalog.py): a 402 that is a wait, not an empty balance; the credit is held by the
+# requests still running.
+_put(Reading(THROTTLE, scope=ACCOUNT, billing_context_only=True, why="the credit is held by requests still running"),
+     "in_flight_budget_exhausted")
+# Moonshot / Kimi (1.9.1.6, as Hermes catalog.py): its own two names, each for the whole organization; the Chinese site says them
+# with Chinese words, so the name is all there is to read. https://platform.kimi.ai/docs/api/errors
+_put(Reading(BILLING, window=ACCOUNT, scope=ACCOUNT, why="the account is out of credit"), "exceeded_current_quota_error")
+_put(Reading(THROTTLE, scope=ACCOUNT, why="a limit of the whole organization"),
+     "rate_limit_reached_error",
+     # Perplexity: requests a second, "shared across all models"; its token limits are each model's
+     # (https://docs.perplexity.ai/docs/admin/rate-limits-usage-tiers).
+     "request_rate_limit_exceeded")
+_put(Reading(THROTTLE, scope=PER_MODEL, why="a token limit of this model"), "token_rate_limit_exceeded")
 _put(Reading(SERVER, why="the provider is busy, not the credential spent"),
      "overloaded_error", "overloaded", "server_error", "api_error", "service_unavailable",
      "engine_overloaded", "UNAVAILABLE", "INTERNAL", "server", "provider_error")
@@ -219,9 +232,18 @@ _SCOPED_RULES = (
      "reading": Reading(THROTTLE, billing_context_only=True,
                         why="documented token-rate message on this endpoint")},
     *({"surface": "zai_chat", "path": ("error", "code"), "value": code,
-       "reading": Reading(THROTTLE, billing_context_only=True,
-                          why="subscription limit that recovers at its reset")}
+       "reading": Reading(THROTTLE, scope=ACCOUNT, billing_context_only=True,
+                          why="subscription limit, of every model together, that recovers at its reset")}
       for code in ("1308", "1310", "1316", "1317", "1318", "1319", "1320", "1321")),
+    {"surface": "zai_chat", "path": ("error", "code"), "value": "1305",
+     "reading": Reading(SERVER, why="the model is overloaded, not the key")},
+    {"surface": "zai_chat", "path": ("error", "code"), "value": "1311",
+     "reading": Reading(DENIAL, scope=PER_MODEL, why="the plan does not include this model")},
+    {"surface": "zai_chat", "path": ("error", "code"), "value": "1313",
+     "reading": Reading(THROTTLE, scope=ACCOUNT, why="the account's requests are held back")},
+    # https://developers.sber.ru/docs/ru/gigachat/api/errors-description: "the tokens of the model that was asked ran out"
+    {"surface": "gigachat_chat", "path": ("error", "status"), "value": 402,
+     "reading": Reading(BILLING, scope=PER_MODEL, why="this model's tokens ran out, the others go on")},
     *({"surface": "zai_chat", "path": ("error", "code"), "value": code,
        "reading": Reading(BILLING, why="balance or subscription renewal required")}
       for code in ("1113", "1309", "1314")),
@@ -233,6 +255,9 @@ _SCOPED_RULES = (
      "value": "enforced_spend_limit_reached",
      "reading": Reading(THROTTLE, window=PER_MONTH, scope=ACCOUNT,
                         why="the organization's monthly spend cap")},
+    {"surface": "sambanova_chat", "path": ("error", "code"), "value": "insufficient_quota",
+     "reading": Reading(THROTTLE, scope=PER_MODEL, billing_context_only=True,
+                        why="SambaNova documents this code as a model's rate limit, not an empty balance")},
 )
 
 
@@ -243,13 +268,51 @@ def _attr(obj, name):
         return None
 
 
-def api_surface(exc) -> str:
-    """The API route a failed request went to — from attached request metadata only."""
+#: Exact documented routes, host and path, whose codes have a meaning of their own.
+_ROUTES = {
+    ("api.anthropic.com", "/v1/messages"): "anthropic_messages",
+    ("api.sambanova.ai", "/v1/chat/completions"): "sambanova_chat",
+    ("dashscope-intl.aliyuncs.com", "/compatible-mode/v1/chat/completions"): "alibaba_chat",
+    ("dashscope.aliyuncs.com", "/compatible-mode/v1/chat/completions"): "alibaba_chat",
+    ("coding-intl.dashscope.aliyuncs.com", "/v1/chat/completions"): "alibaba_chat",
+    ("coding.dashscope.aliyuncs.com", "/v1/chat/completions"): "alibaba_chat",
+    ("api.groq.com", "/openai/v1/chat/completions"): "groq_chat",
+    ("api.z.ai", "/api/paas/v4/chat/completions"): "zai_chat",
+    ("api.z.ai", "/api/coding/paas/v4/chat/completions"): "zai_chat",
+    ("open.bigmodel.cn", "/api/paas/v4/chat/completions"): "zai_chat",
+    ("open.bigmodel.cn", "/api/coding/paas/v4/chat/completions"): "zai_chat",
+    ("gigachat.devices.sberbank.ru", "/api/v1/chat/completions"): "gigachat_chat",
+    ("api.giga.chat", "/v1/chat/completions"): "gigachat_chat",
+    ("api.giga.chat", "/api/v1/chat/completions"): "gigachat_chat",
+}
+
+
+def _addresses(exc) -> List[Any]:
     response = _attr(exc, "response")
-    for request in (_attr(response, "request"), _attr(exc, "request")):
-        value = _attr(request, "url")
-        if value is None:
-            continue
+    return [u for u in (_attr(_attr(response, "request"), "url"), _attr(_attr(exc, "request"), "url")) if u is not None]
+
+
+def api_surface(exc) -> str:
+    """The API route a failed request went to — from attached request metadata only.
+
+    1.9.1.6: an error LiteLLM builds carries an address it made up (Vertex's page, its own docs), so no rule of an
+    address ever held in real use. The real one is in the error it was raised from; the first error that is not
+    LiteLLM's settles it, so an earlier refusal further down the chain never lends its address.
+    """
+    for _ in range(6):
+        if exc is None:
+            break
+        addresses = _addresses(exc)
+        surface = _route(addresses)
+        if surface or (addresses and not type(exc).__module__.startswith("litellm")):
+            return surface
+        cause = _attr(exc, "__cause__")
+        exc = cause if cause is not None else _attr(exc, "__context__")
+    return ""
+
+
+def _route(addresses) -> str:
+    for value in addresses:
         try:
             url = urlsplit(str(value))
             if url.scheme != "https" or url.username or url.password or url.port not in (None, 443):
@@ -265,24 +328,25 @@ def api_surface(exc) -> str:
                         return "google_native"
             if host == "aiplatform.googleapis.com" or host.endswith("-aiplatform.googleapis.com"):
                 return "google_vertex"
-            if host == "api.anthropic.com" and path.rstrip("/") == "/v1/messages":
-                return "anthropic_messages"
-            if host == "dashscope-intl.aliyuncs.com" and path.rstrip("/") == "/compatible-mode/v1/chat/completions":
-                return "alibaba_chat"
-            if host == "api.groq.com" and path.rstrip("/") == "/openai/v1/chat/completions":
-                return "groq_chat"
-            if host == "api.z.ai" and path.rstrip("/") in (
-                    "/api/paas/v4/chat/completions", "/api/coding/paas/v4/chat/completions"):
-                return "zai_chat"
+            if host.endswith(".maas.aliyuncs.com"):         # a workspace's or a token plan's own host, in any region
+                host = "dashscope.aliyuncs.com"
+            if (host, path.rstrip("/")) in _ROUTES:
+                return _ROUTES[(host, path.rstrip("/"))]
         except Exception:
             continue
     return ""
+
+
+def _whole(body: Any) -> Any:
+    """1.9.1.6: the OpenAI client hands over only what is inside ``error``, so no rule here held in real use."""
+    return {"error": body} if isinstance(body, dict) and "error" not in body else body
 
 
 def _surface_reading(exc, body) -> Optional[Reading]:
     surface = api_surface(exc)
     if not surface:
         return None
+    body = _whole(body)
     for rule in _SCOPED_RULES:
         if surface != rule["surface"]:
             continue
@@ -422,6 +486,7 @@ def structured_values(body: Any, exc: Any = None) -> List[str]:
             if isinstance(metadata, dict):
                 take(code, metadata.get("provider_code"))
                 take(family, metadata.get("error_type"))
+                take(reason, metadata.get("reason"))     # OpenRouter's reason for a refusal of its own (1.9.1.6)
             details = inner.get("details")
             for member in details if isinstance(details, (list, tuple)) else ():
                 if isinstance(member, dict) and str(member.get("@type") or "").endswith("/google.rpc.ErrorInfo"):
@@ -901,7 +966,7 @@ _ACCOUNT_MARKERS = ("insufficientquota", "insufficient_quota", "billinghardlimit
 _PER_MONTH_MARKERS = ("permonth", "monthly", "requestspermonth", "/month")
 _PER_WEEK_MARKERS = ("perweek", "weekly", "requestsperweek", "/week", "rpw")
 _PER_DAY_MARKERS = ("perday", "daily", "requestsperday", "tokensperday", "/day", "rpd",
-                    "quotaexceededperday", "dailylimit")
+                    "quotaexceededperday", "dailylimit", "tpdlimit")  # "TPD limit reached" (Kimi); bare, "tpd" is in "httpd"
 _PER_HOUR_MARKERS = ("perhour", "hourly", "requestsperhour", "/hour", "rph")
 _PER_MINUTE_MARKERS = ("perminute", "requestsperminute", "tokensperminute", "/minute",
                        "rpm", "tpm", "permin", "requestspermin", "tokenspermin")

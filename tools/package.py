@@ -54,8 +54,12 @@ INCLUDE_FILES = (
     "kame_aux.py",
     "kame_model_health.py",
     "kame_journal.py",
+    "kame_presets.py",          # 1.9.1.6: the fallback presets the person saved
     "kame_settings.py",
     "kame_keys.py",
+    # 1.9.1.6: what the agent itself knows of KAME, and its tool: the one file of tools/ that Agent Zero runs.
+    "kame_awareness.py",
+    "tools/kame_state.py",
     "hooks.py",
     "integrity.py",
     "default_config.yaml",
@@ -68,7 +72,7 @@ INCLUDE_FILES = (
 )
 
 #: Directories walked whole, minus the exclusions below.
-INCLUDE_TREES = ("extensions", "commands", "api", "webui", "tests")
+INCLUDE_TREES = ("extensions", "commands", "api", "webui", "prompts", "tests")
 
 EXCLUDE_PARTS = {"__pycache__", ".pytest_cache", ".git"}
 EXCLUDE_SUFFIXES = {".pyc", ".pyo", ".zip", ".log"}

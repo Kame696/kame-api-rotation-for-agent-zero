@@ -96,9 +96,16 @@ OPTIONAL = (
     # 1.8.4.2: the models that keep failing, remembered across restarts. Missing, a reply starts as in 1.8.4.1.
     "kame_model_health.py",
     "api/kame_settings_set.py",
+    # 1.9.1.6: what the agent itself knows of KAME. Missing, it is told nothing.
+    "kame_awareness.py",
+    "extensions/python/message_loop_prompts_after/_95_kame_awareness.py",
+    "extensions/python/tool_execute_after/_95_kame_tool_used.py",
+    "prompts/agent.system.tool.kame_state.md",
+    "tools/kame_state.py",
     # 1.8.2.9: the buttons on the page, the fallback list editor, and the one view both screens read.
     "api/kame_pool_action.py",
     "api/kame_fallback_set.py",
+    "kame_presets.py",          # 1.9.1.6: the fallback presets
     "webui/kame-view.js",
     "webui/main.html",
     "webui/kame-panel.html",

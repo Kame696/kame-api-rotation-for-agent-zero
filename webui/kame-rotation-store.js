@@ -19,15 +19,13 @@
  */
 import { createStore } from "/js/AlpineStore.js";
 import { callJsonApi } from "/js/api.js";
-import { chipMenu, chipSummary, steadyHtml, steadyTitle } from "/plugins/api_rotation_by_kame/webui/kame-view.js";
+import { chipMenu, chipSummary, setLaneSwitch, steadyHtml, steadyTitle, usePreset } from "/plugins/api_rotation_by_kame/webui/kame-view.js";
 import { installAimGrace } from "/plugins/api_rotation_by_kame/webui/kame-overflow-aim.js";
 
 
 const API_PATH = "/plugins/api_rotation_by_kame/kame_status";
-// 1.9.0.9: the chip's menu edits through KAME's own two APIs (never Agent Zero's files). 1.9.1.3 (owner point 134):
-// the preset and the model search left the menu - Agent Zero has both, and its chat's model is model 0
-const FALLBACK_SET = "/plugins/api_rotation_by_kame/kame_fallback_set";
-const SETTINGS_SET = "/plugins/api_rotation_by_kame/kame_settings_set";
+// 1.9.0.9: the chip's menu edits through KAME's own two APIs, in kame-view.js (never Agent Zero's files). 1.9.1.3
+// (owner point 134): the preset and the model search left the menu - Agent Zero has both, its chat's model is model 0
 
 /** A chip with nothing open and no chat running reads the status every this many seconds. */
 const IDLE_EVERY_TICKS = 5;
@@ -96,9 +94,18 @@ const model = {
   get menu() {
     return chipMenu(this.data, this.now, this.menuLane);
   },
-  /** The lane's fallback switch: Main is the chat model's "no fallback"; Utility is the utility lane's switch. */
+  /** The lane's fallback switch, the same write as the page's (kame-view.js `setLaneSwitch`). */
   setLaneFallback(on) {
-    return this.menuLane === "utility" ? this.setUtilityFallback(on) : this.setMainFallback(on);
+    const lane = this.menuLane;
+    const head = lane === "utility" ? "" : this.menu.head;
+    if (lane === "utility" || head) return this.laneStep(() => setLaneSwitch(callJsonApi, this.data?.view, lane, head, on));
+  },
+  /** 1.9.1.6 (owner point 278): the saved presets are one line until clicked, folded again at each opening. */
+  presetsOpen: false,
+  /** "+ Create a preset": the page opens where a preset is saved, with its name field ready. */
+  createPreset() {
+    this.openTab("fallback");
+    globalThis.__kameNewPreset = true;
   },
   openFallback() {
     this.openTab("fallback");
@@ -121,10 +128,14 @@ const model = {
   busyLane: false,
   laneNote: "",
 
-  async laneCall(path, body) {
+  /** 1.9.1.6 (owner point 276): one of KAME's fallback presets, whole or only its fallbacks. */
+  usePreset(preset, listsOnly = false) {
+    return this.laneStep(() => usePreset(callJsonApi, preset, { contextId: selectedContextId(), listsOnly, screen: globalThis.Alpine }));
+  },
+  async laneStep(work) {
     this.busyLane = true;
     try {
-      const res = await callJsonApi(path, body);
+      const res = await work();
       this.laneNote = res?.message || (res?.ok ? "" : "not saved");
     } catch (error) {
       this.laneNote = `not saved (${error?.message || error})`;
@@ -132,14 +143,6 @@ const model = {
       this.busyLane = false;
       await this.refresh();
     }
-  },
-  /** Main: the per-model "no fallback" of the chat's model; Utility: the utility lane's own switch. */
-  setMainFallback(on) {
-    const head = chipMenu(this.data, this.now, "main").head;
-    if (head) return this.laneCall(FALLBACK_SET, { op: "no_fallback", model: head, on: !on });
-  },
-  setUtilityFallback(on) {
-    return this.laneCall(SETTINGS_SET, { name: "utility_fallback", value: on ? "on" : "off" });
   },
   async onMount(watch) {
     if (!this._unAim) this._unAim = installAimGrace(() => this.open);   // 1.9.1.0 defect A
@@ -175,6 +178,7 @@ const model = {
 
   toggle() {
     this.open = !this.open;
+    this.presetsOpen = false;
     if (this.open) void this.refresh();
   },
 

@@ -101,12 +101,11 @@ def test_the_overview_reads_top_to_bottom_in_hermes_order():
 
 def test_hermes_words_are_on_the_page():
     words = [
-        "The three you may want to change often. Everything else is in Settings.",
+        "The two you may want to change often. Everything else is in Settings.",
         "All events &rarr;", "All settings &rarr;",
         "Wake this model", "Try this model now", "Wake it", "Try it",
         "Its keys start again as if never tried; a key that is really spent is refused again. No key is deleted.",
         "Also used by background jobs",
-        "Edit your fallback models &rarr;",
         "Background jobs and your quota",
         "Titles, summaries and other side jobs spend the same per-model quota as your chats.",
         "Show advanced settings", "Hide advanced settings", "Reset to defaults", "Clear pool", "Clear events",
@@ -116,7 +115,7 @@ def test_hermes_words_are_on_the_page():
     for word in words:
         assert word in PANEL, word
     # 1.9.0.9 (owner point 90, 2026-12-07): the main model is numbered 0 everywhere, so the sentence names it so
-    assert "In the order of your fallback list: API Rotation starts every reply on your model (0)" in STORE
+    assert "In the order of your fallback list: API Rotation starts on your model (0)" in STORE
     assert "One ring per provider and model. A key spent on one model keeps its allowance on another." in STORE
     assert "API Rotation settings · all at their defaults" in STORE
 

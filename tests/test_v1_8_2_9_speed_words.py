@@ -40,7 +40,7 @@ def test_the_labels_without_a_budget_use_the_default():
 
 
 def test_other_choices_keep_their_plain_labels():
-    assert S.choice_labels_now("model_switch") == {"auto": "Automatic", "timed": "Set time", "never": "Never"}
+    assert S.choice_labels_now("model_switch") == {"auto": "On", "never": "Off"}      # 1.9.1.6 (owner point 281)
     assert S.choice_help_now("model_switch") == {}
 
 

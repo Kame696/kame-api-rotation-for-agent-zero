@@ -112,18 +112,16 @@ def test_only_the_first_two_of_each_shelf_show_until_asked_and_a_changed_one_nev
 
 
 def test_a_number_that_belongs_to_one_answer_shows_only_under_that_answer():
-    auto = run_store("await store.refresh(); return store.settingCards.find(c => c.id === 'extra').rows.map(m => m.name);",
-                     loaded())
-    assert "failover_after_seconds" not in auto
-    timed = run_store("await store.refresh(); return store.settingCards.find(c => c.id === 'extra').rows.map(m => m.name);",
-                      loaded(model_switch="timed"))
-    assert "failover_after_seconds" in timed
+    # 1.9.1.6 (owner point 281): asked of "Wait for the first token"; Fallback's seconds left the page
+    speed = "await store.refresh(); return store.settingCards.find(c => c.id === 'speed').rows.map(m => m.name);"
+    assert "stream_silence_timeout_seconds" not in run_store(speed, loaded())
+    assert "stream_silence_timeout_seconds" in run_store(speed, loaded(first_token_wait="timed"))
 
 
 def test_the_toolbar_says_how_many_settings_changed():
     none = run_store("await store.refresh(); return store.toolbarTitle;", loaded())
     assert none == "API Rotation settings · all at their defaults"
-    some = run_store("await store.refresh(); return store.toolbarTitle;", loaded(hedge_max_legs=2, model_switch="timed"))
+    some = run_store("await store.refresh(); return store.toolbarTitle;", loaded(hedge_max_legs=2, first_token_wait="timed"))
     assert some == "API Rotation settings · 2 changed"
 
 
@@ -141,10 +139,10 @@ def test_the_speed_buttons_say_what_each_costs_and_the_sentence_follows_the_choi
     assert out["sentences"]["max"].startswith("Races a little sooner")
 
 
-def test_the_first_page_has_the_three_controls_and_the_failover_number_only_for_set_time():
+def test_the_first_page_has_the_two_controls_whatever_fallback_says():      # 1.9.1.6 (owner point 281): were three
     names = "await store.refresh(); return store.quickCards[0].rows.map(m => m.name);"
-    assert run_store(names, loaded()) == ["hedge_mode", "model_switch", "reply_notice"]
-    assert run_store(names, loaded(model_switch="timed")) == ["hedge_mode", "model_switch", "failover_after_seconds", "reply_notice"]
+    assert run_store(names, loaded()) == ["hedge_mode", "reply_notice"]
+    assert run_store(names, loaded(model_switch="timed")) == ["hedge_mode", "reply_notice"]
 
 
 # -- U2: the page ------------------------------------------------------------------------------------------

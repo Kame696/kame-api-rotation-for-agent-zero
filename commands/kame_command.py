@@ -37,7 +37,7 @@ from typing import Any
 EXPECTED_RESTS = (
     ("timeout", 0.0, "the provider went quiet; the key is fine and is tried again at once (a refused connection waits 3s)", "yes"),
     ("server", 1.0, "the provider is busy; the key is fine", "yes"),
-    ("per_minute", 30.0, "a throttle on this credential; Gemini's bare RESOURCE_EXHAUSTED climbs 1, 2, 4 ... 64s instead", "yes — the provider says how long"),
+    ("per_minute", 30.0, "a throttle on this credential; Gemini's bare RESOURCE_EXHAUSTED grows to 32 and 64s from the sixth in a row", "yes — the provider says how long"),
     ("auth", 20.0, "a bare 401, no explanation", "no — but it may not be the key"),
     ("revoked", 20.0, "the provider says this is not a key", "no — it leaves rotation"),
     ("denied", 20.0, "this key may not use THIS model", "no — but only for this model"),

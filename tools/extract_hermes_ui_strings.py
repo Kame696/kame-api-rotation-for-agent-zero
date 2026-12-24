@@ -60,13 +60,13 @@ SAME = [
     ("Why?", [PANEL]),
     ("All events →", [PANEL]),
     ("All settings →", [PANEL]),
-    ("The three you may want to change often. Everything else is in Settings.", [PANEL]),
+    ("The two you may want to change often. Everything else is in Settings.", [PANEL]),
     ("Wake this model", [PANEL]),
     ("Try this model now", [PANEL]),
     ("Wake it", [PANEL]),
     ("Its keys start again as if never tried; a key that is really spent is refused again. No key is deleted.", [PANEL]),
     # 1.9.0.9 (owner point 90, 2026-12-07): the main model is numbered 0 in both ports; was "starts every reply on 1"
-    ("In the order of your fallback list: API Rotation starts every reply on your model (0), and goes down the list when a model is busy, slow or out of quota.", [PANEL_STORE]),
+    ("In the order of your fallback list: API Rotation starts on your model (0) while it answers well, and goes down the list when a model is busy, slow or out of quota.", [PANEL_STORE]),
     ("One ring per provider and model. A key spent on one model keeps its allowance on another.", [PANEL_STORE]),
     ("Also used by background jobs", [PANEL]),
     ("Background jobs and your quota", [PANEL]),
@@ -214,7 +214,6 @@ SAME = [
     ('⭐ Star on GitHub', [PANEL]),
     ('KAME on GitHub (Kame696)', [PANEL]),
     ('Report a problem', [PANEL]),
-    ("API Rotation has not served this model yet", [PANEL_STORE]),
     # what each key is called, and why (the ring legend and the key table)
     ("not used yet", [VIEW]),
     ("out for today", [VIEW]),
@@ -246,9 +245,6 @@ SAME = [
 
 #: (Hermes text, Agent Zero text, files, reason) - the framework forces a different sentence.
 ADAPTED = [
-    ("(your model)",
-     "(your chat model, from Agent Zero's model settings - not a fallback entry)", [PANEL_STORE],
-     "issue #1 (1.9.0.7): Agent Zero's chat model comes from its own model settings and is never a fallback entry; a local one is never used as a fallback, and the note says which"),
     ("Keys are added or removed with /kame-keys (or in Hermes’ own key settings); this page never touches one.",
      "Keys are added or removed with", [PANEL],
      "Agent Zero keeps its keys in Settings > API keys, one comma-separated field per provider"),
@@ -296,9 +292,6 @@ ADAPTED = [
     (' · reading refreshed every second',
      ' · reading refreshed every ', [PANEL],
      'Agent Zero reads its status every few seconds (the footer says how many), Hermes reads a local file every second'),
-    ("Change this list below or in Hermes (hermes fallback add / remove): both edit the same list. Background jobs never use it: a background task with a model of its own has its own list below.",
-     "Change this list in the Fallback models tab. Background jobs never use it: the utility model has its own list there (Main model | Utility model).", [PANEL_STORE],
-     "Agent Zero edits the list on its own tab and has one utility model; Hermes has a list per background task"),
     ("What API Rotation can see", "Agent Zero, as API Rotation found it", [PANEL],
      "the card is the 1.8.2.8 'what the host looks like' card, named for the host"),
 ]

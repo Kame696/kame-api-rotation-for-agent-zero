@@ -41,6 +41,8 @@ def _settings_meta():
     group_of = getattr(table, "group_of", lambda _name: "tuning")
     rows = []
     for name, row in table.SETTINGS.items():
+        if name in getattr(table, "HIDDEN", ()):        # 1.9.1.6: as Hermes' describe_all; "Reserve keys" was still sent
+            continue
         kind, default, low, high, choices, env, title, sentence = row
         rows.append({
             "name": name, "type": kind, "default": default, "low": low, "high": high,
@@ -50,8 +52,7 @@ def _settings_meta():
             "group": group_of(name),
             # 1.8.3.0 (A6): everything Hermes' row shows: its power tag, "When to change it", the long
             # tooltip, the unit and range, and whether turning it on asks first.
-            "advanced": name in advanced,
-            "impact": getattr(table, "IMPACT", {}).get(name, "low"),
+            "advanced": name in advanced,            "impact": getattr(table, "IMPACT", {}).get(name, "low"),
             "when": getattr(table, "WHEN", {}).get(name, ""),
             "detail": getattr(table, "DETAIL", {}).get(name, ""),
             # 1.8.4.0 (U5): the one line of a quick control; empty for every other setting.

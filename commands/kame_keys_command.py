@@ -56,7 +56,9 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
             try:
                 data = path.read_bytes()
             except FileNotFoundError:
-                return _toast(f"File not found: {path}", "error")
+                # 1.9.1.6: never the path: a key typed in its place would stay in the chat a second time
+                return _toast("File not found. `/kame-keys import` takes the path of a file; to give the keys themselves "
+                              "use `add`.", "error")
             text = keys.decode_text(data)
             rejected = []
             provider, found = keys.parse_import(text, provider, rejected)
@@ -71,10 +73,12 @@ def run(payload: dict[str, Any]) -> dict[str, Any]:
                 return _toast("No key found in that file." + refused, "error")
             return _show("KAME — keys imported", keys.add(env_path, provider, found,
                                                            dotenv.save_dotenv_value, rejected, check=True))
-        return _toast(f"Unknown: {verb}. Use status, add, import, reset or undo.", "error")
+        # 1.9.1.6: a long word here is most likely a key pasted without its verb: it is not said back
+        named = f"Unknown: {verb}. " if len(verb) < 16 else ""
+        return _toast(named + "Use status, add, import, reset or undo (to add keys, write `add` first).", "error")
     except Exception as exc:
         # Never the arguments: on the `add` path they are live keys.
-        return _toast(f"/kame-keys {verb} failed: {type(exc).__name__}", "error")
+        return _toast(f"/kame-keys failed: {type(exc).__name__}", "error")
 
 
 def _host_providers():

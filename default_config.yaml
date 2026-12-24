@@ -32,8 +32,9 @@ max_hold_seconds: 3600
 unsized_throttle_rest_seconds: 30
 
 # v1.8.1.0. Gemini's bare 429 RESOURCE_EXHAUSTED (no retryDelay, no quotaId):
-# rest the refused key 1s, then 2, 4, 8, 16, 32, 64s on each repeat, back to 1s
-# the moment it answers, instead of the flat rest above. A number the provider
+# double the refused key's rest on each repeat (1, 2, 4, 8, 16, 32, 64s), never
+# less than the rest above: at its default 30, five times 30s, then 32 and 64; at
+# 0, from 1s. Back to the start the moment the key answers. A number the provider
 # states is always obeyed. Only that exact error. Default on.
 # Environment override: KAME_UNSIZED_BACKOFF (0 = off).
 unsized_throttle_backoff: true
@@ -76,16 +77,16 @@ no_fallback_models: ""
 # Fallback models tab): {"Preset name": {"main": "...", "utility": "..."}}.
 preset_lists: ""
 
-# v1.8.2.8. When the next model of your list answers. auto (default): at once
-# when your model is busy, out of today's quota or has every key resting, and
+# Fallback, on or off. auto (default, on): the next model of your list answers at
+# once when your model is busy, out of today's quota or has every key resting, and
 # beside a reply that is late (about twice its usual first word, at most 22 s,
-# 30 s for a model that thinks; learned). timed: since 1.9.0.7 the same as auto,
-# except failover_after_seconds 0, which turns switching off. never: always wait
-# for your keys. Environment override: KAME_MODEL_SWITCH.
+# 30 s for a model that thinks; learned). never (off): always wait for your keys.
+# An older "timed" still loads and works as auto (with failover_after_seconds 0, as
+# never). Environment override: KAME_MODEL_SWITCH.
 model_switch: auto
 
-# With model_switch: timed - since 1.9.0.7 only 0 is read: it keeps every reply
-# on the model you picked. Any other number works as auto. Default 60. Range
+# No longer used. Kept for an older configuration with model_switch: timed, where 0
+# still turns Fallback off; any other number changes nothing. Default 60. Range
 # 0-3600. Environment: KAME_FAILOVER_AFTER.
 failover_after_seconds: 60
 
@@ -100,8 +101,9 @@ max_total_wait_seconds: 0
 # the first to start working wins and the others are cut. max (shown as
 # "Faster"): since 1.9.0.7 the same as Balanced. off (Saver): one request at a
 # time. On free keys (the provider told their daily limit) a silent reply also
-# asks other models of your list, or other keys of the same one, as long as
-# the day has requests to spare (sixteen at most). The panel's counter shows the extra requests really sent.
+# asks other models of your list, or other keys of the same one, and when your
+# model is sometimes very late one or two leave with the reply, as long as
+# the day has requests to spare (sixteen at most, not counting one refused for its quota). The panel's counter shows the extra requests really sent.
 # Environment override: KAME_HEDGE_MODE.
 hedge_mode: adaptive
 

@@ -1,7 +1,8 @@
 """1.9.1.3: the chip's mini menu after the owner's review of 2026-12-14 (owner points 134-138), and the live model.
 
 - No Agent Zero preset and no model search in the menu (point 134): Agent Zero has both, and the model set in its
-  chat is model 0. The presets stay in the Fallback tab (tests/test_v1_9_1_1_presets.py).
+  chat is model 0. 1.9.1.6 (owner point 276): KAME's own fallback presets are in the menu
+  (tests/test_v1_9_1_6_fallback_presets.py); Agent Zero's still are not.
 - A small "Events" link beside "Last replies" opens the page on its Events tab (point 136). The two times stay
   (first word / total): the owner kept them on 2026-12-15.
 - A row's status is one short word; the whole status is its tooltip (point 137): "overloaded earlier · asked again before
@@ -25,10 +26,10 @@ STORE = (ROOT / "webui" / "kame-rotation-store.js").read_text(encoding="utf-8")
 LANES = {"main": [], "utility": [], "utility_model": "", "no_fallback": [], "presets": ["Default"], "preset": "Default"}
 
 
-def test_the_menu_has_no_preset_and_no_model_search():
-    for gone in ("Agent Zero preset", "usePreset", "kame-rot-search", "Search a model", "pickModel", "kame-rot-presetrow"):
+def test_the_menu_has_no_agent_zero_preset_and_no_model_search():
+    for gone in ("Agent Zero preset", "lanes.presets", "kame-rot-search", "Search a model", "pickModel", "kame-rot-presetrow"):
         assert gone not in MENU, gone
-    for gone in ("usePreset", "pickModel", "model_search", "model_override", "_catalog"):
+    for gone in ("model_presets", "pickModel", "model_search", "model_override", "_catalog"):
         assert gone not in STORE, gone
     out = run_js("return V.chipMenu(data, data.view.generated_at * 1000, 'main');", {**report(lanes=LANES)})
     assert "preset" not in out and "presets" not in out

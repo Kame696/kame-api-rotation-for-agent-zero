@@ -161,8 +161,8 @@ ALLOWED = {
     ("setting", "no_fallback_models", "exists"):
         "1.9.0.9: the per-model 'fallback off' is a setting here; Hermes keeps it in `lanes.json` (`no_fallback`)",
     ("setting", "preset_lists", "exists"):
-        "1.9.0.9: Agent Zero has model presets of its own and KAME keeps a list per preset; Hermes has none, so its "
-        "presets are KAME's own, in `lanes.json`",
+        "1.9.0.9: Agent Zero has model presets of its own and KAME can tie a list to one; Hermes has none. KAME's own "
+        "fallback presets are in both since 1.9.1.6 (`fallback-presets.json`, `lanes.json`)",
     ("constant", "a reading is called old after (s)"):
         "not the same clock: Hermes re-reads a file its backend republishes every 20 s (75 s = three misses); "
         "Agent Zero's page fetches the live status every second, so 30 s without a good read already means the "
