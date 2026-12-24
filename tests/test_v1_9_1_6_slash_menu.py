@@ -7,7 +7,8 @@ the Enter of a command of Agent Zero's: "/model" ran /kame-quota ("the quota pic
 import os
 
 import pytest
-import yaml
+
+yaml = pytest.importorskip("yaml", reason="PyYAML comes with Agent Zero")
 
 COMMANDS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "commands")
 #: Agent Zero 2.16's own commands (``_commands``, ``_goal``, ``_chat_naming``), name and description, as its menu reads them.
