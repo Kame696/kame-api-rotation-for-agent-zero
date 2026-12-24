@@ -1,3 +1,21 @@
+# Agent Zero 1.9.1.7 validation
+
+## 1.9.1.7 - verified runtime
+
+Tested on 2026-12-24 in one real Agent Zero (its launcher's own engine, Windows 11), free Google keys and six Gemini models, on an evening when every key had used up its free day.
+
+| Check | Result |
+|---|---|
+| The silence, seen on 1.9.1.6 in real use the same evening (in Hermes; the decision core is the same file in both) | one reply sent nothing for 1,132 s (19 minutes) while a new message was answered in 5 s |
+| The same case as a test (every model overloaded, every key's day over) | 1.9.1.6: no request ever again in 25 simulated minutes; 1.9.1.7: it goes on asking, one key at a time |
+| New tests, run on both versions | 1.9.1.6 fails them, 1.9.1.7 passes |
+| **1.9.1.7 in the real Agent Zero, three chats, 6 replies of the model, every key's day over** | 6 of 6 answered, 108 requests, 90 of them refused; median 34 s a reply, worst 143 s (Google took 124 s to begin that answer, with other models asked beside it); a request was open nearly all the time |
+| Plugin suite | all 94 test files green |
+
+What to know: a key whose day is over is asked again after 20 seconds, then after twice as long each time, up to 10 minutes. So late on such a day two tries can be up to about nine minutes apart. That is as in 1.9.1.5 and 1.9.1.6.
+
+Not tested: the exact moment of the silence (all six models overloaded in one reply) did not come back in the live runs, so it is proved by tests and by the log of 1.9.1.6; any provider other than Google with a real key.
+
 # Agent Zero 1.9.1.6 validation
 
 ## 1.9.1.6 - verified runtime

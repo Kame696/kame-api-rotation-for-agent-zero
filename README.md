@@ -6,7 +6,7 @@
 
 ### Give it several API keys and models. When one is refused or slow, it uses another, by itself.
 
-[![Version](https://img.shields.io/badge/version-1.9.1.6-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.7-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](#verified)
 [![Native host tests](https://img.shields.io/badge/remote_native_hosts-3%2F3_passed-brightgreen.svg)](#verified)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -87,7 +87,7 @@ Before you remove the plugin, run `/kame-keys undo`: Agent Zero then keeps the f
 /a0/usr/plugins/api_rotation_by_kame/
 ```
 
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.6 — ACTIVE` in the log.
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.7 — ACTIVE` in the log.
 
 | | |
 |---|---|
@@ -503,8 +503,11 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 
 <a id="new"></a>
 <details>
-<summary><b>📣 What's new in 1.9.1.6</b></summary>
+<summary><b>📣 What's new in 1.9.1.7</b></summary>
 
+> **1.9.1.7 — It keeps asking when every model is busy and spent:** when every model had answered "overloaded" and every key's day was over, a reply
+> could wait in silence for up to an hour. It now goes on asking, one key at a time, as a new message would.
+>
 > **1.9.1.6 — The agent knows its keys:** ask it "how are my keys?" and it answers from KAME itself (a short line with each message and the
 > read-only tool `kame_state`). KAME reads in the provider's own words whether a limit closes one model, a key's free models or the whole key. With one key or one model a
 > reply no longer ends on a refusal that another model, or one more try, can answer. More answers that came as
@@ -732,6 +735,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
+| **v1.9.1.7** | It keeps asking when every model is busy and spent | A reply whose models all said "overloaded" and whose keys' day is over goes on asking, one key at a time, instead of waiting up to an hour in silence |
 | **v1.9.1.6** | The agent knows its keys | A line with each message and the tool `kame_state`; how far a limit reaches read from the provider's words; tool calls written with no marks are read; fewer wasted copies in a burst |
 | **v1.9.1.5** | No wait on one slow key | On free keys a silent reply also asks other models or keys while the day can spare it; every model gets its speed measured; tool calls that arrived as empty answers are read; a cut or frozen reply gives way to another |
 | **v1.9.1.4** | Events and the fallback field (shipped in 1.9.1.5) | A warning in Events opens only when the provider said something; the Fallback models field keeps its focus and list (issue #1); the menu's Utility switch lists the background jobs' last replies |

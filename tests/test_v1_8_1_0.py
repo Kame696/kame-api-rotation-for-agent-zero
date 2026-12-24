@@ -397,8 +397,8 @@ check("'try again in 5.2s.' next to a 429 code is 5.2s, not 434.2 (%s)" % (K._ex
 
 print("\n--- 7. one version everywhere ---")
 manifest = open(os.path.join(HERE, "plugin.yaml"), encoding="utf-8").read()
-check("engine says 1.9.1.6", K.KAME_VERSION == "1.9.1.6")
-check("manifest says 1.9.1.6", 'version: 1.9.1.6' in manifest or 'version: "1.9.1.6"' in manifest)
+check("engine says 1.9.1.7", K.KAME_VERSION == "1.9.1.7")
+check("manifest says 1.9.1.7", 'version: 1.9.1.7' in manifest or 'version: "1.9.1.7"' in manifest)
 
 print()
 if _failures:

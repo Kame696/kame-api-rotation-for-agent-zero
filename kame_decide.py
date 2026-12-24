@@ -2089,11 +2089,23 @@ def _race_keys(c: Candidate, cs: CallState, ledger: Ledger, now: float, schedule
     return purse, free if len(free) > 1 or not cs.legs else []
 
 
+def _spent_from(c: Candidate, cs: CallState, ledger: Ledger, now: float) -> Optional[float]:
+    """From when this call may ask a spent key of ``c`` again; ``None``: it may not. Beside an open request, never a model
+    that said busy in the call, nor one the race walked, nor into a lock seen. 1.9.1.7 (owner point 304): with nothing open
+    those are no reason for silence (P2; every model of his list had said busy and day over: 19 minutes without a request,
+    and a key still served). The model waits RETRY_CAP_S after its own last 503, and the lock its hold."""
+    busy = [r.at for r in cs.refusals if r.kind == MODEL_BUSY and r.entry == c.entry]
+    if not cs.legs:
+        return max([ledger.lock_until(c.domain, cs.conv, now)] + [at + RETRY_CAP_S for at in busy])
+    beside = not busy and cs.raced_keys.get(c.entry, 0) < DAY_WALK_KEYS and not ledger.lock_seen(c.domain, cs.conv, now)
+    return now if beside else None
+
+
 def _spent_due(c: Candidate, cs: CallState, ledger: Ledger, now: float) -> List[Tuple[float, str]]:
     """The free keys of ``c`` whose day was called over and when each may be asked again, the first due first; none while it
     has a key left, or when this call may not ask it."""
-    if any(x.entry == c.entry for x in cs.legs) or c.entry in _busy_told(cs) or c.entry in cs.refused_entries() \
-            or cs.raced_keys.get(c.entry, 0) >= DAY_WALK_KEYS or ledger.lock_seen(c.domain, cs.conv, now) \
+    since = _spent_from(c, cs, ledger, now)
+    if since is None or any(x.entry == c.entry for x in cs.legs) or c.entry in cs.refused_entries() \
             or ledger.missing_until(c.entry) > now or not c.servable or _free_keys(c, ledger, now, cs)[0]:
         return []
     # a mark on this model alone is the port's hold of a resting key too, and the hour a day's end rests it is what this passes
@@ -2101,8 +2113,8 @@ def _spent_due(c: Candidate, cs: CallState, ledger: Ledger, now: float) -> List[
     bucket = _bucket(c, ledger)
     bad = {k for e, k in cs.bad_keys if e in ("*", paid_from(c.entry))}
     bad.update(r.key for r in cs.refusals if r.one_model and r.entry == c.entry)
-    return sorted((ledger.again_at(k, bucket), k) for k in c.keys if k not in bad and ledger.spent(k, bucket)
-                  and ledger.is_free(k, bucket) and ledger.rest_until(k, bucket) <= now)
+    return sorted((max(since, ledger.again_at(k, bucket), ledger.rest_until(k, bucket)), k) for k in c.keys
+                  if k not in bad and ledger.spent(k, bucket) and ledger.is_free(k, bucket))
 
 
 def _spent_again(cs: CallState, pool: Sequence[Candidate], ledger: Ledger, stats: Any, now: float,
