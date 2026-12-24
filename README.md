@@ -2,7 +2,7 @@
 
 <img src="webui/kame_banner.jpg" alt="KAME: API key rotation for Agent Zero" width="340" />
 
-# 🐢⚡ KAME: your Agent Zero keeps answering when a key hits its limit
+# 🐢⚡ KAME: free API key rotation for Agent Zero. When one key hits its limit, another answers
 
 ### Give it several API keys and models. When one is refused or slow, it uses another, by itself.
 
