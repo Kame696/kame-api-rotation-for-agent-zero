@@ -32,9 +32,7 @@
 <a id="why"></a>
 ## 🧠 What happens when a key or a model fails
 
-<p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-compare.png" alt="No rotation, plain round-robin and KAME, side by side. A key hits its limit: a healthy key answers and the other rests as long as the provider asks. Only one model ran out: the same key goes on with another model. The model is slow: KAME calls another model and the first to answer wins. Every key is at its limit: it waits for the first one back and goes on." width="640" /></p>
-
-<sub>"No rotation" is an agent with one key and no second model. The ten projects were read on 2026-12-24, their pages and a code search: "none" is what that found, not a proof that none exists.</sub>
+https://github.com/user-attachments/assets/8d8ba1e3-e79e-47ef-b3ce-259ed7347418
 
 ## 🎯 Two jobs in one plugin
 
@@ -822,3 +820,7 @@ MIT — see [LICENSE](LICENSE). Bugs and ideas: [issues](https://github.com/Kame
 🐢⚡ **KAME** — *because round-robin was never enough*
 
 </div>
+
+<p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-compare.png" alt="No rotation, plain round-robin and KAME, side by side. A key hits its limit: a healthy key answers and the other rests as long as the provider asks. Only one model ran out: the same key goes on with another model. The model is slow: KAME calls another model and the first to answer wins. Every key is at its limit: it waits for the first one back and goes on." width="640" /></p>
+
+<sub>"No rotation" is an agent with one key and no second model. The ten projects were read on 2026-12-24, their pages and a code search: "none" is what that found, not a proof that none exists.</sub>
