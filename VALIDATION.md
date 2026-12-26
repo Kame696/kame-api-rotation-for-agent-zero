@@ -10,7 +10,7 @@ Tested on 2026-12-24 in one real Agent Zero (its launcher's own engine, Windows 
 | The same case as a test (every model overloaded, every key's day over) | 1.9.1.6: no request ever again in 25 simulated minutes; 1.9.1.7: it goes on asking, one key at a time |
 | New tests, run on both versions | 1.9.1.6 fails them, 1.9.1.7 passes |
 | **1.9.1.7 in the real Agent Zero, three chats, 6 replies of the model, every key's day over** | 6 of 6 answered, 108 requests, 90 of them refused; median 34 s a reply, worst 143 s (Google took 124 s to begin that answer, with other models asked beside it); a request was open nearly all the time |
-| Plugin suite | all 94 test files green |
+| Tests | the 94 test files this change touches: all green. The whole suite (200+ files) was last run, all green, on 1.9.1.6 |
 
 What to know: a key whose day is over is asked again after 20 seconds, then after twice as long each time, up to 10 minutes. So late on such a day two tries can be up to about nine minutes apart. That is as in 1.9.1.5 and 1.9.1.6.
 

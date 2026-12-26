@@ -10,7 +10,7 @@ https://github.com/user-attachments/assets/d2db36b2-f0e7-4de8-b7a5-cbadabeb526d
 
 [![Version](https://img.shields.io/badge/version-1.9.1.7-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](#verified)
-[![Native host tests](https://img.shields.io/badge/remote_native_hosts-3%2F3_passed-brightgreen.svg)](#verified)
+[![Tests](https://img.shields.io/badge/local_tests-200%2B_files_passing-brightgreen.svg)](#verified)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/Kame696/kame-api-rotation-for-agent-zero?style=social)](https://github.com/Kame696/kame-api-rotation-for-agent-zero/stargazers)
 
@@ -162,7 +162,7 @@ Your agent is a user of KAME too:
 - **It can look closer.** A read-only tool, `kame_state`, tells it which model gave each answer and which tools were used.
 - **You can just ask:** "how are my keys?"
 
-An agent that is setting this up for someone finds the short version in [`llms.txt`](https://github.com/Kame696/kame-api-rotation/blob/main/llms.txt).
+An agent that is setting this up for someone finds the short version in [`llms.txt`](https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/llms.txt).
 
 <a id="screens"></a>
 ## 🖥️ What you see
@@ -203,14 +203,14 @@ An agent that is setting this up for someone finds the short version in [`llms.t
 | 📊 **Predictive selection** | 60-second window per key; the least-loaded key wins, least recently used breaks the tie |
 | 🛡️ **Anti-dogpile + anti-herd** | A key counts as busy the moment it is handed out, so concurrent calls pick different keys |
 | 💤 **ETA-driven sleep** | When every key rests, sleep until the soonest recovery (checked at least every 60s, with a little jitter) — never call with a resting key |
-| 🎯 **Evidence-sized rests** | The table above; the provider's number whenever it states one |
+| 🎯 **Evidence-sized rests** | The provider's number whenever it states one; [every case is here](#errors) |
 | 🪜 **Bare RESOURCE_EXHAUSTED** | Next key at once; the refused one rests 30 s, up to 64 s while it keeps refusing; an answer clears it |
 | ⛔ **One-hour ceiling** | No hold survives `max_hold_seconds`, whatever set it |
 | 🤝 **Delegated execution** | Agent Zero makes the call; KAME picks the key and binds to A0's model layer by shape, so A0 updates rarely break it |
 | 📦 **Compression through the carousel** | History summarisation rotates keys too |
 | 🔒 **Rate-limiter lock fix** | Replaces an `asyncio.Lock` that could deadlock under a specific concurrency pattern |
 | 🧯 **Unusable-response floor** | Raises A0's "stop after N unparseable replies" to a floor (default 5), never a ceiling |
-| 💬 **The wait, said out loud** | The status-line text above |
+| 💬 **The wait, said out loud** | The chat's own status line tells which key or model it waits for |
 | 🗂️ **Events timeline** | The last 150 decisions in memory — refused, took over, answered, waited, handed back, setting changed |
 | 📝 **Refusal recorder** | Every refusal to `refusals.jsonl`, keys removed first, rotating (keeps the last ~8 MB) — evidence for the next rule, decides nothing |
 | ⏱️ **Call timings** | One line per attempt to `calls.jsonl`: time to first sign, to first text, total, time already waited — no key, prompt or answer; rotating, keeps the last ~4 MB |
@@ -440,6 +440,20 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 <details>
 <summary><b>✅ Verified — tests and real sessions</b></summary>
 
+**1.9.1.7** (2026-12-24), in a real Agent Zero on Windows 11, with free Google keys and six Gemini models:
+
+| Check | Result |
+|---|---|
+| A bad evening: the free day of every key used up | **6 of 6 replies answered**, while Google refused 90 of the 108 requests; median 34 s a reply, 143 s the worst (Google took 124 s to begin that answer) |
+| The bug it fixes: every model overloaded and every key's day over | 1.9.1.6 stopped asking; 1.9.1.7 goes on asking, one key at a time |
+| 1.9.1.6 against 1.9.1.5, in turns, 12 chats each | wait for the model, a step: 18.1 s → **8.9 s**; whole chat: 98 s → **58 s**. In a calm hour the two were equal |
+| Tests | the 94 test files this change touches: all green. The whole suite (200+ files) was last run, all green, on 1.9.1.6 |
+
+Not tested: a provider other than Google with a real key. Every number is in [VALIDATION.md](VALIDATION.md).
+
+<details>
+<summary><b>Earlier versions (click to open)</b></summary>
+
 | Check | Result |
 |---|---|
 | **1.9.0.8** — a real Agent Zero | installed in a real Agent Zero v2.16 and opened in a browser: under a resting pointer the chip's tooltip and a model ring's name tooltip stayed shown for 6 s with no rewrite (1.9.0.7.1 in the same Agent Zero: the chip's title rewritten 12 times in 5 s, its tooltip invisible); a new chat's first reply answered |
@@ -453,9 +467,6 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 | **1.9.0.1** — offline suites | Run on a virtual clock, no real Agent Zero: the full suite, 4,800 calls with random refusals, cuts, timeouts and backups (`tools/chaos.py --hedge`) and 160 raced replies, among them worlds with one key, no list, "Never switch", a model of another provider and a model whose every request hangs (`tools/race_chaos.py`): 0 defects |
 | **1.9.0.1** — native Agent Zero | the plugin loaded and exercised on Agent Zero v2.12, v2.13 and v2.15 (CI): green |
 | Real sessions — Agent Zero's own model call, real LiteLLM, real Gemini and NVIDIA keys | **56 / 56 answered** over five sessions (1.8.1.x to 1.8.3.1), 28 of them concurrent; every real `503` absorbed at 1 s |
-
-<details>
-<summary><b>Earlier versions (click to open)</b></summary>
 
 | Check | Result |
 |---|---|
