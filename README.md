@@ -1,10 +1,12 @@
-https://github.com/user-attachments/assets/8d8ba1e3-e79e-47ef-b3ce-259ed7347418
+https://github.com/user-attachments/assets/d2db36b2-f0e7-4de8-b7a5-cbadabeb526d
 
 <div align="center">
 
-# 🐢⚡ KAME: free API key rotation for Agent Zero. When one key hits its limit, another answers
+# 🐢⚡ KAME: free API key rotation for Agent Zero
 
-### Give it several API keys and models. When one is refused or slow, it uses another, by itself.
+**K**ey-**A**ware **M**anagement **E**ngine · API Rotation
+
+### When one key hits its limit, another answers. When a model is slow, another one is asked too.
 
 [![Version](https://img.shields.io/badge/version-1.9.1.7-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](#verified)
@@ -14,7 +16,7 @@ https://github.com/user-attachments/assets/8d8ba1e3-e79e-47ef-b3ce-259ed7347418
 
 **Free · runs inside Agent Zero · no telemetry** · Gemini, OpenRouter, OpenAI, Anthropic, NVIDIA, DeepSeek and any other provider · made by **[KAME](https://github.com/Kame696)** · Discord [`kame055856`](https://discord.com/users/92623334981775360)
 
-**[⚡ Install](#install-fast) · [🆚 vs round-robin](#vs) · [🤖 For your agent](#agents) · [🖥️ Screenshots](#screens) · [🔬 How it works](#how) · [❓ FAQ](#faq) · [Hermes version →](https://github.com/Kame696/kame-api-rotation-for-hermes)**
+**[⚡ Install](#install-fast) · [🆚 vs round-robin](#why) · [🤖 For your agent](#agents) · [🖥️ Screenshots](#screens) · [🔬 How it works](#how) · [❓ FAQ](#faq) · [Hermes version →](https://github.com/Kame696/kame-api-rotation-for-hermes)**
 
 </div>
 
@@ -27,14 +29,60 @@ https://github.com/user-attachments/assets/8d8ba1e3-e79e-47ef-b3ce-259ed7347418
 
 **Worth one more minute: add a second model.** In **API Rotation**, tab **Fallback models**. When your model is slow, busy or out of quota, the next one on your list answers. KAME only uses models you put there.
 
+<details>
+<summary><b>🔧 More detail: install by hand, add your keys</b></summary>
+<a id="install"></a>
+
+### Install
+
+**From the Agent Zero Plugin Hub** — search for **KAME** and install.
+
+**Or by hand** — copy this repository into your Agent Zero's user plugins folder as `api_rotation_by_kame`:
+
+```
+/a0/usr/plugins/api_rotation_by_kame/
+```
+
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.7 — ACTIVE` in the log.
+
+| | |
+|---|---|
+| **Needs** | Agent Zero v1.14+ or the V2 line — nothing else, no extra package |
+| **Configuration** | none required |
+| **Uninstall** | run `/kame-keys undo` first (Agent Zero then keeps one key per provider), then remove the folder; `hooks.py` reverts every patch |
+<a id="keys"></a>
+
+### Add your keys
+
+In **Agent Zero → Settings → Model Provider**, in your provider's **API key** field, **delete the key that is there** and paste **all your keys for that provider, separated by commas**. Do the same for every provider you use, and save. The file `/a0/usr/.env` works too:
+
+```
+API_KEY_GOOGLE=AIza...key1,AIza...key2,AIza...key3
+API_KEY_GROQ=gsk_...key1,gsk_...key2
+```
+
+More keys add quota only when each has its own: Gemini counts per project, and on OpenRouter more keys do not raise the limits.
+
+One key works too: a stalled reply is asked again on it and a busy model hands the reply to your next one; more keys add rotation.
+
+Or from any chat: `/kame-keys add AIza...,AIza...` (the provider is read from the
+prefix; name it when it cannot be: `/kame-keys add deepseek sk-...,sk-...`), or
+`/kame-keys import google keys.txt` to keep the keys out of the chat history.
+Keys already there are skipped, and the previous `.env` is saved beside it as
+`.env.kame-<timestamp>.bak` (plaintext like the `.env`, last 5 kept).
+
+</details>
+
+**Removing it one day?** Run `/kame-keys undo` first: Agent Zero then keeps the first key of each provider, so put a working one first.
+
 ⭐ If KAME saved you a wait, a star helps others find it.
 
 <a id="why"></a>
 ## 🧠 What happens when a key or a model fails
 
-<p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-compare.png" alt="No rotation, plain round-robin and KAME, side by side. A key hits its limit: a healthy key answers and the other rests as long as the provider asks. Only one model ran out: the same key goes on with another model. The model is slow: KAME calls another model and the first to answer wins. Every key is at its limit: it waits for the first one back and goes on." width="640" /></p>
+<p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-compare-2.png" alt="Plain rotation just swaps keys. KAME learns from the errors. No rotation, plain round-robin and KAME, side by side. A key hits its limit: a healthy key answers and the other rests. One model ran out: same key, next model. The model is slow: KAME asks another too and the first wins. Every key is at its limit: it waits for the first one back. It learns each model's pace, its requests a day, and which model fails." width="720" /></p>
 
-<sub>"No rotation" is an agent with one key and no second model. The ten projects were read on 2026-12-24, their pages and a code search: "none" is what that found, not a proof that none exists.</sub>
+<sub>The ten projects were read on 2026-12-24, their pages and a code search: "none" is what that found, not a proof that none exists.</sub>
 
 ## 🎯 Two jobs in one plugin
 
@@ -59,19 +107,23 @@ A reply that is **late**, **stops mid-thought** or **goes silent half-way** is a
 
 <sub>Racing sends extra requests: while a reply keeps you waiting, or, on free keys with requests to spare today, together with a model that is sometimes very late. One switch, "Save requests", turns it off.</sub>
 
-Also: 🔀 **your model leads** — a reply starts on the model you picked while it answers well; your list takes over when it is busy, spent or slow · 🧠 **reads every error** — 76 providers learned from their own docs · 👀 **you see everything** — which model answered each reply, and how long it took.
+Also:
+
+- 🔀 **Your model leads.** A reply starts on the model you picked while it answers well; your list takes over when it is busy, spent or slow.
+- 🧠 **Reads every error.** 76 providers learned from their own docs.
+- 👀 **You see everything:** which model answered each reply, and how long it took.
 
 <a id="vs"></a>
-## 🆚 One key, plain round-robin, and KAME
+## 🆚 Agent Zero alone, and with KAME
 
 **Agent Zero by itself is a plain round-robin:** it takes your keys in turn and does not remember which one was refused.
 
-| When… | One key | Agent Zero alone (round-robin) | With KAME |
-|---|---|---|---|
-| **A key hits its limit** | Two more tries, then an error | The same; the next call takes the next key, healthy or not | **A healthy key; the other rests** |
-| **One model ran out** | An error | Next key, same model | **Same key, next model** |
-| **The model is slow** | You wait | You wait | **Asks another too; the first wins** |
-| **Every key is at its limit** | An error | An error | **Waits for the first one back** |
+| When… | Agent Zero alone | With KAME |
+|---|---|---|
+| **A key hits its limit** | Two more tries, then an error; the next call takes the next key, healthy or not | **A healthy key; the other rests** |
+| **One model ran out** | Next key, same model | **Same key, next model** |
+| **The model is slow** | You wait | **Asks another too; the first wins** |
+| **Every key is at its limit** | An error | **Waits for the first one back** |
 
 <sub>Agent Zero read at its source on 2026-12-23 (v2.16).</sub>
 
@@ -94,7 +146,7 @@ Most key rotators cycle keys in order and retry on a timer. KAME decides from th
 
 </details>
 
-## Is it for you?
+## 🙋 Is it for you?
 
 - ✅ Free keys that hit limits (on Gemini, each project has its own quota).
 - ✅ One key that sometimes stalls: it gets a second try.
@@ -112,70 +164,6 @@ Your agent is a user of KAME too:
 
 An agent that is setting this up for someone finds the short version in [`llms.txt`](https://github.com/Kame696/kame-api-rotation/blob/main/llms.txt).
 
-## 🔧 Setup, in more detail
-
-> **🔑 All your keys in one field, no command**
->
-> 1. In Agent Zero open **Settings → Model Provider** (or the file `/a0/usr/.env`).
-> 2. In your provider's **API key** field, **delete the key that is there** and paste **all your keys for that provider, separated by commas**.
-> 3. Save. Do the same for every provider you use.
->
-> ```
-> API_KEY_GOOGLE=AIza...key1,AIza...key2,AIza...key3
-> API_KEY_GROQ=gsk_...key1,gsk_...key2
-> ```
->
-> More keys add quota only when each has its own: Gemini counts per project, and on OpenRouter more keys do not raise the limits. Prefer the chat? `/kame-keys add AIza...,AIza...` does the same.
-
-**Removing it one day?** Run `/kame-keys undo` first: Agent Zero then keeps the first key of each provider, so put a working one first.
-
-<details>
-<summary><b>Step by step — install by hand, add your keys</b></summary>
-<a id="install"></a>
-
-### Install
-
-**From the Agent Zero Plugin Hub** — search for **KAME** and install.
-
-**Or by hand** — copy this repository into your Agent Zero's user plugins folder as `api_rotation_by_kame`:
-
-```
-/a0/usr/plugins/api_rotation_by_kame/
-```
-
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.7 — ACTIVE` in the log.
-
-| | |
-|---|---|
-| **Needs** | Agent Zero v1.14+ or the V2 line — nothing else, no extra package |
-| **Configuration** | none required |
-| **Uninstall** | run `/kame-keys undo` first (Agent Zero then keeps one key per provider), then remove the folder; `hooks.py` reverts every patch |
-<a id="keys"></a>
-
-### Add your keys
-
-In **Agent Zero → Settings → Model Provider**, paste all your keys into that provider's **one** API key field, separated by commas:
-
-```
-key1,key2,key3,key4
-```
-
-Or in `/a0/usr/.env`:
-
-```
-API_KEY_GOOGLE=AIzaSy...aaa,AIzaSy...bbb,AIzaSy...ccc
-```
-
-One key works too: a stalled reply is asked again on it and a busy model hands the reply to your next one; more keys add rotation.
-
-Or from any chat: `/kame-keys add AIza...,AIza...` (the provider is read from the
-prefix; name it when it cannot be: `/kame-keys add deepseek sk-...,sk-...`), or
-`/kame-keys import google keys.txt` to keep the keys out of the chat history.
-Keys already there are skipped, and the previous `.env` is saved beside it as
-`.env.kame-<timestamp>.bak` (plaintext like the `.env`, last 5 kept).
-
-</details>
-
 <a id="screens"></a>
 ## 🖥️ What you see
 
@@ -185,9 +173,9 @@ Keys already there are skipped, and the previous `.env` is saved beside it as
 
 <sub>Drawn from the plugin's own page with sample data. Keys never appear on it.</sub>
 
-- **The API Rotation page** in Agent Zero's central menu (menu → **API Rotation**): three sentences first (what is happening, is anything wrong, what next), one ring per model in the order of your fallback list with one segment per key, what KAME did, and the settings you reach for; everything older (counters, "still waiting", where your quota went) is folded under **Details**. Tabs: **Overview**, **Settings** (editable in place), **Fallback models** (rows with a model search), **Events** for your conversation and **Background jobs** apart. Click a ring to see that model's keys, with **Wake this model** and **Try this model now**.
-- **A rotation chip beside the composer** — how many keys are ready right now; a click shows every provider and key (models that share one key are one row) and the last decisions, grouped.
-- **The wait, on the chat's own status line** (the "Calling LLM..." line): when every key is resting, it says which model or key KAME waits for, how many keys are ready and when the next one is back. Counts only — never a key — and nothing is added to the chat or to the model's history. There is no pop-up. Turn it off with `kame_wait_notice` and the line stays as Agent Zero writes it.
+- **The API Rotation page** (central menu → **API Rotation**): what is happening in three sentences, one ring per model in the order of your list, and what KAME did. Click a ring to see that model's keys, with **Wake this model** and **Try this model now**. Tabs: **Overview**, **Settings**, **Fallback models**, **Events** and **Background jobs**.
+- **The chip beside the message box:** how many keys are ready right now; a click shows every model and the last decisions.
+- **The wait, on the chat's own status line:** which model or key KAME waits for, and when it is back. Counts only, never a key; nothing is added to the chat or to the model's history. `kame_wait_notice` turns it off.
 
 <details>
 <summary><b>💬 Commands and the log</b></summary>
@@ -236,25 +224,10 @@ Keys already there are skipped, and the previous `.env` is saved beside it as
 <a id="how"></a>
 ## 🔬 How it works
 
-```mermaid
-flowchart TD
-    A([🤖 Your agent asks for a reply]) --> B[🔑 Pick the healthiest key<br/>least loaded, not resting]
-    B --> C{{📡 What happens?}}
-    C -->|✅ first word in time| OK([✨ Reply shown<br/>with the model and the time])
-    C -->|⏱ late| E[🏁 Race your next model<br/>or another key]
-    E --> OK
-    C -->|❌ 429| G[💤 Rest that key as long as the<br/>provider says, 1 hour at most]
-    G -.->|next key| B
-    C -->|❌ 503 or far too slow| I[🔀 Next model of your list]
-    I --> J([🎯 Your model leads again<br/>when it answers well])
+<p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-how-it-works.png" alt="Your agent asks for a reply and KAME picks the healthiest key, the least used one that is not resting. It answers in time: you get the reply. The model is late: another model or key is asked too and the first to answer wins. The key hit its limit (429): the next healthy key answers and the other rests as long as the provider says, one hour at most. The model is busy (503): the next model on your list answers, and yours leads again when it answers well." width="720" /></p>
 
-    style B fill:#10b981,color:#fff
-    style OK fill:#10b981,color:#fff
-    style E fill:#3b82f6,color:#fff
-    style G fill:#f59e0b,color:#fff
-    style I fill:#8b5cf6,color:#fff
-    style J fill:#8b5cf6,color:#fff
-```
+<details>
+<summary><b>Each step, in detail</b></summary>
 
 <table>
 <tr><th>Step</th><th>What KAME does</th></tr>
@@ -264,15 +237,14 @@ flowchart TD
 <tr><td>🔀 Fallback</td><td>Your fallback models, one per line, in the KAME settings. Only models <b>you</b> listed, never after part of the reply is on screen, for any model a reply starts on (that model, then your main model, then the rest of the list), and the model you picked comes back as soon as it answers well.</td></tr>
 </table>
 
+</details>
+
 <a id="privacy"></a>
 ## 🔒 Privacy
 
 - **KAME never prints, logs or sends a key.** Logs, the chip, the chat notice and `/kame` carry fingerprints and counts only.
 - **No telemetry, no third-party package.** Agent Zero makes every model call; the only call of KAME's own is `/kame-keys add` checking a new key with its provider.
-- **What your agent is told (1.9.1.6).** Each message carries one line about KAME: how many keys are free, which models of your list are overloaded, how
-  long the last reply took. It goes to your provider with the message (about 100 tokens) and never holds a key. `KAME_NO_AGENT_LINE=1` in the environment
-  turns it off; the agent keeps the read-only tool `kame_state`, which also tells which model answered and which tools it used (the tools' names only,
-  kept in memory).
+- **What your agent is told:** the one line above goes to your provider with the message and never holds a key; `kame_state` gives it the tools' names only, kept in memory. `KAME_NO_AGENT_LINE=1` in the environment turns the line off.
 - **What stays on disk** lives in `usr/plugin-data/api_rotation_by_kame/`: `refusals.jsonl` (keys removed before writing), `calls.jsonl` (durations and fingerprints only) and `pool-health.json` (a hash of each key, never the key). Each has an off switch. The two logs rotate instead of stopping: the current file and one previous generation (`calls.1.jsonl`, `refusals.1.jsonl`) are kept, and each rotation prints one line in the console.
 - **`/kame-keys add|import`** write `usr/.env`, after saving the previous file as `.env.kame-<timestamp>.bak` beside it — plaintext, like the `.env` itself; the last 5 are kept.
 
