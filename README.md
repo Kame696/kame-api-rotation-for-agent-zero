@@ -1,6 +1,6 @@
-<div align="center">
+https://github.com/user-attachments/assets/8d8ba1e3-e79e-47ef-b3ce-259ed7347418
 
-<img src="webui/kame_banner.jpg" alt="KAME: API key rotation for Agent Zero" width="240" />
+<div align="center">
 
 # 🐢⚡ KAME: free API key rotation for Agent Zero. When one key hits its limit, another answers
 
@@ -32,7 +32,9 @@
 <a id="why"></a>
 ## 🧠 What happens when a key or a model fails
 
-https://github.com/user-attachments/assets/8d8ba1e3-e79e-47ef-b3ce-259ed7347418
+<p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-compare.png" alt="No rotation, plain round-robin and KAME, side by side. A key hits its limit: a healthy key answers and the other rests as long as the provider asks. Only one model ran out: the same key goes on with another model. The model is slow: KAME calls another model and the first to answer wins. Every key is at its limit: it waits for the first one back and goes on." width="640" /></p>
+
+<sub>"No rotation" is an agent with one key and no second model. The ten projects were read on 2026-12-24, their pages and a code search: "none" is what that found, not a proof that none exists.</sub>
 
 ## 🎯 Two jobs in one plugin
 
@@ -821,6 +823,8 @@ MIT — see [LICENSE](LICENSE). Bugs and ideas: [issues](https://github.com/Kame
 
 </div>
 
-<p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-compare.png" alt="No rotation, plain round-robin and KAME, side by side. A key hits its limit: a healthy key answers and the other rests as long as the provider asks. Only one model ran out: the same key goes on with another model. The model is slow: KAME calls another model and the first to answer wins. Every key is at its limit: it waits for the first one back and goes on." width="640" /></p>
+<div align="center">
 
-<sub>"No rotation" is an agent with one key and no second model. The ten projects were read on 2026-12-24, their pages and a code search: "none" is what that found, not a proof that none exists.</sub>
+<img src="webui/kame_banner.jpg" alt="KAME: API key rotation for Agent Zero" width="240" />
+
+</div>
