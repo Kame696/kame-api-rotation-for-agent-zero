@@ -82,51 +82,11 @@ Keys already there are skipped, and the previous `.env` is saved beside it as
 
 <p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-compare-2.png" alt="Plain rotation just swaps keys. KAME learns from the errors. No rotation, plain round-robin and KAME, side by side. A key hits its limit: a healthy key answers and the other rests. One model ran out: same key, next model. The model is slow: KAME asks another too and the first wins. Every key is at its limit: it waits for the first one back. It learns each model's pace, its requests a day, and which model fails." width="720" /></p>
 
-<sub>The ten projects were read on 2026-12-24, their pages and a code search: "none" is what that found, not a proof that none exists.</sub>
+**Agent Zero alone is the middle column, a plain round-robin.** It takes your keys in turn and does not remember which one was refused. A refused call gets two more tries, then an error; the next call takes the next key, healthy or not.
 
-## 🎯 Two jobs in one plugin
-
-Most key rotators only do the first one.
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-### 🔁 Rotation: more quota
-All your keys become **one pool**. When one hits its limit, the **next healthy key** answers at once, and the refused one rests **as long as the provider says**, never more than an hour.
-
-</td>
-<td width="50%" valign="top">
-
-### ⚡ Racing: less waiting
-A reply that is **late**, **stops mid-thought** or **goes silent half-way** is also asked on your **next model** or another key. **The first to answer is shown**, the rest is cut.
-
-</td>
-</tr>
-</table>
-
-<sub>Racing sends extra requests: while a reply keeps you waiting, or, on free keys with requests to spare today, together with a model that is sometimes very late. One switch, "Save requests", turns it off.</sub>
-
-Also:
-
-- 🔀 **Your model leads.** A reply starts on the model you picked while it answers well; your list takes over when it is busy, spent or slow.
-- 🧠 **Reads every error.** 76 providers learned from their own docs.
-- 👀 **You see everything:** which model answered each reply, and how long it took.
+<sub>Agent Zero read at its source on 2026-12-23 (v2.16). The ten projects in the picture were read on 2026-12-24, their pages and a code search: "none" is what that found, not a proof that none exists.</sub>
 
 <a id="vs"></a>
-## 🆚 Agent Zero alone, and with KAME
-
-**Agent Zero by itself is a plain round-robin:** it takes your keys in turn and does not remember which one was refused.
-
-| When… | Agent Zero alone | With KAME |
-|---|---|---|
-| **A key hits its limit** | Two more tries, then an error; the next call takes the next key, healthy or not | **A healthy key; the other rests** |
-| **One model ran out** | Next key, same model | **Same key, next model** |
-| **The model is slow** | You wait | **Asks another too; the first wins** |
-| **Every key is at its limit** | An error | **Waits for the first one back** |
-
-<sub>Agent Zero read at its source on 2026-12-23 (v2.16).</sub>
-
 <details>
 <summary><b>KAME vs round-robin, point by point</b></summary>
 
@@ -146,6 +106,18 @@ Most key rotators cycle keys in order and retry on a timer. KAME decides from th
 
 </details>
 
+## 🎯 What it does for you
+
+Most key rotators only do the first of these.
+
+- 🔁 **Rotation.** All your keys become one pool. A refused key rests as long as the provider says, never more than an hour.
+- ⚡ **Racing.** A late reply is also asked on your next model or another key, and the first to answer is shown. The same when it stops mid-thought or goes silent half-way.
+- 🔀 **Your model leads.** A reply starts on the model you picked while it answers well; your list takes over when it is busy, spent or slow.
+- 🧠 **Reads every error.** 76 providers learned from their own docs.
+- 👀 **You see everything:** which model answered each reply, and how long it took.
+
+<sub>Racing sends extra requests: while a reply keeps you waiting, or, on free keys with requests to spare today, together with a model that is sometimes very late. One switch, "Save requests", turns it off.</sub>
+
 ## 🙋 Is it for you?
 
 - ✅ Free keys that hit limits (on Gemini, each project has its own quota).
@@ -158,7 +130,7 @@ Most key rotators cycle keys in order and retry on a timer. KAME decides from th
 
 Your agent is a user of KAME too:
 
-- **It knows its own state.** Each message brings it one short line: how many keys are free, which models are overloaded, how long the last reply took. About 100 tokens, never a key; `KAME_NO_AGENT_LINE=1` turns it off.
+- **It knows its own state.** Each message brings it one short line: how many keys are free, which models are overloaded, how long the last reply took. About 100 tokens, never a key.
 - **It can look closer.** A read-only tool, `kame_state`, tells it which model gave each answer and which tools were used.
 - **You can just ask:** "how are my keys?"
 
