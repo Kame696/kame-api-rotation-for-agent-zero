@@ -32,7 +32,7 @@ An API key has a limit. When you reach it, or when the model is overloaded, your
 
 <p align="center"><img src="https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/assets/kame-flow.png" alt="How a request goes and comes back. Your agent asks and KAME picks the healthiest key. If it answers in time, you get the reply. If the model is slow, another one is asked too and the first to answer wins. If the key is at its limit, it rests as long as the provider asks and the next key is picked. If the model is busy, the next one on your list is asked." width="640" /></p>
 
-Your own model goes first. If another one had to answer, yours comes back as soon as it answers well. KAME only uses models you put on your list.
+Your own model is the first choice. When it is busy or slow another one takes its place, and it comes back when it answers well again. KAME only uses models you put on your list.
 
 <a id="why"></a>
 ## 🆚 How is it different from plain rotation?
