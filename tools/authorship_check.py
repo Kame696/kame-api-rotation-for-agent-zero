@@ -80,7 +80,7 @@ def published_roots() -> Tuple[str, List[Path], List[Path]]:
     if (hermes / "hermes-kame-api-rotation").is_dir():
         roots = [hermes / name for name in (
             "hermes-kame-api-rotation", "hermes-kame-provider", "hermes-kame-bridge", "tests", "tools",
-            "README.md", "CHANGELOG.md", "VALIDATION.md", "validation", "assets", ".github")]
+            "README.md", "DETAILS.md", "HISTORY.md", "CHANGELOG.md", "VALIDATION.md", "validation", "assets", ".github")]
         manifests = [hermes / name / "plugin.yaml" for name in (
             "hermes-kame-api-rotation", "hermes-kame-provider", "hermes-kame-bridge")]
         return "hermes", [r for r in roots if r.exists()], manifests

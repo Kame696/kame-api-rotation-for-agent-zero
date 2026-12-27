@@ -68,6 +68,8 @@ INCLUDE_FILES = (
     "COMPATIBILITY.md",
     "VALIDATION.md",
     "README.md",
+    "DETAILS.md",
+    "HISTORY.md",
     "LICENSE",
 )
 

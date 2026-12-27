@@ -457,18 +457,20 @@ def test_l7_the_first_busy_answer_after_a_window_reopens_it_once_and_the_key_res
 # --- L2 and the texts -------------------------------------------------------------------------
 
 def test_l2_the_billing_paragraph_names_the_walk_down_the_list():
+    # since 2026-12-27 the README is one short page and its older parts are, word for word, in DETAILS.md and HISTORY.md
+    pages = "\n".join((ROOT / name).read_text(encoding="utf-8") for name in ("README.md", "DETAILS.md", "HISTORY.md"))
     for path in ("README.md", "deliverables/release-1.8.2.9.md", "CHANGELOG.md"):
         base = ROOT if path in ("README.md", "CHANGELOG.md") else ROOT.parent
         if not (base / path).is_file():
             continue
-        text = (base / path).read_text(encoding="utf-8")
+        text = pages if path == "README.md" else (base / path).read_text(encoding="utf-8")
         flat = " ".join(text.split())
         assert "down your list" in flat or "down your fallback list" in flat, path
         assert "again before it gives up" in flat, path       # N4: the walk is twice, not "once"
 
 
 def test_the_shipped_texts_no_longer_claim_what_the_review_proved_wrong():
-    for path in ("README.md", "CHANGELOG.md"):
+    for path in ("README.md", "DETAILS.md", "HISTORY.md", "CHANGELOG.md"):
         flat = " ".join((ROOT / path).read_text(encoding="utf-8").split())
         assert "every other job sends at most 6 requests and waits at most 5 minutes" not in flat, path
         assert "6 requests that can spend quota" not in flat, path
