@@ -1,6 +1,7 @@
 name: tests
 on:
   push:
+    paths-ignore: ["**.md", "assets/**", "validation/**", "LICENSE"]     # a page edit changes no code
   pull_request:
   workflow_dispatch:
 permissions:
