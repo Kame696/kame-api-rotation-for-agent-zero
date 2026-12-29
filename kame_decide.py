@@ -27,7 +27,7 @@ import json
 import re
 import threading
 from collections import deque
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple
 
 SCHEMA = 1
@@ -260,8 +260,6 @@ class Candidate:
     window: Optional[int] = None      # the context window in tokens, when the profile knows it
     servable: bool = True             # False: the port cannot serve it inside this call ("foreign")
     reasoning: bool = False           # a thinking model (its cold leg trigger is longer)
-    turn: int = 0                     # the models of a later turn are asked when those before them cannot answer (1.9.1.8)
-    patient: bool = False             # an account or a model on the user's machine: never left for being slow (1.9.1.8)
 
 
 @dataclass(frozen=True)
@@ -324,9 +322,6 @@ class CallState:
     skipped: set = field(default_factory=set)         # the models the port had no key for in this race
     raced_keys: Dict[str, int] = field(default_factory=dict)   # entry -> its keys refused for their quota in the race
     carried: int = 0                  # refused requests whose place a copy took: each copy is the reply's next request
-    turn: int = 0                     # the last turn of models in this reply's pool (``_open_pool``)
-    turn_at: Optional[float] = None   # when it opened
-    passed: Optional[str] = None      # for the record only (``_passed_over``); "" when the first model began the reply
     cross: bool = True                # another model may be asked beside the reply (not on Agent Zero's Responses route)
 
     def empty_entries(self) -> set:
@@ -1670,8 +1665,8 @@ def rank(cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float, cal
 def next_lead(cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float) -> Optional[str]:
     """The entry the next reply would start on: the first usable place of ``rank`` (R1-R4, R1a), ``None`` when none is
     usable or nothing is known. For the panel only (1.9.1.0 defect E: the menu named a busy model whose probe was due,
-    which the core only probes; tests/test_1_9_1_0_next_model.py). A later turn of models (1.9.1.8) comes after."""
-    for c, place in sorted(rank(cands, ledger, stats, now), key=lambda row: row[0].turn):
+    which the core only probes; tests/test_1_9_1_0_next_model.py)."""
+    for c, place in rank(cands, ledger, stats, now):
         if place in USABLE:
             return c.entry
     return None
@@ -1961,44 +1956,6 @@ def _not_alone(cs: CallState, pool: Sequence[Candidate], ledger: Ledger, stats: 
     return [(0.0, *min(others, key=lambda x: x[:2])[2:])]
 
 
-def _nobody_else(cs: CallState, pool: Sequence[Candidate], ledger: Ledger, stats: Any, now: float, schedule: Sequence[float],
-                 waits: List[float], short: bool = False) -> List[Tuple[float, Candidate, List[str]]]:
-    """1.9.1.8 (P2, P4): every model this reply may ask has a silent request out. The race sends no copy of a busy one
-    (``_storm``) and prices the others by their usual wait, which the hangs themselves had made 39 s: with one model, or a cut
-    answer only its own may finish, the reply hung on that request with the other keys free (his Hermes, 2026-12-29, one model
-    alone: 10 steps of 13 over 15 s so, the worst 76 s). One more leaves on another free key, FAN_WAIT_S after the newest for
-    each one tried, or what its quickest first words take when longer (a model always slow is not doubled at once), up to 21 s;
-    never into an identical lock (R14) nor a hold for an empty answer (K1), and while SPARE_SHARE of its day is left.
-    ``short``: one model alone never has the day the race asks for (``_day_covers``: 14 free keys of 20 a day are 280, a busy
-    day asks 300), so this one leaves all the same, FAN_WAIT_S later: a small pool is not doubled for a short silence."""
-    out = {x.entry for x in cs.legs}
-    mine = [c for c in pool if c.entry in out]
-    if not mine or any(c.entry not in out and _exclusion(c, ledger, now, cs, cs.conv, schedule) in (None, "busy", R_PROBE_DUE)
-                       for c in pool):
-        return []
-    since = min(x.started_at for x in cs.legs)
-    tried = len(cs.legs) + sum(1 for r in cs.refusals if r.at > since)       # each refusal puts the next one further
-    soon = min(_q(stats, mine[0].entry, 0.1) or 0.0, 3 * FAN_WAIT_S)     # a storm's own hangs had made its median 53 s, its
-    # quickest quarter 38 (live, 2026-12-29): so the quickest tenth, and never more than three times FAN_WAIT_S
-    at = max([x.started_at for x in cs.legs] + [r.at for r in cs.refusals]) + max(FAN_WAIT_S * (tried + short), soon)
-    if at > now:
-        waits.append(at)
-        return []
-    for c in sorted(mine, key=lambda c: sum(x.entry == c.entry for x in cs.legs)):
-        free = _spare_keys(c, cs, ledger, now)
-        if free:
-            return [(0.0, c, free)]
-    return []
-
-
-def _spare_keys(c: Candidate, cs: CallState, ledger: Ledger, now: float) -> List[str]:
-    """The free keys ``_nobody_else`` may ask ``c`` on; none under a hold, or with less than SPARE_SHARE of its day left."""
-    if ledger.empty_until(c.entry, cs.conv) > now or ledger.lock_seen(c.domain, cs.conv, now):
-        return []
-    share = ledger.spare(_bucket(c, ledger), c.keys)
-    return _free_of(c, ledger, now, cs)[1] if share is None or share >= SPARE_SHARE else []
-
-
 def _storm(c: Candidate, cs: CallState, ledger: Ledger) -> bool:
     """A model marked busy, or refused busy in this call, with a request out already: the race sends no copy of it. In a
     storm the copies of one model on several keys are refused together and each spends a request of the day (his Agent
@@ -2039,15 +1996,13 @@ def _race_leg(cs: CallState, pool: Sequence[Candidate], ledger: Ledger, stats: A
     It takes no place of the call and the next model's times do not know it (R17). A model marked busy is asked too: an
     answer is how it comes back, and it and one nobody has timed are heard after the reply (WHY_TRY). With nothing open,
     every model being busy, the same choice fills the wait for the next try (P2)."""
-    short = cs.cross and not cs.seen and not _day_covers(pool, ledger)
-    if sum(cs.fans.values()) >= cs.fan or (short and any(c.entry != pool[0].entry for c in pool)):
+    if sum(cs.fans.values()) >= cs.fan or (cs.cross and not cs.seen and not _day_covers(pool, ledger)):
         return None                 # a route or a cut answer held to one model shows only that one: its own purse decides
     at = max([x.started_at for x in cs.legs if max(cs.tokens, cs.weight) >= FAN_BIG_TOKENS] or [float("-inf")]) + FAN_BIG_GAP_S
     if at > now:
         waits.append(at)            # big prompts leave one at a time
         return None
-    offers = _nobody_else(cs, pool, ledger, stats, now, schedule, waits, True) if short \
-        else _race_offers(cs, pool, ledger, stats, now, schedule, waits)
+    offers = _race_offers(cs, pool, ledger, stats, now, schedule, waits)
     if not offers:
         return None
     _worth, c, free = max(offers, key=lambda x: x[0])
@@ -2082,8 +2037,7 @@ def _race_offers(cs: CallState, pool: Sequence[Candidate], ledger: Ledger, stats
             waits.append(now + max(MIN_WAIT_S, _race_at(needs, late) - silent))
     if offers or not cs.legs:
         return offers
-    return _leaves_with(cs, pool, ledger, stats, late, found) or _not_alone(cs, pool, ledger, stats, now, late, waits, priced) \
-        or _nobody_else(cs, pool, ledger, stats, now, schedule, waits)
+    return _leaves_with(cs, pool, ledger, stats, late, found) or _not_alone(cs, pool, ledger, stats, now, late, waits, priced)
 
 
 def _race_wait(cs: CallState, stats: Any, now: float, waits: Sequence[float]) -> Tuple[float, float, float]:
@@ -2541,57 +2495,6 @@ def _next_action(cs: CallState, cands: Sequence[Candidate], ledger: Ledger, stat
     return Action("wait", until=max(until, now + MIN_WAIT_S), why="legs")
 
 
-RESERVE_S = 5.0                 # a reply silent this long opens the next turn of models (the user's Reserve)
-
-
-def _patient_alone(cs: CallState, cands: Sequence[Candidate]) -> bool:
-    """Whether every open request of the reply is to a ``patient`` model (an account, a model on the user's machine): it
-    keeps its turn, however slow, and nothing is asked beside it. Beside another model's request it is one of the race."""
-    patient = {c.entry for c in cands if c.patient}
-    return bool(cs.legs) and all(leg.entry in patient for leg in cs.legs)
-
-
-def _open_pool(cs: CallState, cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float
-               ) -> Tuple[List[Candidate], Optional[float]]:
-    """The models this reply may ask now, and when the next turn of them opens by time (``None``: not by time).
-
-    A turn opens when no model before it can be asked, or after RESERVE_S with nothing heard; never by time over a
-    ``patient`` model. A cut answer (``cs.seen``) already has its model: the pool is whole. With one turn only (no mark,
-    no patient main) nothing is filtered: the same pool, the same decisions as before 1.9.1.8."""
-    turns = sorted({c.turn for c in cands})
-    if len(turns) < 2 or cs.seen:
-        return list(cands), None
-    if cs.turn_at is None:
-        cs.turn, cs.turn_at = turns[0], cs.started_at
-    while True:
-        front = [c for c in cands if c.turn <= cs.turn]
-        later = [t for t in turns if t > cs.turn]
-        if not later or _patient_alone(cs, cands) or any(leg.first_sign_at is not None for leg in cs.legs):
-            return front, None
-        at = cs.turn_at + RESERVE_S
-        if now < at and (cs.legs or any(why in USABLE for _c, why in _rank(front, ledger, stats, now, call=cs))):
-            return front, at
-        cs.turn, cs.turn_at = later[0], now
-
-
-#: why a model of the list did not begin a reply that a later one began, in words the agent and a person can read
-PASSED = {R_LEAD: "slower", R_FASTER: "slower", R_HEALTHY: "slower", R_COLD: "slower", R_SICK: "answers little",
-          R_EMPTY: "answered empty here", R_PROBE_DUE: "overloaded", "busy": "overloaded", "spent": "day's quota used",
-          "resting": "keys resting", "in_use": "keys in use", "window": "prompt too big for it", "lock": "provider's hold",
-          "missing": "not found at the provider", "foreign": "not usable here"}
-
-
-def _passed_over(cs: CallState, cands: Sequence[Candidate], act: Action, ledger: Ledger, stats: Any, now: float) -> str:
-    """1.9.1.8, for the record only: the models of the list before the one that begins the reply, and why each did not.
-    Decides nothing; the agent is asked "why did that model answer?" and nothing kept the answer."""
-    at = next((i for i, c in enumerate(cands) if c.entry == act.entry), 0)
-    if not at:
-        return ""
-    place = {c.entry: why for c, why in _rank(list(cands), ledger, stats, now, call=cs)}
-    return "; ".join("%s: %s" % (c.entry, "reserve" if c.turn > cands[at].turn else
-                                 PASSED.get(place.get(c.entry, ""), "not asked")) for c in cands[:at][:6])
-
-
 def next_action(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float) -> Action:
     """The one thing to do now for this call (sections 1.3-1.5). Never raises."""
     try:
@@ -2599,17 +2502,7 @@ def next_action(call_state: CallState, cands: Sequence[Candidate], ledger: Ledge
             if r.kind == EMPTY and r.entry not in call_state.empty_noted:
                 call_state.empty_noted.add(r.entry)
                 ledger.empty(r.entry, call_state.conv, at=r.at)
-        read = _one_read(stats)
-        pool, opens = _open_pool(call_state, cands, ledger, read, now)
-        if _patient_alone(call_state, cands) and not call_state.stopped:
-            until = min(leg.started_at + leg_ceiling_s(leg.entry, read) for leg in call_state.legs)
-            return Action("wait", until=until if until > now else now + IDLE_CHECK_S, why="legs")
-        act = _next_action(call_state, pool, ledger, read, now)
-        if act.do == "wait" and opens is not None and (act.until is None or act.until > opens):
-            act = replace(act, until=max(opens, now + MIN_WAIT_S))
-        if act.do == "send" and call_state.passed is None:
-            call_state.passed = _passed_over(call_state, cands, act, ledger, read, now)
-        return act
+        return _next_action(call_state, cands, ledger, _one_read(stats), now)
     except Exception as exc:  # noqa: BLE001
         _internal(exc)
         return Action("wait", until=now + INTERNAL_WAIT_S, why="internal")

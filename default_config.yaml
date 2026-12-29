@@ -73,10 +73,6 @@ utility_fallback: "on"
 # them stays on it (its keys still rotate). One provider/model per line.
 no_fallback_models: ""
 
-# 1.9.1.8. Reserve: models of your lists that answer only when the models without
-# this mark fail or take more than 5 s. One provider/model per line.
-reserve_models: ""
-
 # 1.9.0.9. The lists kept for each Agent Zero model preset (JSON, edited in the
 # Fallback models tab): {"Preset name": {"main": "...", "utility": "..."}}.
 preset_lists: ""
@@ -185,11 +181,6 @@ key_reserve: ""
 # and turns it off by itself for a model that refuses it; off never uses it.
 # Environment: KAME_PROMPT_CACHING.
 prompt_caching: auto
-
-# Agent Zero's microphone and spoken replies on your Google keys, instead of a
-# model on your computer. What you say is sent to Google. Default off.
-# Environment: KAME_VOICE_ON_KEYS.
-voice_on_keys: false
 
 # Per-model requests-per-minute limits for the pacer, e.g.
 # "google:gemini/gemini-2.5-flash=10, groq:*=30". KAME also learns them from

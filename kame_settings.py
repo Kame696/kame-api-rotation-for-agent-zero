@@ -50,12 +50,6 @@ SETTINGS: Dict[str, tuple] = {
         (
             "A reply or a job that starts on one of these models stays on it, one provider/model per line: API "
             "Rotation still rotates its keys, it never moves to a list.")),
-    "reserve_models": (
-        "text", "", None, None, None, "KAME_RESERVE_MODELS",
-        "Reserve models",
-        (
-            "Models of your lists that answer only when the models without this mark fail or take more than 5 s, one "
-            "provider/model per line. The model of the chat itself is never one.")),
     "preset_lists": (
         "text", "", None, None, None, "KAME_PRESET_LISTS",
         "Fallback lists per model preset",
@@ -304,13 +298,6 @@ SETTINGS: Dict[str, tuple] = {
         (
             "Agent Zero stops a turn after this many unparseable answers in a row; API Rotation raises its limit "
             "to at least this. 0 leaves it alone.")),
-    "voice_on_keys": (
-        "flag", False, None, None, None, "KAME_VOICE_ON_KEYS",
-        "Voice on my Gemini keys",
-        (
-            "The microphone and the spoken replies of Agent Zero use your Google keys instead of a model on your "
-            "computer: about 3 seconds each, in the language you speak, and nothing heavy is loaded. What you say is "
-            "sent to Google. Agent Zero's Whisper STT and Local TTS plugins stay on: their buttons are the ones used.")),
     "rotation_disabled": (
         "flag", False, None, None, None, "KAME_ROTATION_DISABLED",
         "Turn API Rotation off",
@@ -383,7 +370,7 @@ SETTINGS: Dict[str, tuple] = {
             "When a reply is late, API Rotation asks your next model beside it (another key of the same model when "
             "no other model can answer) and uses whichever answers first: the moment one starts answering, the "
             "others are cut. Turn this on to stop every request beside a reply, everywhere: one request at a "
-            "time, as 'Save requests (one at a time)' does.")),
+            "time, as Speed 'Saver'.")),
 }
 
 #: 1.8.3.0 (A6): how much one setting changes what a person notices (Hermes `IMPACT`): high = every conversation,
@@ -393,7 +380,6 @@ IMPACT: Dict[str, str] = {
     "utility_fallback_models": "medium",
     "utility_fallback": "medium",
     "no_fallback_models": "low",
-    "reserve_models": "medium",
     "preset_lists": "low",
     "model_switch": "high",
     "failover_after_seconds": "medium",
@@ -428,7 +414,6 @@ IMPACT: Dict[str, str] = {
     "key_log_style": "low",
     "kame_log_full_errors": "low",
     "kame_unusable_response_limit": "low",
-    "voice_on_keys": "low",
     "rotation_disabled": "escape",
     "spread_disabled": "escape",
     "carousel_disabled": "escape",
@@ -449,7 +434,6 @@ WHEN: Dict[str, str] = {
     "utility_fallback_models": "Add cheap models you would accept for background jobs when your utility model is busy.",
     "utility_fallback": "Leave on. Off if background jobs must always run on your utility model.",
     "no_fallback_models": "Only for a model whose replies must never come from another model.",
-    "reserve_models": "Mark a small quick model you want only as the last resort. No mark: the quickest free model goes first.",
     "preset_lists": "Edit it in the Fallback models tab.",
     "failover_after_seconds": "Leave it: Fallback has its own switch.",
     "reply_notice": "Only another model, if a notice after every reply is too much.",
@@ -484,8 +468,7 @@ WHEN: Dict[str, str] = {
     "kame_log_level": "Only when you are looking for a problem in Agent Zero's console.",
     "key_log_style": "Rarely. Leave it on fingerprint unless you must match a key against your own records.",
     "kame_log_full_errors": "Only when you are looking for a problem.",
-    "voice_on_keys": "If you talk to Agent Zero and the local voice is slow, heavy, or hears the wrong language.",
-    "kame_unusable_response_limit": "Rarely.Raise it if a model that sometimes answers badly keeps ending your tasks.",
+    "kame_unusable_response_limit": "Rarely. Raise it if a model that sometimes answers badly keeps ending your tasks.",
     "rotation_disabled": "Only to check whether API Rotation is behind a problem. Everything goes back to plain Agent Zero.",
     "spread_disabled": "Only to check whether this part of API Rotation is behind a problem.",
     "carousel_disabled": "Only to check whether this part of API Rotation is behind a problem.",
@@ -635,7 +618,7 @@ GROUPS = (
       "unsized_throttle_rest_seconds", "unsized_backoff_max_seconds", "stream_resume_limit")),
     ("agentzero", "Agent Zero log and chat",
      "How API Rotation talks in Agent Zero's chat line and log. These exist only in the Agent Zero version.",
-     ("voice_on_keys", "kame_log_level", "key_log_style", "kame_log_full_errors", "kame_unusable_response_limit",
+     ("kame_log_level", "key_log_style", "kame_log_full_errors", "kame_unusable_response_limit",
       "prompt_caching")),
     ("off", "Troubleshooting: turn parts of API Rotation off",
      "Each switch turns one part of API Rotation off and gives that job back to Agent Zero. For finding "
@@ -649,7 +632,7 @@ _GROUP_OF = {key: group for group, _title, _note, keys in GROUPS for key in keys
 _GROUP_OF["fallback_models"] = "fallback"        # edited in its own tab, not on this shelf list
 #: 1.9.0.9 (decisions/0009): the lane settings, edited in the Fallback models tab (Main model | Utility model) and the
 #: chip's menu; Agent Zero-only (Hermes has no utility model), so on no shelf of the shared layout.
-LANE_SETTINGS = ("utility_fallback_models", "utility_fallback", "no_fallback_models", "reserve_models", "preset_lists")
+LANE_SETTINGS = ("utility_fallback_models", "utility_fallback", "no_fallback_models", "preset_lists")
 for _own_tab in LANE_SETTINGS:
     _GROUP_OF[_own_tab] = "fallback"
 _UNGROUPED = "tuning"                            # as in Hermes: a wrong shelf is a small confusion

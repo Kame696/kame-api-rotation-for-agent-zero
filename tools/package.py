@@ -55,8 +55,6 @@ INCLUDE_FILES = (
     "kame_model_health.py",
     "kame_journal.py",
     "kame_presets.py",          # 1.9.1.6: the fallback presets the person saved
-    "kame_beside.py",
-    "kame_voice.py",            # 1.9.1.8: Agent Zero's voice on the Gemini keys
     "kame_settings.py",
     "kame_keys.py",
     # 1.9.1.6: what the agent itself knows of KAME, and its tool: the one file of tools/ that Agent Zero runs.

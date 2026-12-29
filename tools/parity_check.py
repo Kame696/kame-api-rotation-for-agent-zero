@@ -49,7 +49,7 @@ HERMES_ONLY = {"resolver_disabled", "quota_id_disabled"}
 
 #: Settings only Agent Zero has (its own log and chat settings, the fallback list's own tab).
 AGENT_ZERO_ONLY = {"fallback_models", "kame_log_level", "key_log_style", "kame_log_full_errors",
-                   "kame_unusable_response_limit", "voice_on_keys"}
+                   "kame_unusable_response_limit"}
 
 # -- the named timing constants ---------------------------------------------------------------------------
 #
@@ -158,8 +158,6 @@ ALLOWED = {
         "setting; Hermes keeps each background task's list in `lanes.json` beside Hermes' own `auxiliary.<task>`",
     ("setting", "utility_fallback", "exists"):
         "1.9.0.9: the same as utility_fallback_models: Hermes keeps the lane's switch in `lanes.json`",
-    ("setting", "reserve_models", "exists"):
-        "1.9.1.8: the per-model 'Reserve' is a setting here; Hermes keeps it in `lanes.json` (`reserve`)",
     ("setting", "no_fallback_models", "exists"):
         "1.9.0.9: the per-model 'fallback off' is a setting here; Hermes keeps it in `lanes.json` (`no_fallback`)",
     ("setting", "preset_lists", "exists"):

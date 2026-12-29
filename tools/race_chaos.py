@@ -196,7 +196,6 @@ class World:
         self.rng = rng
         self.reserve = set(reserve)
         self.asked = []
-        self.tried = set()                 # the keys this reply already asked, on any model (1.9.0.7: the core gives each request a key of its own)
         self.violations = []
         self.ctxs = []          # the context of every KAME call of this reply (F5 reads resume_noprogress)
         # 1.8.4.3: thoughts. A stream of its own, so the draws of every older seed stay what they were.
@@ -216,7 +215,7 @@ def _ordinary_ready(identity, now):
     pool = (K._KAME_KEY_HEALTH.get(identity) or {}).get("keys") or {}
     ready = 0
     for k in KEYS:
-        if k in WORLD["w"].reserve or k in WORLD["w"].tried:     # it has a request in this reply already: the reserve key goes before waiting
+        if k in WORLD["w"].reserve:
             continue
         kd = pool.get(k)
         if kd is None:
@@ -259,7 +258,6 @@ class LiteLLMChatWrapper:
             if hop and hop.get("race"):
                 # I3b (R1): a cross leg and the start probe are backup requests; they never take a reserve key
                 w.violations.append(f"I3b race leg asked a reserve key on {self.model_name}")
-        w.tried.add(key)
         roll = w.rng.random()
         w.next_req += 1
         req = w.next_req
@@ -465,7 +463,7 @@ def reset():
         K._KJ.EVENTS.clear()
     H.HEDGE_TRACKER.clear()
     P.PACER.clear()
-    getattr(K, "_KAME_PROBE_JUDGES", {}).clear()      # gone since 1.9.0.7; older builds still have it
+    K._KAME_PROBE_JUDGES.clear()
     if K._KMH is not None:
         # 1.8.4.2 (S1): no remembered trouble carries over from one seed to the next
         try:
@@ -619,7 +617,7 @@ def run_one(seed):
         loop.run_until_complete(asyncio.sleep(35.0))      # I5: the judges end by their own deadline
     except BaseException:
         pass
-    if getattr(K, "_KAME_PROBE_JUDGES", None):
+    if K._KAME_PROBE_JUDGES:
         problems.append(f"I5 {len(K._KAME_PROBE_JUDGES)} probe judge(s) survived their deadline")
     try:
         pending = [t for t in asyncio.all_tasks(loop) if not t.done()]

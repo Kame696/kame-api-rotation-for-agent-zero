@@ -87,7 +87,7 @@ _REQUEST_FAULT_CODE = re.compile(
 
 #: More money-in-words: a credit cap and prepaid-currency shortfalls. Rows:
 #: doc-nagaai-403-credit-limit-exceeded, doc-ai-horde-403-kudos-upfront.
-_CREDIT_WORDS = re.compile(r"openrouter_guardrail_budget|budget\s+limit\s+exceeded|credit[\s_-]*limit[\s_-]*exceeded|kudos[\s_-]*upfront|not[\s_-]*enough[\s_-]*kudos", _I)
+_CREDIT_WORDS = re.compile(r"credit[\s_-]*limit[\s_-]*exceeded|kudos[\s_-]*upfront|not[\s_-]*enough[\s_-]*kudos", _I)
 
 #: A content / safety refusal: the REQUEST is what was refused. Rows:
 #: doc-nagaai-403-inappropriate-content, doc-zenmux-403-safety-check-failed.
@@ -368,8 +368,6 @@ _WHOLE_KEY = re.compile(
     # 1.9.1.6: naga-free-day, naga-concurrency; newapi-* (a gateway many resellers run: it counts per user);
     # minimax-5h; doc-cloudflare-429-3021-per-minute (per account and kind of task); iFlytek (_FLOW_LIMIT)
     r"|free\s+model\s+limit\s+reached|requests\s+from\s+this\s+account|reached\s+the\s+(?:total\s+)?request\s+limit:\s+maximum"
-    # 1.9.1.8: naga-same-moment, anthropic-schema-compilation, or-guardrail-rate (research/1.9.2.0/moved_limits.py)
-    r"|paid\s+requests\s+at\s+the\s+same\s+time|limit\s+for\s+schema\s+compilation|openrouter_guardrail_rate_limit"
     r"|usage\s+limit\s+exceeded\s*\(2056\)|inference\s+request\s+per\s+min\s+rate\s+reached|" + _FLOW_LIMIT.pattern, _I)
 _COUNTED = frozenset({"daily", "per_minute", "rate_limit"})
 

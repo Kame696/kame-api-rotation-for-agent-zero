@@ -62,13 +62,6 @@
       </div>
       <div class="field" x-show="advanced">
         <div class="field-label">
-          <div class="field-title">Reserve models <span style="opacity:.55;font-size:.8em">●●○ Medium</span></div>
-          <div class="field-description">Models of your lists that answer only when the models without this mark fail or take more than 5 s, one provider/model per line. The model of the chat itself is never one.<br><i>When to change it: Mark a small quick model you want only as the last resort. No mark: the quickest free model goes first.</i></div>
-        </div>
-        <div class="field-control"><textarea rows="4" style="width:100%;font-family:monospace" placeholder="openrouter/meta-llama/llama-4-maverick&#10;groq/llama-3.3-70b-versatile" x-model="config.reserve_models" x-init="if (config.reserve_models === undefined || config.reserve_models === null) config.reserve_models = ''"></textarea></div>
-      </div>
-      <div class="field" x-show="advanced">
-        <div class="field-label">
           <div class="field-title">Fallback lists per model preset <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
           <div class="field-description">The fallback lists kept for each of Agent Zero's model presets, edited in the Fallback models tab: choosing a preset in Agent Zero also chooses its lists.<br><i>When to change it: Edit it in the Fallback models tab.</i></div>
         </div>
@@ -263,13 +256,6 @@
       <div class="section-description">How API Rotation talks in Agent Zero's chat line and log. These exist only in the Agent Zero version.</div>
       <div class="field">
         <div class="field-label">
-          <div class="field-title">Voice on my Gemini keys <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">The microphone and the spoken replies of Agent Zero use your Google keys instead of a model on your computer: about 3 seconds each, in the language you speak, and nothing heavy is loaded. What you say is sent to Google. Agent Zero's Whisper STT and Local TTS plugins stay on: their buttons are the ones used.<br><i>When to change it: If you talk to Agent Zero and the local voice is slow, heavy, or hears the wrong language.</i></div>
-        </div>
-        <div class="field-control"><label class="toggle"><input type="checkbox" x-model="config.voice_on_keys" x-init="if (config.voice_on_keys === undefined || config.voice_on_keys === null) config.voice_on_keys = false" /><span class="toggler"></span></label></div>
-      </div>
-      <div class="field">
-        <div class="field-label">
           <div class="field-title">Log verbosity <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
           <div class="field-description">How much API Rotation writes to the Agent Zero console.<br><i>When to change it: Only when you are looking for a problem in Agent Zero's console.</i></div>
         </div>
@@ -292,7 +278,7 @@
       <div class="field" x-show="advanced">
         <div class="field-label">
           <div class="field-title">Floor for Agent Zero's unusable-response limit <span style="opacity:.55;font-size:.8em">●○○ Low</span></div>
-          <div class="field-description">Agent Zero stops a turn after this many unparseable answers in a row; API Rotation raises its limit to at least this. 0 leaves it alone.<br><i>When to change it: Rarely.Raise it if a model that sometimes answers badly keeps ending your tasks.</i></div>
+          <div class="field-description">Agent Zero stops a turn after this many unparseable answers in a row; API Rotation raises its limit to at least this. 0 leaves it alone.<br><i>When to change it: Rarely. Raise it if a model that sometimes answers badly keeps ending your tasks.</i></div>
         </div>
         <div class="field-control"><input type="number" step="any" min="0" max="100" x-model.number="config.kame_unusable_response_limit" x-init="if (config.kame_unusable_response_limit === undefined || config.kame_unusable_response_limit === null) config.kame_unusable_response_limit = 5" /></div>
       </div>
@@ -365,7 +351,7 @@
       <div class="field">
         <div class="field-label">
           <div class="field-title">Stop adaptive hedging <span style="opacity:.55;font-size:.8em">Off switch</span></div>
-          <div class="field-description">When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first: the moment one starts answering, the others are cut. Turn this on to stop every request beside a reply, everywhere: one request at a time, as 'Save requests (one at a time)' does.<br><i>When to change it: Only to check whether this part of API Rotation is behind a problem.</i></div>
+          <div class="field-description">When a reply is late, API Rotation asks your next model beside it (another key of the same model when no other model can answer) and uses whichever answers first: the moment one starts answering, the others are cut. Turn this on to stop every request beside a reply, everywhere: one request at a time, as Speed 'Saver'.<br><i>When to change it: Only to check whether this part of API Rotation is behind a problem.</i></div>
         </div>
         <div class="field-control"><label class="toggle"><input type="checkbox" x-model="config.hedging_disabled" x-init="if (config.hedging_disabled === undefined || config.hedging_disabled === null) config.hedging_disabled = false" /><span class="toggler"></span></label></div>
       </div>
