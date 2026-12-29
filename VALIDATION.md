@@ -1,3 +1,27 @@
+# Agent Zero 1.9.1.8 validation
+
+## 1.9.1.8 - verified runtime
+
+Tested on 2026-12-29 in one real Agent Zero 2.16 (its launcher's own engine, Windows 11) with free Google keys, and with Agent Zero 2.16's own code on simulated providers for what needs an account or a local server.
+
+| Check | Result |
+|---|---|
+| Plugin suite | the whole suite, 209 files: green on the released code |
+| **An account at its limit from the start; in the middle of a task; Copilot at its limit; LM Studio off; Ollama off** (simulated providers) | all five tasks ended: 8.5, 8.4, 6.5, 6.1 and 6.2 s. On 1.9.1.7 each one was lost, after 15 to 60 s, and the list was never asked |
+| A healthy account that thinks 14 s a step (simulated) | it answered every step; no other model was asked |
+| A main model with keys (simulated) | unchanged |
+| Real app: chats while every model was overloaded | answered; 26 s for the one sent while every model answered 503 |
+| Real app: Reserve marked and unmarked; the agent's questions to `kame_state`, also inside a parallel call | right |
+| Real app: voice on Gemini keys, three recordings (Portuguese, English, both) | 1.7 to 7.9 s, 9 s for the first of the day; the local Whisper on the same computer took 18 to 23 s and misread the English |
+| Real app: spoken sentences | 3.0 to 3.2 s |
+| Speed against 1.9.1.7 (the decision core is the same file in both ports; run in the Hermes one) | equal on twelve simulated situations |
+
+What to know: with a model marked Reserve, a step may wait up to 5 seconds in a storm before the reserve is asked. Without a mark nothing changes.
+
+Voice on your Gemini keys is off at first. With it on, what you say is sent to Google.
+
+Not tested: a real account at its real limit; any provider other than Google with a real key.
+
 # Agent Zero 1.9.1.7 validation
 
 ## 1.9.1.7 - verified runtime

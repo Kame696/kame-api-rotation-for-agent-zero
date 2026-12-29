@@ -19,7 +19,7 @@ Nothing here is needed to use KAME. The short page is the [README](README.md); v
 /a0/usr/plugins/api_rotation_by_kame/
 ```
 
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.7 — ACTIVE` in the log.
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.8 — ACTIVE` in the log.
 
 | | |
 |---|---|
@@ -170,6 +170,8 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 | `fallback_models` | empty | Your fallback models, one `provider/model` per line (optional `@ api_base`), edited in rows on the **Fallback models** tab of the API Rotation page (a line written by hand is kept as it is). When your chat model cannot answer and nothing has been shown yet, the first that can answers. Empty = never switch (`KAME_FALLBACK_MODELS`) |
 | `model_switch` | `auto` | *Fallback*: your list is one pool with your chat model first. `auto` asks your next model at once when your model is busy, out of today's quota or has every key resting, and beside a reply that is late (about twice your model's usual first word, at most 22 s, 30 s for a thinking model; learned); the first to answer is shown and the next reply starts on your chat model again while it answers well; `never` waits for your keys. On screen it is the on/off switch of your list; an older `timed` still loads and works as `auto` (`KAME_MODEL_SWITCH`) |
 | `failover_after_seconds` | `60` | No longer used and on no screen. Kept for an older configuration with `model_switch: timed`, where `0` still turns fallback off (`KAME_FAILOVER_AFTER`) |
+| `reserve_models` | empty | *Reserve*: the models you marked with **R** in your lists. They answer only when the models without the mark fail or take more than 5 seconds. A saved preset keeps its marks |
+| `voice_on_keys` | off | *Voice on my Gemini keys*: Agent Zero's microphone and spoken replies use your Google keys instead of a model on your computer. What you say is sent to Google |
 | `reply_notice` | `never` | One line when a reply ends: its time and the model of each step; `switches` = only when a fallback model answered; `always` = every reply. Off by default since 1.9.0.9: Agent Zero shows progress in its own bar, and the chip's menu lists the last replies (`KAME_REPLY_NOTICE`) |
 | `max_total_wait_seconds` | `0` | *Give up after* (advanced): `0` = never give up, wait for a key or use the fallback list; a number gives up with the error after that long (`KAME_MAX_TOTAL_WAIT`) |
 | `hedge_mode` | `adaptive` | "Save requests (one at a time)": off (`adaptive`, the default) a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on free keys (the provider told their daily limit), when your model is sometimes very late and the day has requests to spare, one or two requests to your list leave with the reply; on (`off`) one request at a time. A saved `max` reads as off. The panel's counter shows the extra requests really sent (`KAME_HEDGE_MODE`) |
@@ -287,8 +289,8 @@ that none can exist.</sub>
 Your agent is a user of KAME too:
 
 - **It knows its own state.** Each message brings it one short line: how many keys are free, which models are overloaded, how long the last reply took. About 100 tokens, never a key.
-- **It can look closer.** A read-only tool, `kame_state`, tells it which model gave each answer and which tools were used.
-- **You can just ask:** "how are my keys?"
+- **It can look closer.** A read-only tool, `kame_state`, answers by subject: what is free now, which model wrote each step, why that one answered, what is left before a long task, how KAME decides, your lists and settings, today's numbers, what you changed lately, and what KAME does not know. It changes nothing.
+- **You can just ask:** "how are my keys?", "do I have room for a long task?", "why did that model answer?"
 
 An agent that is setting this up for someone finds the short version in [`llms.txt`](https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/llms.txt).
 
@@ -297,7 +299,8 @@ An agent that is setting this up for someone finds the short version in [`llms.t
 
 - **KAME never prints, logs or sends a key.** Logs, the chip, the chat notice and `/kame` carry fingerprints and counts only.
 - **No telemetry, no third-party package.** Agent Zero makes every model call; the only call of KAME's own is `/kame-keys add` checking a new key with its provider.
-- **What your agent is told:** the one line above goes to your provider with the message and never holds a key; `kame_state` gives it the tools' names only, kept in memory. `KAME_NO_AGENT_LINE=1` in the environment turns the line off.
+- **What your agent is told:** the one line above goes to your provider with the message and never holds a key; `kame_state` gives it tool names, never their arguments. When the agent asks, the answer (model and list names, settings, counts, refusals and times, which can include other chats and jobs) goes to your provider as part of the chat. `KAME_NO_AGENT_LINE=1` in the environment turns the line off.
+- **Voice on my Gemini keys** (off at first): with it on, the recording, or the text to speak, goes to Google; when one key is silent, to a second key too.
 - **What stays on disk** lives in `usr/plugin-data/api_rotation_by_kame/`: `refusals.jsonl` (keys removed before writing), `calls.jsonl` (durations and fingerprints only) and `pool-health.json` (a hash of each key, never the key). Each has an off switch. The two logs rotate instead of stopping: the current file and one previous generation (`calls.1.jsonl`, `refusals.1.jsonl`) are kept, and each rotation prints one line in the console.
 - **`/kame-keys add|import`** write `usr/.env`, after saving the previous file as `.env.kame-<timestamp>.bak` beside it — plaintext, like the `.env` itself; the last 5 are kept.
 

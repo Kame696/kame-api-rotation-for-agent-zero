@@ -10,7 +10,8 @@ after the list. Only rows with a provider AND a model are saved; at most 12.
 `fallback_models`) or ``utility`` (the utility model's own list, `utility_fallback_models`). With a
 ``preset`` (an Agent Zero model preset's name) the list is that preset's own (`preset_lists`);
 ``op: "use_plain"`` drops a preset's own list so it uses the plain one again. ``op: "no_fallback"``
-with ``model`` and ``on`` is the per-model "no fallback" switch (`no_fallback_models`).
+with ``model`` and ``on`` is the per-model "no fallback" switch (`no_fallback_models`), ``op: "reserve"`` the per-model
+"Reserve" (`reserve_models`, 1.9.1.8).
 
 1.9.1.6 (owner point 276): KAME's own fallback presets (`kame_presets.py`), by ``name``: ``op: "save_preset"`` keeps the
 main model and the lists in force for the chat on screen (``context_id``), ``"use_preset"`` writes a preset's lists where
@@ -42,16 +43,21 @@ def _preset_name(presets: dict, name: str) -> str:
     return next((k for k in presets if str(k).casefold() == name.casefold()), name)
 
 
-def _no_fallback(engine, config: dict, model: str, on: bool) -> dict:
-    ids = engine.parse_no_fallback(config.get("no_fallback_models", ""))
+#: the per-model marks: the setting each one lives in, and what is said when it is put and taken away
+MARKS = {"no_fallback": ("no_fallback_models", "never falls back", "may fall back"),
+         "reserve": ("reserve_models", "is a reserve: it answers when the others cannot, or take more than 5 s",
+                     "answers in its place in the list")}
+
+
+def _mark(engine, config: dict, op: str, model: str, on: bool) -> dict:
+    key, put, taken = MARKS[op]
+    ids = engine.parse_no_fallback(config.get(key, ""))
     one = engine.parse_no_fallback(model)
     if not one:
         return {"ok": False, "message": "which model?"}
     ids = (ids | one) if on else (ids - one)
-    config["no_fallback_models"] = "\n".join(sorted(ids))
-    word = next(iter(one))
-    return {"ok": True, "message": f"{word} never falls back" if on else f"{word} may fall back",
-            "no_fallback": sorted(ids)}
+    config[key] = "\n".join(sorted(ids))
+    return {"ok": True, "message": f"{next(iter(one))} {put if on else taken}", op: sorted(ids)}
 
 
 def _use_plain(config: dict, preset: str, lane: str) -> dict:
@@ -108,8 +114,8 @@ class KameFallbackSet(ApiHandler):
             config = dict(get_plugin_config(PLUGIN, agent=None) or {})
             if op == "use_preset":
                 out = self._use_preset(engine, table, config, body)
-            elif op == "no_fallback":
-                out = _no_fallback(engine, config, str(body.get("model") or ""), bool(body.get("on")))
+            elif op in MARKS:
+                out = _mark(engine, config, op, str(body.get("model") or ""), bool(body.get("on")))
             elif op == "use_plain":
                 out = _use_plain(config, preset, lane)
             else:
@@ -143,6 +149,9 @@ class KameFallbackSet(ApiHandler):
             out = self._list(engine, table, config, wanted[lane], lane, theirs if lane in own else "")
             if not out["ok"]:
                 return out
+        if wanted.get("reserve") is not None:             # None: saved before 1.9.1.8, says nothing of the marks
+            marks = engine.parse_no_fallback(config.get("reserve_models", "")) - kame_presets.models_of(wanted)
+            config["reserve_models"] = "\n".join(sorted(marks | set(wanted["reserve"])))
         ok, message = kame_presets.mark_used(wanted["name"])
         now = engine.fallback_setup(agent, engine.lane_lists(theirs))["model"]
         if body.get("lists_only"):

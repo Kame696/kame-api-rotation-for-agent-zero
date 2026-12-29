@@ -6,7 +6,7 @@ https://github.com/user-attachments/assets/d2db36b2-f0e7-4de8-b7a5-cbadabeb526d
 
 ### A key hits its limit? Another answers. A model is slow? Another is asked too.
 
-[![Version](https://img.shields.io/badge/version-1.9.1.7-blue.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.9.1.8-blue.svg)](CHANGELOG.md)
 [![Agent Zero](https://img.shields.io/badge/Agent_Zero-v1.14%2B_·_verified_v2.16-purple.svg)](HISTORY.md#verified)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
@@ -34,6 +34,10 @@ An API key has a limit. When you reach it, or when the model is overloaded, your
 
 Your own model is the first choice. When it is busy or slow another one takes its place, and it comes back when it answers well again. KAME only uses models you put on your list.
 
+**Want a small model only as the last resort?** Mark it with **R** (Reserve) in your list: it answers only when the others fail or take more than 5 seconds.
+
+**Is your main model an account or a model on your own computer?** It answers alone and is never left for being slow. If it reaches its limit or is switched off, your list goes on with the task.
+
 <a id="why"></a>
 ## 🆚 How is it different from plain rotation?
 
@@ -58,10 +62,12 @@ Your own model is the first choice. When it is busy or slow another one takes it
 
 <sub>Sample data. A key never appears on a screen. [Every screen](DETAILS.md#screens).</sub>
 
+**Voice too:** turn on "Voice on my Gemini keys" and the microphone and the spoken replies use your keys, usually in 2 to 5 seconds, with nothing heavy on your computer. What you say goes to Google.
+
 <a id="agents"></a>
 ## 🤖 Your agent knows too
 
-Ask it **"how are my keys?"**. It knows how many are free, which models are busy and which one gave each answer. It never sees a key.
+Ask it **"how are my keys?"**. It knows how many are free, which models are busy, which one gave each answer and why. Ask it **"do I have room for a long task?"** or **"why did that model answer?"** too. It never sees a key and changes nothing.
 
 <a id="faq"></a>
 ## ❓ Questions

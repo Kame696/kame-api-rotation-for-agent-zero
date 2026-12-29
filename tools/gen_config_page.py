@@ -29,7 +29,7 @@ FALLBACK_SENTENCE = (
     "<code>@ api_base</code>. Empty: nothing ever switches. Background jobs never use this list: the utility model has "
     "its own (1.9.0.9).")
 #: 1.9.0.9 (decisions/0009): the list settings, shown with the chat's list; the first two on show.
-LIST_ROWS = ["fallback_models", "utility_fallback_models", "utility_fallback", "no_fallback_models", "preset_lists"]
+LIST_ROWS = ["fallback_models", "utility_fallback_models", "utility_fallback", "no_fallback_models", "reserve_models", "preset_lists"]
 TEXT_ROWS = set(LIST_ROWS) - {"utility_fallback"}
 
 

@@ -9,6 +9,22 @@ The short page is the [README](README.md); every change in full is in the [chang
 <a id="verified"></a>
 ## ✅ Verified — tests and real sessions
 
+**1.9.1.8** (2026-12-29), in a real Agent Zero 2.16 on Windows 11:
+
+| Check | Result |
+|---|---|
+| Main model is an account at its limit, or a local server that is off (Agent Zero's own code, simulated providers) | **7 of 7 tasks ended**, in 6 to 9 s when the list had to answer; 1.9.1.7 lost the task after 15 to 60 s |
+| A healthy account that thinks for 14 s a step | it keeps every step; nothing else is asked |
+| Chats on free Google keys, while every model was overloaded | answered; Reserve and the agent's questions about KAME worked |
+| Voice on your Gemini keys: Portuguese, English, both in one sentence | understood in 1.7 to 9 s; the local Whisper took 18 to 23 s on the same 8 GB computer |
+| Speed against 1.9.1.7, twelve simulated situations (the same decision core, run in Hermes) | the same: within 0.1 s, the same number of requests |
+| Tests | the whole suite, 209 files: all green |
+
+Not tested: a real account at its real limit; a provider other than Google with a real key. Every number is in [VALIDATION.md](VALIDATION.md).
+
+<details>
+<summary><b>Earlier versions (click to open)</b></summary>
+
 **1.9.1.7** (2026-12-24), in a real Agent Zero on Windows 11, with free Google keys and six Gemini models:
 
 | Check | Result |
@@ -17,11 +33,6 @@ The short page is the [README](README.md); every change in full is in the [chang
 | The bug it fixes: every model overloaded and every key's day over | 1.9.1.6 stopped asking; 1.9.1.7 goes on asking, one key at a time |
 | 1.9.1.6 against 1.9.1.5, in turns, 12 chats each | wait for the model, a step: 18.1 s → **8.9 s**; whole chat: 98 s → **58 s**. In a calm hour the two were equal |
 | Tests | the 94 test files this change touches: all green. The whole suite (200+ files) was last run, all green, on 1.9.1.6 |
-
-Not tested: a provider other than Google with a real key. Every number is in [VALIDATION.md](VALIDATION.md).
-
-<details>
-<summary><b>Earlier versions (click to open)</b></summary>
 
 | Check | Result |
 |---|---|
@@ -64,8 +75,12 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 </details>
 
 <a id="new"></a>
-## 📣 What's new in 1.9.1.7
+## 📣 What's new in 1.9.1.8
 
+> **1.9.1.8 — An account or a model on your computer no longer ends the task:** when an account (Codex, Copilot) reaches its limit, or your local server is off, your list
+> goes on with the task. Mark a model with **R** (Reserve) and it answers only when the others fail or stay silent for 5 seconds. Your agent can ask KAME anything, and
+> changes nothing. With one model and many keys, a silent request no longer holds the reply. New and off at first: Agent Zero's microphone and spoken replies on your Gemini keys.
+>
 > **1.9.1.7 — It keeps asking when every model is busy and spent:** when every model had answered "overloaded" and every key's day was over, a reply
 > could wait in silence for up to an hour. It now goes on asking, one key at a time, as a new message would.
 >
@@ -147,6 +162,7 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
+| **v1.9.1.8** | An account or a local model no longer ends the task | At the plan's limit, or with the local server off, your list goes on; Reserve; the agent can ask anything; another key beside a silent one; voice on your Gemini keys (off at first) |
 | **v1.9.1.7** | It keeps asking when every model is busy and spent | A reply whose models all said "overloaded" and whose keys' day is over goes on asking, one key at a time, instead of waiting up to an hour in silence |
 | **v1.9.1.6** | The agent knows its keys | A line with each message and the tool `kame_state`; how far a limit reaches read from the provider's words; tool calls written with no marks are read; fewer wasted copies in a burst |
 | **v1.9.1.5** | No wait on one slow key | On free keys a silent reply also asks other models or keys while the day can spare it; every model gets its speed measured; tool calls that arrived as empty answers are read; a cut or frozen reply gives way to another |

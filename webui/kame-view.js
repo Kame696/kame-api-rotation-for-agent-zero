@@ -1478,6 +1478,7 @@ export function chipMenu(data, nowMs, lane = "main") {
       title: pool?.limit_group ? `${status.text} · ${SHARED_LIMIT}` : status.text,
       tone: status.tone,
       noFallback: off.has(id),
+      reserve: index > 0 && (lanes?.reserve || []).includes(id),
     };
   };
   const rows = (lane === "utility" ? utilIds : mainIds).map(row);

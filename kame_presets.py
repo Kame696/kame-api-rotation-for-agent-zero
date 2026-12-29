@@ -64,6 +64,8 @@ def _clean(data: Any) -> Dict[str, Any]:
         if label and isinstance(one, dict):
             presets[label] = {"model": model_of(one.get("model")), "main": _rows(one.get("main")),
                               "utility": _rows(one.get("utility"))}
+            if isinstance(one.get("reserve"), list):          # 1.9.1.8: the models of its lists marked "Reserve"
+                presets[label]["reserve"] = sorted({str(x).strip().lower() for x in one["reserve"] if str(x).strip()})
     active = str(data.get("active") or "")
     return {"active": active if active in presets else "", "presets": presets}
 
@@ -131,7 +133,7 @@ def save(name: Any, setup: Dict[str, Any]) -> Tuple[bool, str]:
             return False, "a preset needs a name"
         if not setup.get("model") and not setup.get("main"):
             return False, "there is no model to save yet"
-        data["presets"][label] = {k: setup.get(k) for k in ("model", "main", "utility")}
+        data["presets"][label] = {k: setup.get(k) for k in ("model", "main", "utility", "reserve")}
         data["active"] = label
         return True, f"“{label}” saved"
     return _change(edit)
@@ -185,12 +187,19 @@ def _chain(preset: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _same_lists(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
-    return all([_id(r) for r in a.get(lane) or []] == [_id(r) for r in b.get(lane) or []] for lane in ("main", "utility"))
+    same = all([_id(r) for r in a.get(lane) or []] == [_id(r) for r in b.get(lane) or []] for lane in ("main", "utility"))
+    return same and (a.get("reserve") is None or b.get("reserve") is None or a["reserve"] == b["reserve"])
 
 
-def setup(slot: Any, lists: Dict[str, Any]) -> Dict[str, Any]:
-    """The setup in use, as a preset: the chat's model slot and the lists in force (``lane_lists``)."""
-    return {"model": model_of(slot), "main": _rows(lists.get("main")), "utility": _rows(lists.get("utility"))}
+def models_of(preset: Dict[str, Any]) -> set:
+    """Every model a preset names in its lists: whose Reserve marks it carries."""
+    return {_id(r) for lane in ("main", "utility") for r in preset.get(lane) or []}
+
+
+def setup(slot: Any, lists: Dict[str, Any], reserve: Any = ()) -> Dict[str, Any]:
+    """The setup in use, as a preset: the chat's model slot, the lists in force (``lane_lists``) and their Reserve marks."""
+    now = {"model": model_of(slot), "main": _rows(lists.get("main")), "utility": _rows(lists.get("utility"))}
+    return {**now, "reserve": sorted(models_of(now) & set(reserve))}
 
 
 def view(now: Dict[str, Any]) -> Dict[str, Any]:

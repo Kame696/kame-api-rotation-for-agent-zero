@@ -1,5 +1,23 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.1.8 - An account or a model on your computer no longer ends the task (2026-12-29)
+
+Released with Hermes 1.9.1.8.
+
+- **Your main model is an account (Codex, Copilot...) or a model on your own computer? KAME now helps there too.** Until 1.9.1.7 KAME had no key to change, so it stepped aside: at the plan's limit, or with the local server closed,
+  the task ended with an error. Now your list goes on with the task, and the wait your account states is respected.
+- **An account or a local model is never left for being slow.** It answers alone, and nothing else is asked beside it.
+- **Reserve.** A small **R** beside each model of your list. A marked model answers only when the models without the mark fail or take more than 5 seconds. Nothing is marked at first: the quickest model that is free
+  still goes first. A saved preset keeps its marks.
+- **Your agent can ask KAME anything, and changes nothing.** Its tool `kame_state` now answers by subject: what is free now, which model wrote each step and why, how much was used today before a long task, how KAME chooses, what
+  is set, what changed lately, and what KAME does not know. It reads the record, so it still knows after a restart.
+- **Only one model and many keys?** When that model goes silent, KAME asks it on another free key within 21 seconds and keeps the first answer. Seen on real keys with 1.9.1.7's rules (in Hermes, the same decision core): up to 76 seconds on one silent request with 13 keys free.
+- **Limits of the whole account are read as such**: OpenRouter's budget and capacity policy, NagaAI's paid requests at the same moment, Anthropic's schema compilation.
+- **New: voice on your Gemini keys.** Turn on "Voice on my Gemini keys" (Settings, off at first) and Agent Zero's own microphone button and spoken replies use your Google keys instead of a model on your computer. Measured on an
+  8 GB computer: the same recordings took 18 to 23 seconds with the local Whisper and 2 to 8 seconds with this, and English was understood too. What you say is sent to Google. A key that is spent, busy or silent is followed by the next.
+  Agent Zero's Whisper STT and Local TTS plugins stay on: their buttons are the ones used.
+- **The agent's question about its own chat** is answered about that chat also when Agent Zero asks several things at once.
+
 ## 1.9.1.7 - It keeps asking when every model is busy and spent (2026-12-24)
 
 Released with Hermes 1.9.1.7.

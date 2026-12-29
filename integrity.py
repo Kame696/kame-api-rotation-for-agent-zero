@@ -105,6 +105,8 @@ OPTIONAL = (
     # 1.8.2.9: the buttons on the page, the fallback list editor, and the one view both screens read.
     "api/kame_pool_action.py",
     "api/kame_fallback_set.py",
+    "kame_beside.py",           # 1.9.1.8: the voice asks one more key beside a silent one
+    "kame_voice.py",            # 1.9.1.8: Agent Zero's voice on the user's Gemini keys. Missing, Agent Zero's own
     "kame_presets.py",          # 1.9.1.6: the fallback presets
     "webui/kame-view.js",
     "webui/main.html",

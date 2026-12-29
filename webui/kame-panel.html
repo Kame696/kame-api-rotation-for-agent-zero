@@ -583,6 +583,7 @@
           <div class="kame-actions">
             <a class="btn" href="https://github.com/Kame696/kame-api-rotation-for-agent-zero" target="_blank" rel="noopener noreferrer" title="https://github.com/Kame696/kame-api-rotation-for-agent-zero">⭐ Star on GitHub</a>
             <a class="btn" href="https://github.com/Kame696" target="_blank" rel="noopener noreferrer" title="https://github.com/Kame696">KAME on GitHub (Kame696)</a>
+            <a class="btn" href="https://discord.com/users/92623334981775360" target="_blank" rel="noopener noreferrer" title="https://discord.com/users/92623334981775360">Discord (kame055856)</a>
             <a class="btn" href="https://github.com/Kame696/kame-api-rotation-for-agent-zero/issues" target="_blank" rel="noopener noreferrer" title="https://github.com/Kame696/kame-api-rotation-for-agent-zero/issues">Report a problem</a>
           </div>
         </div>
@@ -764,6 +765,10 @@
                           :class="$store.kamePanel.isNoFallback(row.provider + ':' + row.name) ? 'kame-fb-off' : ''"
                           x-effect="$store.kamePanel.tip($el, $store.kamePanel.isNoFallback(row.provider + ':' + row.name) ? 'No fallback: a reply that reaches this model stays on it (click to allow fallback)' : 'Click so a reply that reaches this model stays on it (no fallback)')"
                           @click="$store.kamePanel.setNoFallback(row.provider + ':' + row.name, !$store.kamePanel.isNoFallback(row.provider + ':' + row.name))">&#8856;</button>
+                  <button type="button" class="btn" aria-label="Reserve" x-show="!$store.kamePanel.isDraft(row)"
+                          :class="$store.kamePanel.isReserve(row.provider + ':' + row.name) ? 'kame-fb-off' : ''"
+                          x-effect="$store.kamePanel.tip($el, 'Reserve: answers only when the models without this mark fail or take more than 5 s. ' + ($store.kamePanel.isReserve(row.provider + ':' + row.name) ? 'Click to take the mark away.' : 'Click to mark it.'))"
+                          @click="$store.kamePanel.setReserve(row.provider + ':' + row.name, !$store.kamePanel.isReserve(row.provider + ':' + row.name))">R</button>
                   <button type="button" class="btn" title="Remove" aria-label="Remove this model" @click="$store.kamePanel.removeRow(i)">&#10005;</button>
                 </span>
                 <span class="kame-fb-hint kame-tone-warn kame-small" x-show="$store.kamePanel.isDraft(row)">not saved &mdash; choose a model</span>
@@ -775,7 +780,7 @@
           <div class="kame-actions">
             <button type="button" class="btn" @click="$store.kamePanel.addRow()">+ Add model</button>
             <button type="button" class="btn btn-ok" @click="$store.kamePanel.saveRows()">Save</button>
-            <span class="kame-dim kame-small" x-show="$store.kamePanel.rows.length">&#8856; = this model never passes to another, it only rotates its own keys</span>
+            <span class="kame-dim kame-small" x-show="$store.kamePanel.rows.length">&#8856; = this model never passes to another, it only rotates its own keys &middot; R = Reserve: a last resort</span>
           </div>
           <p class="kame-dim kame-small" x-show="!$store.kamePanel.hasSearch">This Agent Zero has no model search, so the provider and the model are typed. Use Agent Zero's provider ids, as in the model settings.</p>
           <p class="kame-dim kame-small">Each model uses the keys Agent Zero has for its provider. Up to 12 models.</p>

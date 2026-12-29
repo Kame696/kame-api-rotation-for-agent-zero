@@ -1524,6 +1524,13 @@ const model = {
   async setNoFallback(identity, on) {
     await this.laneCall({ op: "no_fallback", model: identity, on: !!on });
   },
+  isReserve(identity) {
+    const id = String(identity || "").toLowerCase();
+    return !!id && (this.view?.lanes?.reserve || []).includes(id);
+  },
+  async setReserve(identity, on) {
+    await this.laneCall({ op: "reserve", model: identity, on: !!on });
+  },
   // -- 1.9.1.6 (owner point 276): KAME's own fallback presets: the main model and its fallbacks in order, under a name.
   // Agent Zero's presets are its chat's business and are not listed here any more (they were, 1.9.1.1 to 1.9.1.5).
 
