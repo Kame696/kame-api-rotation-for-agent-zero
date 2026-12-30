@@ -1,3 +1,51 @@
+# Agent Zero 1.9.1.9 validation
+
+## 1.9.1.9 - verified runtime
+
+Tested on 2026-12-29 and 30 in one real Agent Zero 2.16 (its launcher's own engine, Windows 11) with free Google keys and seven Gemini models, the small one marked Reserve, while Google was refusing many requests. What 1.9.1.9 did not change was tested on 1.9.1.8, below.
+
+| Check | Result |
+|---|---|
+| Real app: a task of 7 steps | the better models answered all 7; middle wait 3.2 s, worst 5.1 s; 3.9 requests a step |
+| Real app: a task of 6 steps, a few minutes later | the better models answered 2, the marked one 4, asked after 4.9 to 5.1 s with every other silent or refusing; middle wait 6.2 s, worst 6.5 s; 5.5 requests a step |
+| Real app: another model picked in the chat, of the list and of none of the lists | the menu, the Overview and the Fallback tab named it as the main with the main of the settings first behind it, each model once; "Use" of a preset, with another model in the chat, put the chat and its button back on the preset's main |
+| Real app: voice on Gemini keys, 51 sentences it spoke and then listened to (Portuguese, English, both in one) | 47 written as they were said, three with one letter wrong, one English sentence written in Portuguese; 1.1 to 11 s, the middle one 3.1 s, Google overloaded. Spoken in 1.7 to 9 s, most in 2 to 2.5 s |
+| Real app: does the voice say the sentence and nothing else? | yes, 51 of 51. Before the correction it read its own English instruction aloud in 7 of 25 |
+| Real app, the released code (2026-12-30, Google overloaded): all nine KAME menus; the first message of a new chat; a task with the code tool | no error on the page; answered in about 10 s; right, 15.1 s |
+| A plain-text answer that stops after its first words | found in real use in Hermes on 2026-12-30 (204 s on one model with the others free). Corrected in both and proved by tests with the real walk; not seen live, a provider cannot be made to stop halfway |
+| Simulated, 200 steps each (120 in the last), 1.9.1.7 with the small model unmarked -> 1.9.1.9 with it marked | average wait: calm 4.2 -> 3.7 s; overloaded 10.8 -> 8.8 s; main model down 4.4 -> 4.3 s; hours after an overload 3.5 -> 3.7 s. Middle wait: 3.2 -> 3.2, 3.5 -> 5.1, 3.4 -> 4.4, 2.9 -> 3.2 s. Requests a step: 1.3 to 2.8 -> 3.2 to 4.1 |
+| The same runs: was the marked model asked before every other was asked or had just refused? | 0 times in 720 steps |
+| Nothing marked, 80 simulated runs | every decision the same as 1.9.1.7 |
+| The 96 test files that touch the change | all green |
+
+What to know: with a model marked Reserve and Google overloaded, the middle wait is about 1.6 s longer than with the same small model unmarked in 1.9.1.7, because the better models get their chance first; the average is shorter, because the longest waits are. A step asks more models at once. Without a mark nothing changes.
+
+Not tested: a calm day with real keys; 1.9.1.9 beside 1.9.1.7 in the same minutes on real keys (only simulated); the whole suite on 1.9.1.9 on the author's computer (it runs on GitHub); an account as the main model at its real limit (simulated); any provider other than Google with a real key.
+
+# Agent Zero 1.9.1.8 validation
+
+## 1.9.1.8 - verified runtime
+
+Tested on 2026-12-29 in one real Agent Zero 2.16 (its launcher's own engine, Windows 11) with free Google keys, and with Agent Zero 2.16's own code on simulated providers for what needs an account or a local server.
+
+| Check | Result |
+|---|---|
+| Plugin suite | the whole suite, 209 files: green on the released code |
+| **An account at its limit from the start; in the middle of a task; Copilot at its limit; LM Studio off; Ollama off** (simulated providers) | all five tasks ended: 8.5, 8.4, 6.5, 6.1 and 6.2 s. On 1.9.1.7 each one was lost, after 15 to 60 s, and the list was never asked |
+| A healthy account that thinks 14 s a step (simulated) | it answered every step; no other model was asked |
+| A main model with keys (simulated) | unchanged |
+| Real app: chats while every model was overloaded | answered; 26 s for the one sent while every model answered 503 |
+| Real app: Reserve marked and unmarked; the agent's questions to `kame_state`, also inside a parallel call | right |
+| Real app: voice on Gemini keys, three recordings (Portuguese, English, both) | 1.7 to 7.9 s, 9 s for the first of the day; the local Whisper on the same computer took 18 to 23 s and misread the English |
+| Real app: spoken sentences | 3.0 to 3.2 s |
+| Speed against 1.9.1.7 (the decision core is the same file in both ports; run in the Hermes one) | equal on twelve simulated situations |
+
+What to know: with a model marked Reserve, a step may wait up to 5 seconds in a storm before the reserve is asked. Without a mark nothing changes.
+
+Voice on your Gemini keys is off at first. With it on, what you say is sent to Google.
+
+Not tested: a real account at its real limit; any provider other than Google with a real key.
+
 # Agent Zero 1.9.1.7 validation
 
 ## 1.9.1.7 - verified runtime

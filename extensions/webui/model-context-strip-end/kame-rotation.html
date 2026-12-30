@@ -105,7 +105,8 @@
                 <span class="kame-rot-idx" :class="m.index === 0 ? 'kame-rot-idx-0' : ''" x-text="m.index"></span>
                 <span class="kame-rot-mring" x-effect="$store.kameRotation.paint($el, m.ring)"></span>
                 <span class="kame-rot-mname" x-effect="$store.kameRotation.tip($el, m.identity)" x-text="m.name"></span>
-                <span class="kame-rot-t-warn" x-show="m.noFallback" title="No fallback: this model only rotates its own keys">&#8856;</span>
+                <span class="kame-rot-t-warn" x-show="m.reserve" title="Reserve: answers only when the models without this mark fail or take more than 5 s.">R</span>
+                <span class="kame-rot-t-warn" x-show="m.noFallback"title="No fallback: this model only rotates its own keys">&#8856;</span>
                 <span class="kame-rot-mstatus" :class="'kame-rot-t-' + m.tone" x-effect="$store.kameRotation.tip($el, m.title)" x-text="m.status"></span>
               </div>
             </template>

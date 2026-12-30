@@ -19,7 +19,7 @@ Nothing here is needed to use KAME. The short page is the [README](README.md); v
 /a0/usr/plugins/api_rotation_by_kame/
 ```
 
-Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.7 — ACTIVE` in the log.
+Then **restart Agent Zero** once. Look for `🐢⚡ KAME v1.9.1.9 — ACTIVE` in the log.
 
 | | |
 |---|---|
@@ -170,17 +170,19 @@ Nothing needs changing. Ten settings are on show (the first two of each shelf); 
 | `fallback_models` | empty | Your fallback models, one `provider/model` per line (optional `@ api_base`), edited in rows on the **Fallback models** tab of the API Rotation page (a line written by hand is kept as it is). When your chat model cannot answer and nothing has been shown yet, the first that can answers. Empty = never switch (`KAME_FALLBACK_MODELS`) |
 | `model_switch` | `auto` | *Fallback*: your list is one pool with your chat model first. `auto` asks your next model at once when your model is busy, out of today's quota or has every key resting, and beside a reply that is late (about twice your model's usual first word, at most 22 s, 30 s for a thinking model; learned); the first to answer is shown and the next reply starts on your chat model again while it answers well; `never` waits for your keys. On screen it is the on/off switch of your list; an older `timed` still loads and works as `auto` (`KAME_MODEL_SWITCH`) |
 | `failover_after_seconds` | `60` | No longer used and on no screen. Kept for an older configuration with `model_switch: timed`, where `0` still turns fallback off (`KAME_FAILOVER_AFTER`) |
+| `reserve_models` | empty | *Reserve*: the models you marked with **R** in your lists. They answer only when the models without the mark all have a problem at that moment: they refused, or stay silent past 5 seconds. A saved preset keeps its marks |
+| `voice_on_keys` | off | *Voice on my Gemini keys*: Agent Zero's microphone and spoken replies use your Google keys instead of a model on your computer. What you say is sent to Google |
 | `reply_notice` | `never` | One line when a reply ends: its time and the model of each step; `switches` = only when a fallback model answered; `always` = every reply. Off by default since 1.9.0.9: Agent Zero shows progress in its own bar, and the chip's menu lists the last replies (`KAME_REPLY_NOTICE`) |
 | `max_total_wait_seconds` | `0` | *Give up after* (advanced): `0` = never give up, wait for a key or use the fallback list; a number gives up with the error after that long (`KAME_MAX_TOTAL_WAIT`) |
 | `hedge_mode` | `adaptive` | "Save requests (one at a time)": off (`adaptive`, the default) a late reply is asked on your next model too (another key of the same model when no other model can answer) and the first answer is shown; on free keys (the provider told their daily limit), when your model is sometimes very late and the day has requests to spare, one or two requests to your list leave with the reply; on (`off`) one request at a time. A saved `max` reads as off. The panel's counter shows the extra requests really sent (`KAME_HEDGE_MODE`) |
 | `probe_burst_max_legs` | `16` | Not read since 1.9.0.7: a model out of quota is walked one key at a time beside your next model, never in a burst (`KAME_PROBE_BURST`) |
 | `first_token_wait` | `auto` | Wait for the first token: `auto` never cuts a silent request on a timer: a second request races it (your next model at about twice your model's usual first word, 6 s before it is measured, 12 s for a thinking model; alone, another key of the same model after 6 s, 30 s for thinking models, then at its slowest usual first word) and a request still silent after 600 s at least ends as a dead connection; never a local model. Since 1.9.0.7 `timed` and `off` work as `auto` in Agent Zero (`KAME_FIRST_TOKEN_WAIT`) |
 | `stream_silence_timeout_seconds` | `0` | Not read in Agent Zero since 1.9.0.7 (Hermes reads it with `first_token_wait: timed`); kept so an older configuration still loads (`KAME_STREAM_SILENCE_TIMEOUT`) |
-| `stream_resume_limit` | `-1` | Plain text cut mid-stream is continued on the next key from where it stopped, shown once (Agent Zero's own chat reply is written again from the start, in place of the cut one); `-1` = while it progresses, `0` = start again (`KAME_STREAM_RESUME_LIMIT`) |
+| `stream_resume_limit` | `-1` | Plain text cut mid-stream is continued on the next key (after 5 seconds, on another model of your list too) from where it stopped, shown once (Agent Zero's own chat reply is written again from the start, in place of the cut one); `-1` = while it progresses, `0` = start again (`KAME_STREAM_RESUME_LIMIT`) |
 | `pacing_rpm_overrides` | empty | Requests per minute per model, e.g. `google:gemini/gemini-2.5-flash=10`; KAME also learns them from real 429s (`KAME_PACING_RPM_OVERRIDES`) |
 | `key_region_overrides` | empty | Region per key for Vertex / Bedrock behind an endpoint that hides it, `k3f9a1=us-central1` (`KAME_KEY_REGION_OVERRIDES`) |
 | `hedge_budget_pct` · `hedge_burst` · `hedge_quantile` · `hedge_cold_s` · `hedge_cold_reasoning_s` · `hedge_max_prompt_tokens` | `10` · `3` · `90` · `6` · `30` · `32000` | The old speed boost's numbers. Since 1.9.0.7 the budget, the burst and the long-prompt limit are not read; the percentile and the two cold times only when Agent Zero names a chat (one more key for that background job) (`KAME_HEDGE_*`) |
-| `answer_quiet_s` | 45 | How long a reply that has already started to show its answer may stay completely silent (the provider sends nothing at all) before KAME cuts it and asks again to continue it, on another key or on the same key when it is the only one. What you already read stays. `0` turns the watch off; a model on your own machine is never cut (`KAME_ANSWER_QUIET_S`) |
+| `answer_quiet_s` | 45 | How long a reply that has already started to show its answer may stay completely silent (the provider sends nothing at all) before KAME cuts it and asks again to continue it, on another key or on the same key when it is the only one, and after 5 seconds on another model of your list. What you already read stays. `0` turns the watch off; a model on your own machine is never cut (`KAME_ANSWER_QUIET_S`) |
 | `thought_quiet_s` | empty (learned) | How long a reply may stay quiet after it started thinking, with nothing shown yet, before it is asked again: on your next model first, or on another key of the same model when no other model can answer; its thoughts keep showing live. Empty: learned for each model (8 to 20 s, never above 90; 20 s before it has learned). A number replaces it, `0` turns the watch off (`KAME_THOUGHT_QUIET_S`) |
 | `max_hold_seconds` | `3600` | No key sits out longer than this (`KAME_MAX_HOLD`) |
 | `unsized_throttle_backoff` | on | A key that keeps answering Gemini's bare `RESOURCE_EXHAUSTED` rests longer than the usual 30 s (`KAME_UNSIZED_BACKOFF`) |
@@ -249,7 +251,7 @@ On the author's own Gemini free-tier keys (four models of one provider, several 
 |---|---|
 | Your **two best models overloaded** (503) | the next model answers: first sign of work **2.7 s** median, none over 20 s (10 live replies) |
 | A model **stops mid-thought** | asked again on another key once it is quiet past its own limit (8–20 s), then on your next model or provider |
-| An answer **goes silent half-way** | continued after 45 s, where it could sit for minutes before |
+| An answer **goes silent half-way** | continued after 45 s; when its own model does not go on within 5 seconds more, another model of your list does |
 | A key **out of quota** | the next key or model at once; the spent key still works on your other models |
 
 <sub>Live numbers from the Hermes port, which shares these rules; the rows without a number are rules, each tested in the plugin's suite. See <a href="VALIDATION.md">validation and limits</a>.</sub>
@@ -257,7 +259,7 @@ On the author's own Gemini free-tier keys (four models of one provider, several 
 <details>
 <summary><b>💸 What can cost extra requests</b></summary>
 
-Speed has a price, and it is yours: some of what makes KAME fast sends a request **beyond the one you asked for**, and your provider may bill it. They are: a **backup key** for a slow first word, **the next model racing** a slow reply, **one more model joining** at the slow bound, a reply that thinks and then goes quiet **asked at most twice more**, an answer that goes silent half-way **continued once**, and the occasional **ask of a busy best model** (at most 3 a minute, only while replies are flowing). **"Save requests (one at a time)"** turned on sends none of them; off, the default, sends them only for a reply that is late and, on keys whose provider stated a free daily limit, to the model or key expected to answer sooner, while the day has requests to spare: one or two may leave together with the reply when your model is sometimes very late. The *Extra requests this hour* line on the API Rotation page shows what was really spent. Background jobs (chat names, memory, compression) never send backups or races, and have a budget of their own; an important one also goes **down your list** to another model when your best model is busy, and again before it gives up (your provider may bill those requests). A job KAME does not recognise keeps the old endless wait. `KAME_AUX_UNBOUNDED=1` in the environment gives the conversation's endless wait back to every background job, as in 1.8.2.8.
+Speed has a price, and it is yours: some of what makes KAME fast sends a request **beyond the one you asked for**, and your provider may bill it. They are: a **backup key** for a slow first word, **the next model racing** a slow reply, **one more model joining** at the slow bound, a reply that thinks and then goes quiet **asked at most twice more**, an answer that goes silent half-way **continued once**, and once more on another model of your list when that stays silent too, and the occasional **ask of a busy best model** (at most 3 a minute, only while replies are flowing). **"Save requests (one at a time)"** turned on sends none of them; off, the default, sends them only for a reply that is late and, on keys whose provider stated a free daily limit, to the model or key expected to answer sooner, while the day has requests to spare: one or two may leave together with the reply when your model is sometimes very late. The *Extra requests this hour* line on the API Rotation page shows what was really spent. Background jobs (chat names, memory, compression) never send backups or races, and have a budget of their own; an important one also goes **down your list** to another model when your best model is busy, and again before it gives up (your provider may bill those requests). A job KAME does not recognise keeps the old endless wait. `KAME_AUX_UNBOUNDED=1` in the environment gives the conversation's endless wait back to every background job, as in 1.8.2.8.
 
 </details>
 
@@ -287,8 +289,8 @@ that none can exist.</sub>
 Your agent is a user of KAME too:
 
 - **It knows its own state.** Each message brings it one short line: how many keys are free, which models are overloaded, how long the last reply took. About 100 tokens, never a key.
-- **It can look closer.** A read-only tool, `kame_state`, tells it which model gave each answer and which tools were used.
-- **You can just ask:** "how are my keys?"
+- **It can look closer.** A read-only tool, `kame_state`, answers by subject: what is free now, which model wrote each step, why that one answered, what is left before a long task, how KAME decides, your lists and settings, today's numbers, what you changed lately, and what KAME does not know. It changes nothing.
+- **You can just ask:** "how are my keys?", "do I have room for a long task?", "why did that model answer?"
 
 An agent that is setting this up for someone finds the short version in [`llms.txt`](https://raw.githubusercontent.com/Kame696/kame-api-rotation/main/llms.txt).
 
@@ -297,7 +299,8 @@ An agent that is setting this up for someone finds the short version in [`llms.t
 
 - **KAME never prints, logs or sends a key.** Logs, the chip, the chat notice and `/kame` carry fingerprints and counts only.
 - **No telemetry, no third-party package.** Agent Zero makes every model call; the only call of KAME's own is `/kame-keys add` checking a new key with its provider.
-- **What your agent is told:** the one line above goes to your provider with the message and never holds a key; `kame_state` gives it the tools' names only, kept in memory. `KAME_NO_AGENT_LINE=1` in the environment turns the line off.
+- **What your agent is told:** the one line above goes to your provider with the message and never holds a key; `kame_state` gives it tool names, never their arguments. When the agent asks, the answer (model and list names, settings, counts, refusals and times, which can include other chats and jobs) goes to your provider as part of the chat. `KAME_NO_AGENT_LINE=1` in the environment turns the line off.
+- **Voice on my Gemini keys** (off at first): with it on, the recording, or the text to speak, goes to Google; when one key is silent, to a second key too.
 - **What stays on disk** lives in `usr/plugin-data/api_rotation_by_kame/`: `refusals.jsonl` (keys removed before writing), `calls.jsonl` (durations and fingerprints only) and `pool-health.json` (a hash of each key, never the key). Each has an off switch. The two logs rotate instead of stopping: the current file and one previous generation (`calls.1.jsonl`, `refusals.1.jsonl`) are kept, and each rotation prints one line in the console.
 - **`/kame-keys add|import`** write `usr/.env`, after saving the previous file as `.env.kame-<timestamp>.bak` beside it — plaintext, like the `.env` itself; the last 5 are kept.
 

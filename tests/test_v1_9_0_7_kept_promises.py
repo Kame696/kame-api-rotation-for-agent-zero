@@ -124,10 +124,13 @@ def test_a_provider_refusing_identical_copies_is_not_flooded_and_the_reply_answe
 
 # -- promises of 1.8.2.7 / 1.8.2.9 / 1.8.4.0 suites retired with the old race and the 1.8.x 503 rotation -----------
 
-def test_text_on_the_screen_keeps_the_reply_on_its_model_through_a_busy_answer(vt, fake_models):
-    """1.8.2.7 H3: once words reached the screen the model never changes (the stitch continues them), even when the
-    next request on it says 503; the walk waits for the same model (model_busy, on the core's retry clock)."""
-    K.set_fallback_models("groq/llama-3.3-70b")      # a list model that could be built and asked: it never is
+@pytest.mark.parametrize("listed", ["groq/llama-3.3-70b", ""], ids=["a list", "no list"])
+def test_text_on_the_screen_keeps_the_reply_on_its_model_through_a_busy_answer(vt, fake_models, listed):
+    """1.8.2.7 H3: once words reached the screen their own model goes on with them (the stitch), even when its next request
+    says 503. With no other model that is asked again on the core's retry clock (model_busy). CHANGED ON PURPOSE in 1.9.1.9
+    (hermes/decisions/0038, RULES P26): with a list, the next model goes on after ``CUT_OWN_S``. Until then this test said
+    the list model was never asked: the rule that held a reply of the owner's for 154 s."""
+    K.set_fallback_models(listed)
     calls = []
 
     async def attempt(owner, key, ctx):
@@ -142,9 +145,12 @@ def test_text_on_the_screen_keeps_the_reply_on_its_model_through_a_busy_answer(v
 
     ctx, lines = make_ctx(attempt)
     result = vt.run(K._kame_carousel(None, ctx), limit=600)
+    if listed:              # (no message types here, so nothing is joined: the text is in test_v1_9_1_9_cut_answer_moves_on)
+        assert fake_models and vt.elapsed() <= calls[0] + D.CUT_OWN_S + 1.0, "the next model went on"
+        K.set_fallback_models("")
+        return
     assert result[0].endswith("lo") or result[0] == "Hello"
     assert len(calls) == 3, "the same model, asked again on its clock"
-    assert not fake_models, "the list model was never asked"
     # the list cannot take this reply, so the clock is the one-model retry clock (15 s, then 30 s), not the list's
     # probe clock (60 s, then 120 s: 1.9.0.7 before the fix, three minutes for a reply already on the screen)
     assert calls[1] - calls[0] <= D.ONLY_RETRY_S[0] + 1.0 and calls[2] - calls[1] <= D.ONLY_RETRY_S[1] + 1.0, calls

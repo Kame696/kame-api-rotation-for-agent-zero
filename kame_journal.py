@@ -58,6 +58,7 @@ from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 PLUGIN_NAME = "api_rotation_by_kame"
 REFUSALS_FILE = "refusals.jsonl"
 CALLS_FILE = "calls.jsonl"
+CHANGES_FILE = "settings-changes.jsonl"
 HEALTH_FILE = "pool-health.json"
 #: 1.8.2.9: the size at which a log rotates. Current + one previous generation
 #: are kept, so the disk total is the old 8 MB / 4 MB.
@@ -700,7 +701,7 @@ def record_call(*, identity: str = "", key: str = "", attempt: int = 0,
                 call_id: str = "", channel: str = "main", task: str = "chat",
                 longest_quiet_s: Optional[float] = None, rescued: bool = False,
                 rescues_asked: int = 0, record_type: str = "", role: str = "", entry: str = "",
-                conv: str = "", bucket: str = "", usage: Optional[Dict[str, Any]] = None) -> None:
+                conv: str = "", bucket: str = "", usage: Optional[Dict[str, Any]] = None, passed: str = "") -> None:
     """One attempt, as durations. Never a key, a prompt or an answer.
 
     1.8.2.9: ``channel`` is ``main`` (the conversation) or ``secondary`` (a background job of Agent
@@ -748,17 +749,30 @@ def record_call(*, identity: str = "", key: str = "", attempt: int = 0,
         if record_type:
             # 1.9.0.2 (H5 parity): ``close`` - the one row of a call that ended without an answer.
             row["record_type"] = str(record_type)[:24]
-        if role:
-            row["role"] = str(role)[:12]
-        if entry:
-            row["entry"] = str(entry)[:120]
-        if conv:
-            row["conv"] = str(conv)[:8]
-        if bucket:
-            row["bucket"] = str(bucket)[:120]
+        # ``passed`` (1.9.1.8): the models before the one that began the reply, and why
+        for name, value, most in (("role", role, 12), ("entry", entry, 120), ("conv", conv, 8), ("bucket", bucket, 120),
+                                  ("passed", passed, 400)):
+            if value:
+                row[name] = str(value)[:most]
         # 1.9.1.1 K4 (= Hermes timings): what the provider said the request was, only when it said it
         _put_usage(row, usage)
         _append(CALLS_FILE, CALLS_CEILING, row)
+    except Exception:
+        pass
+
+
+def files(name: str) -> List[Path]:
+    """The files that hold this log's rows and exist, the oldest first (1.9.1.8, for the agent's tool)."""
+    path = _path(name)
+    if path is None:
+        return []
+    return [p for p in (path.with_name(name.replace(".jsonl", ".1.jsonl")), path) if p.is_file()]
+
+
+def record_change(what: str) -> None:
+    """1.9.1.8 (= Hermes' settings-changes.jsonl): one setting the user changed, so it is still known after a restart."""
+    try:
+        _append(CHANGES_FILE, 1024 * 1024, {"at": time.time(), "detail": str(what)[:400], "ok": True})
     except Exception:
         pass
 

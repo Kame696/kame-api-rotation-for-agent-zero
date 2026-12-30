@@ -209,7 +209,7 @@ except Exception:
 # Before 1.0.9 the version was typed by hand in the banner, in the patch-failure
 # line and in the docs; one of them always drifted. Everything that prints a
 # version reads THIS constant now.
-KAME_VERSION = "1.9.1.7"      # 1.9.1.7: a reply with nothing open goes on asking when every model was busy and every day over; 1.9.1.6: how far a limit reaches read from the provider's words, the agent knows KAME's state (kame_state), a call written with no marks is read, copies wait to be heard; 1.9.1.5: a reply leaves on several free keys at once, lost tool calls read back, a cut reply written again (decisions/0011); 1.9.1.4: a warning in Events opens only when the provider said something (since 1.9.0.3 every one did); the fallback model field keeps its focus and list (issue #1); the menu's Utility switch lists the background jobs' last replies; 1.9.1.3: a main that comes back slow waits behind the model that beat it (R1a); the mini menu: Events link, short row words, the models really asked; 1.9.1.0: the main comes back after a busy night, menus that stay open, the right key count and next model (owner point 112); 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
+KAME_VERSION = "1.9.1.9"      # 1.9.1.9: a Reserve is asked only for a trouble of now; 1.9.1.8 (withdrawn): an account or a local server as main; Reserve; the agent may ask anything; 1.9.1.7: a reply with nothing open goes on asking when every model was busy and every day over; 1.9.1.6: how far a limit reaches read from the provider's words, the agent knows KAME's state (kame_state), a call written with no marks is read, copies wait to be heard; 1.9.1.5: a reply leaves on several free keys at once, lost tool calls read back, a cut reply written again (decisions/0011); 1.9.1.4: a warning in Events opens only when the provider said something (since 1.9.0.3 every one did); the fallback model field keeps its focus and list (issue #1); the menu's Utility switch lists the background jobs' last replies; 1.9.1.3: a main that comes back slow waits behind the model that beat it (R1a); the mini menu: Events link, short row words, the models really asked; 1.9.1.0: the main comes back after a busy night, menus that stay open, the right key count and next model (owner point 112); 1.9.0.9: one lane per role (RULES P17), lists per preset, the chip's menu, help and the star (decisions/0009); 1.9.0.8: Agent Zero v2.16's own tooltips held (issue #2); 1.9.0.7.1: issues #1 and #2 (the page lists the open chat's own model; tooltips stay); 1.9.0.0 was developed as 1.8.4.3 (comments and test names keep that number); 1.9.0.1: A11-A14; 1.9.0.2: H5 parity (closing row); 1.9.0.3: what the screen says (C1-C5, C8, C9); 1.9.0.4: the race by record (R1-R4); 1.9.0.5: re-test while every key rests, second-model account holds, reset report, key check, undo keys; 1.9.0.6: never stop, many sessions (0019 A1-A6); 1.9.0.7: the decision core (PLAN_1.9.0.7 A1-A8)
 
 # --- GLOBAL REGISTRY ---
 _KAME_KEY_HEALTH = {}  # { "provider:model": { "keys": {key: {sick_until, last_used, request_log, last_sick_at, consecutive_rl}} } }
@@ -879,6 +879,23 @@ def set_spread_disabled(enabled) -> None:
         _KAME_SPREAD_DISABLED = flag
 
 
+def set_voice_on_keys(enabled) -> None:
+    """1.9.1.8: the microphone and the speaker of Agent Zero go through KAME's Gemini keys (``kame_voice``)."""
+    flag = _kame_flag(enabled)
+    if flag is not None and _KVOICE is not None:
+        _KVOICE.ON = flag
+
+
+def _kame_bind_voice() -> None:
+    """Take the place of Agent Zero's local voice engines, now or when it loads them. Never raises."""
+    if _KVOICE is None or _KBES is None:
+        return
+    try:
+        _KVOICE.start(sys.modules[__name__])
+    except Exception:
+        pass
+
+
 def set_carousel_disabled(enabled) -> None:
     """v1.8.1.0: one attempt per call; the refusal is sized and handed to A0."""
     global _KAME_CAROUSEL_DISABLED
@@ -951,6 +968,8 @@ _KS = _kame_optional("kame_stitch")
 _KLIFE = _kame_optional("kame_lifetime")
 # 1.9.1.6: the fallback presets the person saved. Missing, none is shown.
 _KPRE = _kame_optional("kame_presets")
+_KBES = _kame_optional("kame_beside")       # 1.9.1.8: one answer from several requests, for the voice
+_KVOICE = _kame_optional("kame_voice")      # 1.9.1.8: Agent Zero's microphone and speaker on the user's Gemini keys
 
 
 def _kame_life(method, *args, **kwargs) -> None:
@@ -1299,6 +1318,7 @@ def set_fallback_models(raw) -> None:
 _KAME_UTILITY_FALLBACK_MODELS: list = []
 _KAME_UTILITY_FALLBACK = True            # the utility lane's own "Fallback" switch (off: its model's keys only)
 _KAME_NO_FALLBACK_IDS: set = set()       # identities whose lane never leaves them
+_KAME_RESERVE_IDS: set = set()           # 1.9.1.8: asked only when the models without the mark cannot answer or take over 5 s
 _KAME_PRESET_LISTS: dict = {}            # preset name (casefolded) -> {"main": [entries], "utility": [entries]}
 LANE_MAIN, LANE_UTILITY = "main", "utility"   # the embedding lane has no list: it rotates its own keys only
 
@@ -1343,6 +1363,17 @@ def set_no_fallback_models(raw) -> None:
     """1.9.0.9: the models whose lane never leaves them (the per-model "no fallback" switch)."""
     global _KAME_NO_FALLBACK_IDS
     _KAME_NO_FALLBACK_IDS = parse_no_fallback(raw)
+
+
+def set_reserve_models(raw) -> None:
+    """1.9.1.8: the models the user marked "Reserve" (the same text as ``no_fallback_models``)."""
+    global _KAME_RESERVE_IDS
+    _KAME_RESERVE_IDS = parse_no_fallback(raw)
+
+
+def _kame_reserved(identity) -> bool:
+    ident = str(identity or "").strip().lower()
+    return bool(ident) and any(_kame_names_match(ident, p) for p in _KAME_RESERVE_IDS)
 
 
 def parse_preset_lists(raw) -> dict:
@@ -1482,6 +1513,7 @@ def current_settings() -> dict:
                                              for e in _KAME_UTILITY_FALLBACK_MODELS),
         "utility_fallback": "on" if _KAME_UTILITY_FALLBACK else "off",
         "no_fallback_models": "\n".join(sorted(_KAME_NO_FALLBACK_IDS)),
+        "reserve_models": "\n".join(sorted(_KAME_RESERVE_IDS)),
         # 1.9.0.9: each preset's own lists, as the labels the setting is written in
         "preset_lists": json.dumps({preset: {lane: "\n".join(e["label"] + (f" @ {e['api_base']}" if e.get("api_base") else "")
                                                              for e in entries)
@@ -1523,6 +1555,7 @@ def current_settings() -> dict:
         "rotation_disabled": _KAME_ROTATION_DISABLED,
         "spread_disabled": _KAME_SPREAD_DISABLED,
         "carousel_disabled": _KAME_CAROUSEL_DISABLED,
+        "voice_on_keys": bool(_KVOICE is not None and _KVOICE.ON),
         "refusal_recorder_disabled": (not _KJ.RECORDER_ON) if _KJ is not None else True,
         "call_timings_disabled": (not _KJ.TIMINGS_ON) if _KJ is not None else True,
         "share_pool_health": bool(_KJ.SHARE_HEALTH_ON) if _KJ is not None else False,
@@ -1548,6 +1581,8 @@ def note_setting_changes() -> list:
     changed = [k for k in now_settings if before.get(k) != now_settings[k]]
     for name in changed:
         _kame_event("setting", reason=f"{name}: {before.get(name)} -> {now_settings[name]}")
+        if _KJ is not None:
+            _KJ.record_change("%s: %s" % (name, " · ".join(str(now_settings[name]).split("\n")) or "empty"))
     return changed
 
 
@@ -1838,6 +1873,7 @@ def _kame_apply_env_overrides() -> None:
         ("KAME_ROTATION_DISABLED", set_rotation_disabled),
         ("KAME_SPREAD_DISABLED", set_spread_disabled),
         ("KAME_CAROUSEL_DISABLED", set_carousel_disabled),
+        ("KAME_VOICE_ON_KEYS", set_voice_on_keys),
         ("KAME_RECORDER_DISABLED", set_recorder_disabled),
         ("KAME_CALL_TIMINGS_DISABLED", set_call_timings_disabled),
         ("KAME_SHARE_POOL_HEALTH", set_share_pool_health),
@@ -2872,7 +2908,7 @@ def fallback_setup(agent, lists) -> dict:
         slot = mc.get_chat_model_config(agent) or {}
     except Exception:
         pass
-    return _KPRE.setup(slot, {"main": lists[LANE_MAIN], "utility": lists[LANE_UTILITY]})
+    return _KPRE.setup(slot, {"main": lists[LANE_MAIN], "utility": lists[LANE_UTILITY]}, _KAME_RESERVE_IDS)
 
 
 def _kame_fallback_presets(agent, lists) -> dict:
@@ -2921,7 +2957,7 @@ def lanes_view(context_id=None) -> dict:
         "utility_model": _kame_slot_of(agent, "get_utility_model_config"),
         "embedding_model": _kame_slot_of(agent, "get_embedding_model_config"),
         "main_switch": _KAME_MODEL_SWITCH, "utility_fallback": bool(_KAME_UTILITY_FALLBACK),
-        "no_fallback": sorted(_KAME_NO_FALLBACK_IDS), "embedding": embedding_view(),
+        "no_fallback": sorted(_KAME_NO_FALLBACK_IDS), "reserve": sorted(_KAME_RESERVE_IDS), "embedding": embedding_view(),
         **_kame_fallback_presets(agent, lists),
     }
 
@@ -4060,6 +4096,18 @@ def _kame_judgment(exc):
         return None
 
 
+_KAME_ACCOUNT_WAIT = re.compile(r'resets_(in_seconds|at)["\']?\s*[:=]\s*["\']?([0-9]+(?:\.[0-9]+)?)')
+
+
+def _kame_account_wait(exc) -> float:
+    """1.9.1.8: the wait an account states inside litellm's text (``"resets_in_seconds": 259200``, or ``resets_at`` as a
+    moment), which the evidence reader misses there and drops above 24 h; 0 when none. The account rested the 30 s default
+    and was asked again at every step. The user's ceiling (one hour by default) still decides when it is asked again."""
+    said = _KAME_ACCOUNT_WAIT.findall(_evidence_text(exc) or str(exc))
+    waits = [float(n) - (time.time() if how == "at" else 0.0) for how, n in said]
+    return next((w for w in waits if w > 0), 0.0)
+
+
 def _extract_retry_delay(exc, with_source: bool = False):
     """Extract retry-after from an API error. Falls back to 20s default.
 
@@ -4160,7 +4208,7 @@ def _extract_retry_delay(exc, with_source: bool = False):
             )
         except Exception:
             candidates = []
-        for secs, src in candidates:
+        for secs, src in list(candidates) + [(min(_kame_account_wait(exc), cap), "body")]:
             if 0 < secs <= cap:
                 tag = ("header" if src.startswith("header") else "body" if src.startswith("body")
                        else "attr" if src.startswith("exception") else "text")
@@ -5621,6 +5669,32 @@ def _kame_caching_wanted(ctx) -> bool:
             and not _kame_cache_remembered(ctx.get("identity")))
 
 
+_KAME_KNOCK_S = 3.0
+
+
+async def _kame_knock(owner, identity) -> None:
+    """1.9.1.8: before a request to the user's own server, whether it takes a connection at all. Switched off, litellm's
+    client asked it again and again (13 s for Ollama and 8 s for LM Studio, 2026-12-29), and a machine that is off never
+    says no. Raises the same ConnectionError a closed door gives; a server that takes the connection has all its time."""
+    if identity not in _KAME_LOCAL_SEEN:
+        return
+    from urllib.parse import urlsplit
+    from urllib.request import getproxies
+    base = getattr(getattr(owner, "a0_model_conf", None), "api_base", "") or (getattr(owner, "kwargs", None) or {}).get("api_base")
+    try:
+        url = urlsplit(str(base or ""))
+        host, port = url.hostname, url.port or (443 if url.scheme == "https" else 80)
+    except ValueError:
+        return
+    if not host or getproxies():
+        return
+    try:
+        _reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), _KAME_KNOCK_S)
+        writer.close()
+    except (OSError, asyncio.TimeoutError) as exc:
+        raise ConnectionError(f"connection refused: the local server at {host}:{port} is not answering") from exc
+
+
 async def _kame_attempt_delegated(self, key, ctx):
     """ONE attempt on ONE key — executed by A0's own model method (v1.0.9).
 
@@ -5643,6 +5717,7 @@ async def _kame_attempt_delegated(self, key, ctx):
     if key != _KAME_OWN_KEY:
         call_kwargs["api_key"] = key      # 1.9.0.7: the own-key entry of a list model keeps Agent Zero's own key
     call_kwargs.update(ctx["retry_knobs"])
+    await _kame_knock(self, ctx.get("identity"))
 
     async def call(cache):
         return await ctx["orig"](
@@ -6257,7 +6332,7 @@ def _kame_usage(result, asked=None):
 
 
 def _kame_timing(identity, key, attempt, outcome, kind, status, started_wall, ctx,
-                 call_started_perf, st, rest, rest_source, call_id, role="", entry="", conv="", bucket="") -> None:
+                 call_started_perf, st, rest, rest_source, call_id, role="", entry="", conv="", bucket="", passed="") -> None:
     """One row of calls.jsonl for the attempt that just ended. Never raises. 1.9.0.7 (A4): ``role``, ``entry``,
     ``conv`` and ``bucket`` of the request, from the walk."""
     if _KJ is None:
@@ -6284,7 +6359,7 @@ def _kame_timing(identity, key, attempt, outcome, kind, status, started_wall, ct
             rescues_asked=int(ctx.get("rescues_asked") or 0) if outcome == "ok" else 0,
             usage=progress.get("usage") or None,
             **dict(extra, **{name: value for name, value in (("role", role), ("entry", entry), ("conv", conv),
-                                                             ("bucket", bucket)) if value}),
+                                                             ("bucket", bucket), ("passed", passed)) if value}),
         )
     except TypeError:   # an older kame_journal.py beside this engine
         try:
@@ -7296,7 +7371,7 @@ def _kame_time_of_step(context, ctx, total_s, model="") -> None:
     sign = progress.get("first_sign_at") or progress.get("first_text_at")
     _KAME_REPLY_TIMES.answered(getattr(context, "id", "") or "", total_s,
                                float(sign) - (time.time() - total_s) if sign else None,
-                               facts.get("sent") or facts.get("attempts"), model=model)
+                               facts.get("sent") or facts.get("attempts"), model=model, conv=ctx.get("conv") or "")
 
 
 def agent_used_tool(context_id, tool) -> None:
@@ -7311,7 +7386,9 @@ def agent_used_tool(context_id, tool) -> None:
 
 def _kame_agent_views(context_id):
     now = time.time()
-    entries = [dict(e, name=_kame_live_name(e["identity"])) for e in _kame_fallback_view(now, context_id)["entries"]]
+    alone = {c.entry for c in (_KAME_CHAT_CANDS[0] if _KAME_CHAT_CANDS else ()) if c.patient}      # 1.9.1.8: an account
+    entries = [dict(e, name=_kame_live_name(e["identity"]), account=not e.get("local") and any(_kame_names_match(e["identity"], a) for a in alone))
+               for e in _kame_fallback_view(now, context_id)["entries"]]
     listed = _KA.models(entries, _kame_key_view(now)["pools"], now, _kame_names_match)
     return listed, _KAME_REPLY_TIMES.last(context_id or ""), now
 
@@ -7324,10 +7401,41 @@ def agent_line(context_id) -> str:
         return ""
 
 
-def agent_detail(context_id) -> str:
-    """What the ``kame_state`` tool answers."""
+def _kame_agent_records(subject, context_id) -> dict:
+    """1.9.1.8: what one subject of the tool reads beyond the views: the files that survive a restart, lists, settings."""
+    if subject == "now":
+        return {"next": _kame_next_model()}
+    if subject == "changes":
+        return {"changes": _KA.lines_of(_KJ.files(_KJ.CHANGES_FILE), 40)}
+    if subject != "setup":
+        return {"rows": _KA.lines_of(_KJ.files(_KJ.CALLS_FILE))}
+    view, values = lanes_view(context_id), current_settings()
+
+    def named(rows):
+        return ", ".join(r["name"] for r in rows) or "none"
+
+    def marked(ids):
+        return ", ".join(map(_KA.model_name, ids)) or "none"
+    lists = [("Main list, in order", named(view[LANE_MAIN])), ("Utility list, in order", named(view[LANE_UTILITY])),
+             ("Reserve", marked(view["reserve"])), ("Never passes to another", marked(view["no_fallback"])),
+             ("Presets", ", ".join(p["name"] + (f" ({p['state']})" if p.get("state") else "")
+                                   for p in view.get("fallback_presets") or ()) or "none")]
+    table = _kame_optional("kame_settings")
+    skip = set(table.LANE_SETTINGS) | set(table.HIDDEN) | {"fallback_models"}
+    return {"lists": lists, "settings": [(row[6], table.choice_labels_now(name).get(str(values[name]), values[name]))
+                                         for name, row in table.SETTINGS.items() if name in values and name not in skip]}
+
+
+def agent_detail(context_id, about="") -> str:
+    """What the ``kame_state`` tool answers: the summary, or one subject (1.9.1.8)."""
     _KAME_REPLY_TIMES.used(context_id or "", _KA.TOOL)
     listed, replies, now = _kame_agent_views(context_id)
+    subject = str(about or "").strip().lower()
+    if subject in _KA.SUBJECTS:
+        return _KA.about(subject, {
+            "version": KAME_VERSION, "now": now, "listed": listed, "replies": replies, "answers": replies_report(),
+            "background": utility_replies_report(), "conv": _KAME_REPLY_TIMES.conv(context_id or ""), "core": _KD,
+            "host": "Agent Zero", **_kame_agent_records(subject, context_id)})
     return _KA.detail(KAME_VERSION, listed, replies, replies_report(), now, utility_replies_report())
 
 
@@ -7496,6 +7604,27 @@ def _kame_redrawn(ctx, seen) -> bool:
     return _kame_main(ctx) and str(seen or "").lstrip().startswith(("{", "```"))
 
 
+def _kame_anyone_goes_on(ctx) -> None:
+    """1.9.1.9: the requests of a cut answer from here on end in a user turn, a shape every provider takes: another model
+    than the one that was writing may be asked (``others_go_on``)."""
+    messages = ctx.get("attempt_messages")
+    if messages and len(messages) == len(ctx["messages"]) + 1:       # ends in the text so far: no user turn yet
+        ctx["attempt_messages"] = messages + [HumanMessage(content=_KS.CONTINUE_INSTRUCTION)]
+
+
+def _kame_walk_act(ctx, cs, cands, entries, ledger, stats, reasoning, now):
+    """The core's next action over ``cands``. 1.9.1.9: with a cut plain-text answer on the screen they are its own model
+    alone; once that one had its time the whole list is asked to go on with it."""
+    if cs.seen and ctx.get("cut_at") is not None:
+        whole = _kame_walk_candidates(entries, ledger, reasoning, bool(cs.legs))
+        act = _KD.others_go_on(cs, whole, ledger, stats, now, ctx["cut_at"])
+        if act is not None:
+            ctx["anyone_goes_on"] = True
+            _kame_anyone_goes_on(ctx)
+            return act
+    return _KD.next_action(cs, cands, ledger, stats, now)
+
+
 def _kame_prepare_continuation(owner, ctx, identity):
     """Before an attempt: continue the answer the user already saw, or start clean."""
     ctx.pop("stitcher", None)
@@ -7505,9 +7634,9 @@ def _kame_prepare_continuation(owner, ctx, identity):
         return
     try:
         messages = list(ctx["messages"]) + [AIMessage(content=seen.rstrip())]
-        if identity in _KAME_NO_PREFILL:
-            messages.append(HumanMessage(content=_KS.CONTINUE_INSTRUCTION))
         ctx["attempt_messages"] = messages
+        if identity in _KAME_NO_PREFILL or ctx.get("anyone_goes_on"):
+            _kame_anyone_goes_on(ctx)
         ctx["stitcher"] = _KS.Stitcher(seen)
         ctx["resumes"] = int(ctx.get("resumes") or 0) + 1
     except Exception:
@@ -8849,16 +8978,24 @@ def _kame_key_retired(identity, key) -> bool:
         return False
 
 
+def _kame_patient(e) -> bool:
+    """1.9.1.8: a main with one door of its own: an account or any model KAME holds no key for, or a server on the user's
+    machine. It is never left for being slow and nothing is asked beside it; the list answers when it refuses or breaks."""
+    return e.keys == [_KAME_OWN_KEY] or (len(e.keys) == 1 and e.identity in _KAME_LOCAL_SEEN)
+
+
 def _kame_walk_candidates(entries, ledger, reasoning, legs_open):
     """The core's candidates. Keys the pool retired (a refused credential) are left out while another key is not; a
-    leg never takes a reserve key (1.8.4.0 E4/R1), so with legs open the reserve keys are left out."""
-    cands = []
+    leg never takes a reserve key (1.8.4.0 E4/R1), so with legs open the reserve keys are left out. In turns (1.9.1.8):
+    the call's own model, with the list or before it when it is an account or a local one; then the ones marked "Reserve"."""
+    cands, alone = [], bool(entries) and _kame_patient(entries[0])
     for i, e in enumerate(entries):
         keys = [k for k in e.keys if not _kame_key_retired(e.identity, k)] or list(e.keys)
         if legs_open and _KAME_KEY_RESERVE:
             keys = [k for k in keys if not _kame_is_reserve(e.identity, k)]
         cands.append(_KD.Candidate(e.identity, domain=e.domain, keys=tuple(e.fp[k] for k in keys), main=(i == 0),
-                                   reasoning=bool(reasoning)))
+                                   reasoning=bool(reasoning), patient=(i == 0 and alone),
+                                   turn=(int(alone) + int(_kame_reserved(e.identity))) if i else 0))
     return cands
 
 
@@ -8910,6 +9047,30 @@ def _kame_walk_pick(entry, fps, role, why=""):
 
 
 _KAME_BUCKET_NAMED = re.compile(r"quota_?dimensions\W+\{?\W*model\W+([A-Za-z0-9_.\-/]+)", re.I)
+
+
+#: 1.9.1.8: the models of this process seen running on the user's own machine or network (``_kame_home_keys``).
+_KAME_LOCAL_SEEN: set = set()
+
+
+def _kame_no_connection(entry) -> str:
+    """The core's kind for a request that never reached a server. One on the user's machine is switched off: it rests as an
+    overloaded model does (30, 60, 120 s ...), not a few seconds, or a task knocks on the closed door at every step."""
+    local = entry in _KAME_LOCAL_SEEN or _kame_entry_is_local({"provider": str(entry or "").split(":", 1)[0]})
+    return _KD.MODEL_BUSY if local else _KD.DEAD_CONNECTION
+
+
+def _kame_minute_kind(exc):
+    """A refusal worded "per minute", as ``_kame_kind`` answers it. 1.9.1.9: no minute lasts an hour. "limit: 0 ... per
+    minute", back in 6 h, is a key out for the day: the next model is asked at once (D1), where a minute's refusal walked
+    all fourteen keys first. Hermes: ``core/walk._as_stated``."""
+    try:
+        stated, source = _extract_retry_delay(exc, with_source=True)
+        retry = None if stated is None else float(stated)     # 1.9.1.6: the user's 0 is a rest of 0, not "unknown"
+    except Exception:
+        return _KD.MINUTE_SPENT, None, None
+    day = bool(retry) and source != "default" and retry >= _KD.DAY_STATED_S
+    return (_KD.DAY_SPENT if day else _KD.MINUTE_SPENT), retry, None
 
 
 def _kame_kind(exc, entry="", tokens=0):
@@ -8969,20 +9130,14 @@ def _kame_kind(exc, entry="", tokens=0):
                 stated = None
             return D.DAY_SPENT, stated, named
         if kind in ("per_minute", "rate_limit") or quirk == "per_minute":
-            retry = None
-            try:
-                stated = _extract_retry_delay(exc)
-                retry = None if stated is None else float(stated)     # 1.9.1.6: the user's 0 is a rest of 0, not "unknown"
-            except Exception:
-                retry = None
-            return D.MINUTE_SPENT, retry, None
+            return _kame_minute_kind(exc)
         if kind == "server" or quirk == "server":
             return D.MODEL_BUSY, None, None
         if kind == "timeout":
             st = status or _evidence_status(exc)
             if st in _KAME_PROVIDER_TIMEOUT_STATUSES:
                 return D.MODEL_BUSY, None, None
-            return D.DEAD_CONNECTION, None, None
+            return _kame_no_connection(entry), None, None
         if _kame_closed_door(exc):
             return D.MODEL_BUSY, None, None
         return D.DEAD_CONNECTION, None, None
@@ -9082,7 +9237,7 @@ async def _kame_carousel(self, ctx):
         entries = _kame_aux_entries(entries, aux, ledger, ctx)
     by_id = {e.identity: e for e in entries}
     _kame_note_chat_cands(ctx, aux, entries, ledger, reasoning, stats)     # 1.9.1.0 defect E
-    conv = D.conversation_fp(_kame_message_dicts(ctx.get("messages")))
+    conv = ctx["conv"] = D.conversation_fp(_kame_message_dicts(ctx.get("messages")))
     max_wait = float(_KAME_MAX_TOTAL_WAIT_S) if _KAME_MAX_TOTAL_WAIT_S > 0 else None
     cross = _kame_cross_allowed(ctx)
     tokens, weight = _kame_prompt_size(ctx.get("messages"))
@@ -9389,7 +9544,7 @@ async def _kame_carousel(self, ctx):
                 return await _kame_aux_stop(self, ctx, aux, identity)
             _kame_flight_asking(ctx, [x.entry for x in legs_open()])
             now = time.monotonic()
-            act = D.next_action(cs, candidates(), ledger, stats, now)
+            act = _kame_walk_act(ctx, cs, candidates(), entries, ledger, stats, reasoning, now)
             if aux is not None and aux.budget.klass == "cosmetic" and entries:
                 act = _kame_aux_leg(act, cs, ledger, aux, entries[0], now, stream, reasoning)
             act = _kame_walk_filter(act, cs, ledger, stats, now, cross=cross)
@@ -9703,8 +9858,8 @@ async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats,
                 _kame_walk_row(ctx, w, "user_stop", "", None, None, "", call_started, st, call_id, attempt_no, prog,
                                cs)
                 raise
-            # the answer was cut after text: plain text is continued on the same model (the stitch), Agent Zero's own
-            # JSON reply is written again by whichever model answers first
+            # the answer was cut after text: plain text is continued on the same model (the stitch; 1.9.1.9: on any model
+            # of the list after ``CUT_OWN_S``), Agent Zero's own JSON reply is written again by whichever answers first
             w.done = True
             if ctx["progress"].get("any"):
                 _KAME_COUNTS["stream_drops"] += 1
@@ -9716,6 +9871,7 @@ async def _kame_walk_finish(owner, ctx, race, walked, leg_no, cs, ledger, stats,
                 else:
                     ctx["stitch_seen"] = seen
                     cs.seen, cs.seen_entry = True, w.entry
+                    ctx["cut_at"], ctx["anyone_goes_on"] = time.monotonic(), False
                 ctx["text_shown"] = True
             stitcher = ctx.get("stitcher")
             if stitcher is not None:
@@ -10134,7 +10290,7 @@ def _kame_walk_row(ctx, w, outcome, kind, status, rest, rest_source, call_starte
     leg_ctx["progress"] = dict(progress or {})
     _kame_timing(w.entry, w.key, attempt_no, outcome, kind, status, w.started_wall, leg_ctx, call_started, st,
                  rest, rest_source, call_id, role=(w.role if _kame_main(ctx) else "aux"), entry=w.entry,
-                 conv=(getattr(cs, "conv", "") or "")[:8], bucket=w.bucket)
+                 conv=(getattr(cs, "conv", "") or "")[:8], bucket=w.bucket, passed=getattr(cs, "passed", None) or "")
     if outcome == "ok":
         ctx["kame_closed"] = True      # answered: no closing row after it (1.9.0.2, H5 parity)
 
@@ -10324,6 +10480,19 @@ def _kame_wrap_callbacks(ctx, response_callback, reasoning_callback, tokens_call
     return wrapped_response, wrapped_reasoning, wrapped_tokens
 
 
+def _kame_home_keys(owner, identity, keys, callbacks) -> list:
+    """1.9.1.8: the keys of the call's own model. One KAME holds no key for (an account, Copilot, a local server) has Agent
+    Zero's own when the call's lane has a list to answer in its place: until then the call went back to Agent Zero, the list
+    was never asked and the task died at the plan's limit. No list: ``[]``, the call is handed back, as before."""
+    conf = getattr(owner, "a0_model_conf", None)
+    if _kame_entry_is_local({"provider": getattr(conf, "provider", ""), "api_base": getattr(conf, "api_base", "")}):
+        _KAME_LOCAL_SEEN.add(identity)
+    if keys:
+        return keys
+    lane = {"identity": identity, "main_chat": _kame_is_main_chat(any(c is not None for c in callbacks))}
+    return [_KAME_OWN_KEY] if _kame_lane_list(lane) and _kame_lane_switch_on(lane) and not _KAME_CAROUSEL_DISABLED else []
+
+
 def _kame_make_entry_wrapper(entry_name, original, binding=None):
     """Build KAME's replacement for ONE A0 model entry point (v1.0.9).
 
@@ -10363,6 +10532,7 @@ def _kame_make_entry_wrapper(entry_name, original, binding=None):
 
         # v1.8.1.0: `rotation_disabled` hands every call back exactly as if
         # KAME were not installed — the same door as a single-key config.
+        all_keys = _kame_home_keys(self, identity, all_keys, (reasoning_callback, response_callback, tokens_callback))
         if not all_keys or _KAME_ROTATION_DISABLED:
             # No multi-key config - nothing to rotate. Hand the call straight back
             # to A0, unchanged, as if KAME were not installed.
@@ -10959,6 +11129,7 @@ def apply_kame_patch():
         pass
 
     _KAME_PATCHED = True
+    _kame_bind_voice()
     # v1.0.8: the banner is COSMETIC — it must never decide whether KAME is
     # considered installed. On a non-UTF-8 console (a native Windows run
     # with a cp1252 code page) the emoji in the shield banner raises
@@ -11010,6 +11181,9 @@ def remove_kame_patch():
         _kame_unbind_owned(ModelResponseIterator)
     except Exception:
         pass
+
+    if _KVOICE is not None:
+        _KVOICE.leave()
 
     _KAME_LAYER = 3
     _KAME_PATCHED = False

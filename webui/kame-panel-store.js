@@ -54,6 +54,9 @@ import {
   chipRowStatus,
   chipRowWord,
   poolOf,
+  laneIds,
+  laneOrderText,
+  marked,
   laneSwitch,
   setLaneSwitch,
   setMainModel,
@@ -1518,11 +1521,16 @@ const model = {
     return primary ? primary.identity : "";
   },
   isNoFallback(identity) {
-    const id = String(identity || "").toLowerCase();
-    return !!id && (this.view?.lanes?.no_fallback || []).includes(id);
+    return marked(this.view?.lanes?.no_fallback, identity);
   },
   async setNoFallback(identity, on) {
     await this.laneCall({ op: "no_fallback", model: identity, on: !!on });
+  },
+  isReserve(identity) {
+    return marked(this.view?.lanes?.reserve, identity);
+  },
+  async setReserve(identity, on) {
+    await this.laneCall({ op: "reserve", model: identity, on: !!on });
   },
   // -- 1.9.1.6 (owner point 276): KAME's own fallback presets: the main model and its fallbacks in order, under a name.
   // Agent Zero's presets are its chat's business and are not listed here any more (they were, 1.9.1.1 to 1.9.1.5).
@@ -1641,17 +1649,12 @@ const model = {
       return "Titles, summaries and memory. This list never takes your chat's models; compression stays on its own model.";
     }
     if (!this.laneFallbackOn) return "Fallback is off for this list: model 0 never moves to another model; it still rotates its own keys.";
-    const n = this.rows.length || this.defaultListShown.length;
-    const order = n ? Array.from({ length: n }, (_, i) => i + 1).join(" → ") : "";
-    return `If 0 cannot answer${order ? `, ${order} answer in order` : ", it rotates its own keys (no list yet)"}.`;
+    return laneOrderText(this.view, this.editLane, this.rows.length || this.defaultListShown.length);
   },
 
   /** One lane's chain for the overview and the chip's menu: its head, then its list (the chat's preset). */
   laneChain(lane) {
-    const lanes = this.view?.lanes || {};
-    const head = this.laneHead(lane);
-    const list = (lanes[lane] || []).map((e) => e.identity).filter((id) => id !== head);
-    return head ? [head, ...list] : list;
+    return laneIds(this.view, lane);
   },
   /** 1.9.0.9 (decisions/0009): the overview's Lanes card - one row per role with its chain, the model being called
    *  now and the one that answered just now marked, the lane's fallback switch, and embedding as "keys only". */

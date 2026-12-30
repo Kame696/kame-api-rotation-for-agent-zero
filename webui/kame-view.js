@@ -357,6 +357,30 @@ export function namesMatch(a, b) {
   return px === py && mx.split("/").pop() === my.split("/").pop();
 }
 
+/** 1.9.1.9: a mark of the list ("no fallback", Reserve) is the model's, however its name is written: as the engine reads it. */
+export const marked = (ids, id) => Boolean(id) && (ids || []).some((one) => namesMatch(one, id));
+
+/** 1.9.1.9 (RULES P25): the main model of the settings while the chat on screen is on another one, else "". Pure. */
+const formerMain = (view) => (view?.fallback?.entries || []).find((e) => e.role === "main")?.identity || "";
+
+/** 1.9.1.9 (RULES P25): a lane's models from number 0, each once: its own, the settings' main when the chat is on another
+ *  model, then the list. The mini menu and the Overview both ask here (his Agent Zero, 2026-12-30: the menu left that main
+ *  out and showed a picked model of the list twice). Pure. */
+export function laneIds(view, lane = "main") {
+  const lanes = view?.lanes || {};
+  const own = (view?.fallback?.entries || []).find((e) => e.role === "primary")?.identity;
+  const ids = [...(lane === "utility" ? [lanes.utility_model] : [own, formerMain(view)]), ...(lanes[lane] || []).map((e) => e.identity)];
+  return ids.map((id) => String(id || "").toLowerCase()).filter((id, i, all) => id && all.findIndex((one) => namesMatch(one, id)) === i);
+}
+
+/** The sentence under a lane's switch: who answers when model 0 cannot; `n` models in the list. Pure. */
+export function laneOrderText(view, lane, n) {
+  const order = Array.from({ length: n }, (_, i) => i + 1).join(" → ");
+  const former = lane === "main" ? formerMain(view) : "";
+  if (!former) return `If 0 cannot answer${order ? `, ${order} answer in order` : ", it rotates its own keys (no list yet)"}.`;
+  return `If 0 cannot answer, ${modelName({ identity: former })} (your main model) is asked first${order ? `, then ${order} answer in order` : ""}.`;
+}
+
 /** The pool a list entry (or an activity identity) belongs to. */
 export function poolOf(view, identity) {
   return (view?.pools || []).find((pool) => namesMatch(pool.identity, identity));
@@ -811,7 +835,7 @@ export function nowSentences(view, nowMs, ageS = 0) {
       ? `Ready — your next reply goes to ${modelName(usable)} (${one.phrase}).`
       : `Ready — your next reply goes to ${modelName(usable)}.`      // 1.9.0.8: its keys are not known yet
     : untouched
-      ? `Ready — nothing has been asked yet.${first ? ` Your first reply goes to ${first.label}.` : ""}`
+      ? `Ready — nothing has been asked yet.${first ? ` Your first reply goes to ${modelName(first)}.` : ""}`
       : "Nothing is ready right now — see the models below.";
   const lastReply = (view?.replies || [])[0];
   const started = typeof activity?.started_at === "number" ? Math.max(0, nowSec - activity.started_at) : null;
@@ -841,7 +865,7 @@ export function nowSentences(view, nowMs, ageS = 0) {
     line1 = `Every key is resting — back in ${eta === null ? "a moment" : fmtLeft(eta, nowMs)}. Nothing is spent while waiting. Esc stops.`;
   } else if (lastReply && lastReply.for && nowSec - lastReply.at < 120) {
     icon = "→";
-    line1 = `${lastReply.model} answered for ${lastReply.for} — ${(lastReply.total_s ?? 0).toFixed(1)} s.`;
+    line1 = `${lastReply.name ?? lastReply.model} answered for ${lastReply.for_name ?? lastReply.for} — ${(lastReply.total_s ?? 0).toFixed(1)} s.`;
   }
 
   // -- line 2: the worst thing wrong, only one
@@ -881,7 +905,7 @@ export function nowSentences(view, nowMs, ageS = 0) {
     line2 = `${count(sums.replace, "key", "keys")} to replace — the provider refused ${sums.replace === 1 ? "it" : "them"} as credentials.`;
     tone = "bad";
   } else if (busyModel) {
-    line2 = `${busyModel.label} is ${modelState(busyModel, view, nowMs).word.split(" —")[0]} — your next model answers meanwhile.`;
+    line2 = `${modelName(busyModel)} is ${modelState(busyModel, view, nowMs).word.split(" —")[0]} — your next model answers meanwhile.`;
     tone = "warn";
   } else if (sums.today.length) {
     // 1.9.1.6: a quota is a key's on one model; the old line added them up ("13 keys are out" of 14 with 9 ready)
@@ -902,8 +926,8 @@ export function nowSentences(view, nowMs, ageS = 0) {
     const again = untilEpoch(first.entry?.probe_at, nowMs);
     const next = models.find((model) => model !== first && model.pool && canStart(model, view, nowMs));
     line3 =
-      `If ${first.label} stays busy, the next reply starts on ${next ? next.label : "the next model"}` +
-      (again ? `; ${first.label} is asked again in ${fmtLeft(again, nowMs)}.` : ".");
+      `If ${modelName(first)} stays busy, the next reply starts on ${next ? modelName(next) : "the next model"}` +
+      (again ? `; ${modelName(first)} is asked again in ${fmtLeft(again, nowMs)}.` : ".");
   }
   const note = typeof view?.fallback?.warning === "string" ? view.fallback.warning : "";
   return { icon, line1, line2, line3, note, tone };
@@ -1435,8 +1459,7 @@ export function laneSwitch(view, lane, head) {
   const write = [];
   if (state === "off_by_flag") write.push(["never_fall_back_to_another_model", "false"]);
   if (lane !== "utility" && (lanes.main_switch === "never" || state === "off_by_zero")) write.push(["model_switch", "auto"]);
-  const id = String(head || "").toLowerCase();
-  const own = lane === "utility" ? lanes.utility_fallback !== false : Boolean(id) && !(lanes.no_fallback || []).includes(id);
+  const own = lane === "utility" ? lanes.utility_fallback !== false : Boolean(head) && !marked(lanes.no_fallback, head);
   return { on: own && !write.length, own, write };
 }
 
@@ -1459,11 +1482,8 @@ export function chipMenu(data, nowMs, lane = "main") {
   const entries = view.fallback?.entries || [];
   const primary = entries.find((e) => e.role === "primary");
   const head = primary ? String(primary.identity).toLowerCase() : "";
-  const util = String(lanes?.utility_model || "").toLowerCase();
-  const ids = (first, list) => [first, ...(list || []).map((e) => String(e.identity).toLowerCase()).filter((id) => id !== first)].filter(Boolean);
-  const mainIds = lanes ? ids(head, lanes.main) : [];
-  const utilIds = lanes ? ids(util, lanes.utility || []) : [];
-  const off = new Set(lanes?.no_fallback || []);
+  const mainIds = lanes ? laneIds(view, "main") : [];
+  const utilIds = lanes ? laneIds(view, "utility") : [];
   const row = (id, index) => {
     const pool = poolOf(view, id);
     const entry = entries.find((e) => namesMatch(e.identity, id));
@@ -1477,16 +1497,17 @@ export function chipMenu(data, nowMs, lane = "main") {
       status: chipRowWord(status.text),
       title: pool?.limit_group ? `${status.text} · ${SHARED_LIMIT}` : status.text,
       tone: status.tone,
-      noFallback: off.has(id),
+      noFallback: marked(lanes?.no_fallback, id),
+      reserve: index > 0 && marked(lanes?.reserve, id),
     };
   };
   const rows = (lane === "utility" ? utilIds : mainIds).map(row);
   // 1.9.1.4 (owner, 2026-12-17): on Utility, the last replies are the background jobs' own, numbered on its list
-  const laneIds = lane === "utility" ? utilIds : mainIds;
   const last = laneReplies(view, lane)[0];
-  const lastAt = last ? laneIds.findIndex((id) => modelName({ identity: id }) === String(last.model || "")) : -1;
+  const lastName = String(last?.name ?? last?.model ?? "");      // 1.9.1.9: `model` is as LiteLLM calls it ("gemini/...")
+  const lastAt = last ? rows.findIndex((r) => r.name === lastName) : -1;
   const lastBits = last && !last.failed && last.total_s != null
-    ? [`last reply ${lastAt >= 0 ? lastAt : String(last.model || "")}`, `${Number(last.total_s).toFixed(1)} s`]
+    ? [`last reply ${lastAt >= 0 ? lastAt : lastName}`, `${Number(last.total_s).toFixed(1)} s`]
     : [];
   const one = oneCount(view, nowMs);
   return {

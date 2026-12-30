@@ -71,7 +71,10 @@ def test_the_intro_names_the_main_model_rule_and_the_old_wording_is_gone():
     note = store.split("get laneNote()", 1)[1].split("\n  },", 1)[0]
     assert "This list never takes your chat's models" in note
     assert "compression stays on its own model" in note
-    assert "If 0 cannot answer" in note and "answer in order" in note
+    # 1.9.1.9: the order's sentence is kame-view.js's (`laneOrderText`), which also names the former main (RULES P25)
+    assert "laneOrderText(this.view, this.editLane" in note
+    order = (ROOT / "webui" / "kame-view.js").read_text(encoding="utf-8").split("export function laneOrderText", 1)[1].split("\n}", 1)[0]
+    assert "If 0 cannot answer" in order and "answer in order" in order
     assert "model 0 never moves to another model; it still rotates its own keys" in note
     fallback = PANEL.split("<!-- ===== Fallback models ===== -->", 1)[1].split("<!-- ===== Events", 1)[0]
     assert "Main model" in fallback and "Utility model" in fallback and "$store.kamePanel.laneNote" in fallback

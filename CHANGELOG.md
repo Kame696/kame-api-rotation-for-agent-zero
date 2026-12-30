@@ -1,5 +1,37 @@
 # 🐢⚡ KAME Version Evolution — Complete History
 
+## 1.9.1.9 - The model you pick leads, and the Reserve waits for its turn (2026-12-30)
+
+Released with Hermes 1.9.1.9.
+
+- **Reserve, corrected.** A model marked **R** is asked only when every other model of your list has a problem now. In 1.9.1.8 (withdrawn the day it came out) an overload from hours before still counted, so the marked model could answer everything.
+- **The others are asked first, in the same reply.** When the first model stays silent, the rest of the list is asked before the marked one. If all refuse, the marked model is asked at once. If most refuse, it waits the time those still open usually take, from 1.5 to 5 seconds. If all stay silent, 5 seconds, or the time the first one usually takes (10 seconds at most).
+- **What it buys, and what it costs** (simulated, 200 steps each, against 1.9.1.7 with the same small model unmarked): with Google overloaded a step waits 8.8 seconds on average instead of 10.8, because the longest waits are shorter; the middle one is 5.1 seconds instead of 3.5, because your better models get their chance first. On a calm day 3.7 seconds instead of 4.2. More requests a step: 3 to 4 instead of 1 to 3. With nothing marked, every decision is the same as in 1.9.1.7.
+- **The model you pick in a chat comes first, and your main model is right behind it.** Pick another one, an account you are logged in to included (Codex, Copilot...), and the small menu names it as the main, with the main model of your settings as its first fallback; the reply follows the same order. Each model appears once. With another model in the chat no preset is marked as in use: each one offers "Use".
+- **An answer that stops after its first words no longer waits for the same model.** It had to be finished by the model that began it, even when that one was overloaded and the others were free: up to 4 minutes in real use. After 5 seconds another model of your list now goes on from where it stopped. (Agent Zero's usual replies were already written again by another model; this is for plain text.)
+- **A "per minute" limit that lasts hours is read as the end of that key's day**: another model is asked at once.
+- **Voice: slow models no longer hold the places of the quick one.** A sentence could be lost for half a minute behind three silent requests (voice on your Gemini keys). And it says your reply and nothing else: 1.9.1.8 sometimes read its own English instruction aloud first.
+- **A preset renamed in the same instant it was saved shows its new name.**
+- Everything 1.9.1.8 brought is here too.
+
+## 1.9.1.8 - An account or a model on your computer no longer ends the task (2026-12-29, withdrawn the same day)
+
+Released with Hermes 1.9.1.8. Use 1.9.1.9.
+
+- **Your main model is an account (Codex, Copilot...) or a model on your own computer? KAME now helps there too.** Until 1.9.1.7 KAME had no key to change, so it stepped aside: at the plan's limit, or with the local server closed,
+  the task ended with an error. Now your list goes on with the task, and the wait your account states is respected.
+- **An account or a local model is never left for being slow.** It answers alone, and nothing else is asked beside it.
+- **Reserve.** A small **R** beside each model of your list. A marked model answers only when the models without the mark fail or take more than 5 seconds. Nothing is marked at first: the quickest model that is free
+  still goes first. A saved preset keeps its marks.
+- **Your agent can ask KAME anything, and changes nothing.** Its tool `kame_state` now answers by subject: what is free now, which model wrote each step and why, how much was used today before a long task, how KAME chooses, what
+  is set, what changed lately, and what KAME does not know. It reads the record, so it still knows after a restart.
+- **Only one model and many keys?** When that model goes silent, KAME asks it on another free key within 21 seconds and keeps the first answer. Seen on real keys with 1.9.1.7's rules (in Hermes, the same decision core): up to 76 seconds on one silent request with 13 keys free.
+- **Limits of the whole account are read as such**: OpenRouter's budget and capacity policy, NagaAI's paid requests at the same moment, Anthropic's schema compilation.
+- **New: voice on your Gemini keys.** Turn on "Voice on my Gemini keys" (Settings, off at first) and Agent Zero's own microphone button and spoken replies use your Google keys instead of a model on your computer. Measured on an
+  8 GB computer: the same recordings took 18 to 23 seconds with the local Whisper and 2 to 8 seconds with this, and English was understood too. What you say is sent to Google. A key that is spent, busy or silent is followed by the next.
+  Agent Zero's Whisper STT and Local TTS plugins stay on: their buttons are the ones used.
+- **The agent's question about its own chat** is answered about that chat also when Agent Zero asks several things at once.
+
 ## 1.9.1.7 - It keeps asking when every model is busy and spent (2026-12-24)
 
 Released with Hermes 1.9.1.7.

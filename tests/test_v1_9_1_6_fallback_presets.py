@@ -139,6 +139,21 @@ def test_rename_and_delete(a0):
     assert stub.CONFIG == before, "deleting a preset changes no model and no list"
 
 
+def test_two_saves_in_the_same_instant_show_the_last_one(a0, monkeypatch):
+    """1.9.1.9: Windows can give two writes less than about 15 ms apart the same time; with the same size too, the old
+    names stayed on the screen (seen on GitHub's Windows, 2026-12-29)."""
+    real = Path.stat
+
+    class SameInstant:
+        def __init__(self, info):
+            self.st_mtime_ns, self.st_size, self.st_mode = 1, info.st_size, info.st_mode
+
+    monkeypatch.setattr(Path, "stat", lambda self, **kw: SameInstant(real(self, **kw)) if self == P._path() else real(self, **kw))
+    call("save_preset", name="Daily")
+    assert list(shown()) == ["Daily"]
+    assert call("rename_preset", name="Daily", to="daily")["ok"] and list(shown()) == ["daily"]
+
+
 def test_a_save_over_a_name_keeps_one_preset(a0):
     call("save_preset", name="Daily")
     lists("google/gemini-2.5-flash", "")

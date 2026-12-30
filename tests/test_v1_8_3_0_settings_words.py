@@ -166,7 +166,7 @@ def test_the_shelves_hold_the_hermes_keys_in_hermes_order_and_the_agent_zero_one
         # 1.8.4.0 (E1): prompt_caching exists only here (Hermes has no cache flag), last on its shelf
         assert [k for k in mine[group["id"]] if k != "prompt_caching"] == expected, group["id"]
     assert [g for g, *_ in S.GROUPS] == ["extra", "speed", "keyring", "tuning", "agentzero", "off"]
-    assert mine["agentzero"] == ["kame_log_level", "key_log_style", "kame_log_full_errors", "kame_unusable_response_limit", "prompt_caching"]
+    assert mine["agentzero"] == ["voice_on_keys", "kame_log_level", "key_log_style", "kame_log_full_errors", "kame_unusable_response_limit", "prompt_caching"]
     every = [k for keys in mine.values() for k in keys]
     assert len(every) == len(set(every))
     # 1.8.4.0: hidden ones sit on no shelf; 1.9.0.9: nor do the lane settings, edited in the Fallback models tab

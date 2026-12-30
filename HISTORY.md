@@ -9,6 +9,23 @@ The short page is the [README](README.md); every change in full is in the [chang
 <a id="verified"></a>
 ## ✅ Verified — tests and real sessions
 
+**1.9.1.9** (2026-12-29 and 30), in a real Agent Zero 2.16 on Windows 11, with free Google keys, while Google was refusing many requests:
+
+| Check | Result |
+|---|---|
+| Reserve: two tasks, 13 steps, the small model marked **R** | the first: the better models answered 7 of 7, middle wait 3.2 s, worst 5.1 s. The second: 2 of 6, and the marked one 4, asked after about 5 s with every other silent or refusing; middle wait 6.2 s, worst 6.5 s |
+| Another model picked in a chat: of the list, and of none of the lists (2026-12-30) | the menu, the Overview and the Fallback tab named it as the main with the main of the settings first behind it, each model once; "Use" of a preset, with another model in the chat, put the chat and its button back on the preset's main |
+| Reserve, simulated, 720 steps in four situations (the same decision core, run in Hermes) | never asked before every other model was asked or had just refused |
+| Nothing marked, simulated, 80 runs | every decision the same as 1.9.1.7 |
+| Main model is an account at its limit, or a local server that is off (seen on 1.9.1.8, simulated providers) | **7 of 7 tasks ended**, in 6 to 9 s when the list had to answer; 1.9.1.7 lost the task after 15 to 60 s |
+| Voice on your Gemini keys: Portuguese, English, both in one sentence: 51 sentences it spoke and then listened to (2026-12-30) | 47 written as they were said, three with one letter wrong, one English sentence written in Portuguese; 1.1 to 11 s, the middle one 3.1 s, Google overloaded; spoken in 1.7 to 9 s, most in 2 to 2.5 s; the local Whisper took 18 to 23 s on the same 8 GB computer (seen on 1.9.1.8) |
+| Tests | the 96 test files that touch the change: all green. The whole suite, 209 files, was green on 1.9.1.8 |
+
+Not tested: a calm day; 1.9.1.9 beside 1.9.1.7 in the same minutes on real keys; a real account at its real limit; a provider other than Google with a real key. Every number is in [VALIDATION.md](VALIDATION.md).
+
+<details>
+<summary><b>Earlier versions (click to open)</b></summary>
+
 **1.9.1.7** (2026-12-24), in a real Agent Zero on Windows 11, with free Google keys and six Gemini models:
 
 | Check | Result |
@@ -17,11 +34,6 @@ The short page is the [README](README.md); every change in full is in the [chang
 | The bug it fixes: every model overloaded and every key's day over | 1.9.1.6 stopped asking; 1.9.1.7 goes on asking, one key at a time |
 | 1.9.1.6 against 1.9.1.5, in turns, 12 chats each | wait for the model, a step: 18.1 s → **8.9 s**; whole chat: 98 s → **58 s**. In a calm hour the two were equal |
 | Tests | the 94 test files this change touches: all green. The whole suite (200+ files) was last run, all green, on 1.9.1.6 |
-
-Not tested: a provider other than Google with a real key. Every number is in [VALIDATION.md](VALIDATION.md).
-
-<details>
-<summary><b>Earlier versions (click to open)</b></summary>
 
 | Check | Result |
 |---|---|
@@ -64,8 +76,16 @@ The real sessions ran with Agent Zero's `nest_asyncio` shim replaced by a no-op,
 </details>
 
 <a id="new"></a>
-## 📣 What's new in 1.9.1.7
+## 📣 What's new in 1.9.1.9
 
+> **1.9.1.9 — The model you pick leads, and the Reserve waits for its turn:** pick another model in a chat and it leads there, in the menu and in the reply, with your main model as its first fallback. A plain-text answer that stops
+> halfway is finished by another model of your list after 5 seconds; it could wait minutes for the one that began it. With a model marked **R** (Reserve), KAME asks it only when every other model of your list has a problem now: it refused, or stays silent. The others are asked first, in the same
+> reply. In 1.9.1.8, withdrawn the day it came out, an overload from hours before still counted. Everything 1.9.1.8 brought is here: it follows.
+>
+> **1.9.1.8 — An account or a model on your computer no longer ends the task:** when an account (Codex, Copilot) reaches its limit, or your local server is off, your list
+> goes on with the task. Mark a model with **R** (Reserve) and it answers only when the others fail or stay silent for 5 seconds. Your agent can ask KAME anything, and
+> changes nothing. With one model and many keys, a silent request no longer holds the reply. New and off at first: Agent Zero's microphone and spoken replies on your Gemini keys.
+>
 > **1.9.1.7 — It keeps asking when every model is busy and spent:** when every model had answered "overloaded" and every key's day was over, a reply
 > could wait in silence for up to an hour. It now goes on asking, one key at a time, as a new message would.
 >
@@ -147,6 +167,8 @@ In development since early 2026, and every release came from a real log, not fro
 
 | Version | Focus | In one line |
 |---|---|---|
+| **v1.9.1.9** | The model you pick leads, and the Reserve waits for its turn | The model picked in a chat is the main there and your main model its first fallback; a plain-text answer that stops halfway is finished by another model; a model marked R is asked only when every other model has a problem now; everything of 1.9.1.8, which was withdrawn the day it came out |
+| **v1.9.1.8** | An account or a local model no longer ends the task | At the plan's limit, or with the local server off, your list goes on; Reserve; the agent can ask anything; another key beside a silent one; voice on your Gemini keys (off at first) |
 | **v1.9.1.7** | It keeps asking when every model is busy and spent | A reply whose models all said "overloaded" and whose keys' day is over goes on asking, one key at a time, instead of waiting up to an hour in silence |
 | **v1.9.1.6** | The agent knows its keys | A line with each message and the tool `kame_state`; how far a limit reaches read from the provider's words; tool calls written with no marks are read; fewer wasted copies in a burst |
 | **v1.9.1.5** | No wait on one slow key | On free keys a silent reply also asks other models or keys while the day can spare it; every model gets its speed measured; tool calls that arrived as empty answers are read; a cut or frozen reply gives way to another |
