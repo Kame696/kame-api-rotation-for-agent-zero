@@ -81,13 +81,14 @@ def test_taking_that_mark_away_takes_it_away_however_it_was_written():
 
 
 def test_the_sentences_name_a_model_as_the_person_wrote_it():
-    """"gemini/gemini-helium is overloaded", "last reply gemini/gemini-3.5-flash-lite": LiteLLM's route is not the model's name."""
-    data = his(replies=[{"at": NOW - 9, "model": "gemini/gemini-3.5-flash-lite", "name": "gemini-3.5-flash-lite", "for": "gemini/gemini-3.6-flash",
+    """"gemini/gemini-helium is overloaded", "last reply gemini/gemini-3.5-flash-lite": LiteLLM's route is not the model's name.
+    The chat is on helium since the sentence names only a model the reply passes over (below)."""
+    data = his(chat="google:gemini/gemini-helium", former=None, replies=[{"at": NOW - 9, "model": "gemini/gemini-3.5-flash-lite", "name": "gemini-3.5-flash-lite", "for": "gemini/gemini-3.6-flash",
                          "for_name": "gemini-3.6-flash", "first_s": 6.6, "total_s": 7.0}])
     for row in data["view"]["pools"]:
         row["label"] = row["identity"].split(":", 1)[1]                  # as the engine sends it
     for row in data["view"]["fallback"]["entries"]:
-        if row["identity"] == "google:gemini-helium":
+        if row["identity"] == "google:gemini/gemini-helium":
             row.update(busy_kind="busy", busy_until=NOW + 60, probe_at=NOW + 60, marked=True)
     got = menu(data)
     assert got["sentence"].startswith("gemini-helium is overloaded"), got["sentence"]
@@ -95,3 +96,17 @@ def test_the_sentences_name_a_model_as_the_person_wrote_it():
     said = run_js("return V.nowSentences(data.view, data.view.generated_at * 1000, 0);", data)
     assert said["line1"] == "gemini-3.5-flash-lite answered for gemini-3.6-flash — 7.0 s."
     assert "gemini/" not in " ".join(str(v) for v in said.values()), said
+
+
+def test_a_busy_model_below_the_one_that_answers_is_not_the_headline():
+    """The owner's Hermes, 2026-12-30 11:24 (``ui_now_line_1916.mjs``): "3.5-flash-lite is slow to start - your next model
+    answers meanwhile", over a chat whose own model had just answered. The Lite was the last of the list."""
+    def said(busy):
+        data = his(chat="google:gemini/gemini-helium", former=None)
+        for entry in data["view"]["fallback"]["entries"]:
+            if entry["identity"].endswith(busy):
+                entry.update(busy_kind="slow", busy_until=data["view"]["generated_at"] + 90, marked=True)
+        return run_js("return V.nowSentences(data.view, data.view.generated_at * 1000);", data)
+    assert said("gemini-3.5-flash-lite")["line2"] == "Nothing wrong."
+    main = said("gemini-helium")
+    assert main["line2"].startswith("gemini-helium is slow to start") and main["line2"].endswith("your next model answers meanwhile.")

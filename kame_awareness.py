@@ -361,14 +361,15 @@ def _about_rules(v: Dict[str, Any]) -> List[str]:
         "2. When it refuses or is late, the models whose usual first word is %.0f s or less come first, in the user's order; "
         "then the others by speed and by how often they answer. So a quick model at the end of the list may write most steps."
         % d.QUICK_S,
-        "3. A model marked Reserve is asked only when the models without the mark cannot answer, or after %.0f s with no word."
-        % d.RESERVE_S,
+        "3. A model marked Reserve is asked only when the models without the mark cannot answer, or after %.0f s with no word "
+        "(%.0f s when they all stayed silent in a reply of a moment ago)." % (d.RESERVE_S, d.RESERVE_AGAIN_S),
         "4. A model that answers under %.0f%% of its last requests goes to the end." % (d.SICK_RATE * 100),
         "5. An overloaded model (503) is asked again after %s s, beside a reply, and is back when it answers."
         % ", ".join("%.0f" % s for s in d.PROBE_S),
         "6. The chat's model gives up the first place for %.0f to %.0f s after another beat it by far." % (d.SLOW_S[0], d.SLOW_S[-1]),
         "7. While a reply is silent, other requests may leave beside it, up to %d more on free keys; the first to speak is "
-        "the reply. Once its text is on the screen the model does not change." % d.FAN_COPIES,
+        "the reply. Once its text is on the screen the model changes only if the text stops halfway: its own model has %.0f s "
+        "to go on, then another one does." % (d.FAN_COPIES, d.CUT_OWN_S),
         "8. A key refused for its day rests until the provider's day turns, and the next key is asked at once.",
     ]
 

@@ -878,7 +878,9 @@ export function nowSentences(view, nowMs, ageS = 0) {
     },
     { replace: 0, today: [] },
   );
-  const busyModel = models.find((model) => {
+  // 1.9.1.9: only of a model the next reply passes over; one further down the list has it on its own row
+  const passed = models.includes(usable) ? models.slice(0, models.indexOf(usable)) : models;
+  const busyModel = passed.find((model) => {
     const word = modelState(model, view, nowMs).word;
     // 1.9.1.3: "overloaded earlier" (the wait is over) is the row's word, not a line of its own: it may stay for days
     return (word.startsWith("overloaded") && !word.startsWith("overloaded earlier")) || word.startsWith("slow");

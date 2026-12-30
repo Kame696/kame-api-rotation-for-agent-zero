@@ -85,7 +85,34 @@ def test_h2_a_large_prompt_is_never_burst(monkeypatch):
     assert active["max"] == 1
 
 
-def test_h3_no_switch_after_an_earlier_attempt_showed_text(fake_models, monkeypatch):
+def test_h3_text_on_the_screen_is_gone_on_with_never_written_again(fake_models, monkeypatch):
+    """Changed openly in 1.9.1.9 (RULES P26, hermes/decisions/0038). It said "no switch after text was shown", because a
+    switch then printed the answer a second time. Now its own model is asked first; after ``CUT_OWN_S`` the next of the
+    list is, with the text so far and a request to go on, and the screen keeps the text it had, once."""
+    monkeypatch.setattr(K, "AIMessage", lambda content: ("ai", content))
+    monkeypatch.setattr(K, "HumanMessage", lambda content: ("user", content))
+    K.set_fallback_models("groq/b")
+    K.set_hedge_mode("off")
+    monkeypatch.setattr(K, "_KAME_REAL_TIMEOUT_MIN_S", 0.0)
+    own = []
+
+    async def attempt(owner, key, ctx):
+        own.append(ctx.get("attempt_messages"))
+        if len(own) == 1:
+            await ctx["response_callback"]("Hel", "Hel")       # shown, then the stream dies
+        raise Refusal("Error code: 504", 504, {"error": "gateway timeout"})
+
+    ctx, forwarded = T.make_ctx(attempt)
+    started = time.monotonic()
+    T.run(ctx)
+    assert time.monotonic() - started >= K._KD.CUT_OWN_S - 0.1
+    assert len(own) >= 2 and own[1][-1] == ("ai", "Hel"), "its own model first"
+    asked = [kwargs["messages"] for _name, kwargs in fake_models]
+    assert len(asked) == 1 and asked[0][-2:] == [("ai", "Hel"), ("user", K._KS.CONTINUE_INSTRUCTION)]
+    assert forwarded == ["Hel"], "never written again"
+
+
+def test_h3_its_own_model_keeps_the_answer_it_can_finish(fake_models, monkeypatch):
     K.set_fallback_models("groq/b")
     K.set_hedge_mode("off")
     monkeypatch.setattr(K, "_KAME_REAL_TIMEOUT_MIN_S", 0.0)
@@ -94,9 +121,7 @@ def test_h3_no_switch_after_an_earlier_attempt_showed_text(fake_models, monkeypa
     async def attempt(owner, key, ctx):
         calls["n"] += 1
         if calls["n"] == 1:
-            await ctx["response_callback"]("Hel", "Hel")       # shown, then the stream dies
-            raise Refusal("Error code: 504", 504, {"error": "gateway timeout"})
-        if calls["n"] == 2:
+            await ctx["response_callback"]("Hel", "Hel")
             raise Refusal("Error code: 504", 504, {"error": "gateway timeout"})
         return ("answer from the configured model", "")
 

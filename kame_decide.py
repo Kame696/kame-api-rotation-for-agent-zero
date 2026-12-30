@@ -962,6 +962,13 @@ class Ledger:
         except Exception as exc:  # noqa: BLE001
             _internal(exc)
 
+    def slow_over(self, entry: str, at: Optional[float] = None) -> None:
+        """The slow window of ``entry`` ends, kept as an end (``_end``); one that has none gets no row."""
+        now = self._now(at)
+        with self._lk:
+            if entry in self._slow:
+                self._end(self._slow, entry, now, slow=True)
+
     def slow_state(self, entry: str, now: Optional[float] = None) -> Optional[Tuple[bool, str, float]]:
         """``(in_window, by, until)`` of a main judged slow, ``until = last + SLOW_S[n - 1]`` (the last step after
         that); ``None`` when it is not slow (never was, or won since)."""
@@ -2581,11 +2588,45 @@ RESERVE_REST_S = 4.2            # and the rest of them from here on, only if bot
 RESERVE_GAP_S = 0.15            # the requests on a calm day), this far apart, so all were asked before RESERVE_S
 RESERVE_STORM_S = 1.0           # when every one of them is marked overloaded: all at once from here on
 RESERVE_TROUBLE_S = 1.5         # half of them refuse now: the rest is asked at once, the later turn may open from here on (``_opens_at``)
+RESERVE_AGAIN_S = 2.0           # they all stayed silent in a reply of a moment ago (``_silent_lately``): it opens here
+SILENT_MARK = "silent:"         # their rows among the slow windows (``Ledger.slow``: 30 s, longer each time, saved with them)
 
 
-def _most_in_trouble(cs: CallState, front: Sequence[Candidate], ledger: Ledger, now: float) -> bool:
-    """Whether half the models of ``front`` or more refused in this reply, or so lately that their next try is still ahead."""
-    refused = {r.entry for r in cs.refusals}
+def _silent_lately(front: Sequence[Candidate], ledger: Ledger, now: float) -> bool:
+    """1.9.1.9: whether every model of ``front`` gave no word for RESERVE_S in a reply of a moment ago (``_note_silence``).
+    Side by side with 1.9.1.7 on his keys in a storm (2026-12-30), 15 steps of 32 gave them their 5 s right after a step
+    that had: 6.8 s of wait a step against 3.6. A model new in the list has no row: it has its 5 s."""
+    states = [ledger.slow_state(SILENT_MARK + c.entry, now) for c in front if not c.patient]
+    return bool(states) and all(st is not None and st[0] for st in states)
+
+
+def _note_silence(cs: CallState, cands: Sequence[Candidate], ledger: Ledger, entry: str, now: float) -> None:
+    """At a reply's first word (``note_win``), when its models have turns: past RESERVE_S with a later turn open, and most of
+    the models before that turn refusing or silent for RESERVE_ASK_S (one late reply of a calm day is no storm), they all get
+    their row; one that began the reply sooner loses its own. Only a reply that gave them their RESERVE_S makes the next
+    window longer, and a window long over starts again at the first: an old silence is no trouble of now."""
+    if cs.turn_at is None:
+        return
+    if now - cs.started_at < RESERVE_S:
+        ledger.slow_over(SILENT_MARK + entry, now)
+        return
+    front = [c for c in cands if c.turn < cs.turn and not c.patient]
+    mute = {x.entry for x in cs.legs if x.entry != entry and now - x.started_at >= RESERVE_ASK_S}
+    if not _most_in_trouble(cs, front, ledger, now, mute):
+        return
+    for name in [SILENT_MARK + c.entry for c in front]:
+        was = ledger.slow_state(name, now)
+        if was is not None and now - was[2] > SLOW_S[-1]:
+            ledger.slow_over(name, now)
+        if was is None or not was[0]:
+            ledger.slow(name, entry, now)
+
+
+def _most_in_trouble(cs: CallState, front: Sequence[Candidate], ledger: Ledger, now: float, mute: Optional[Set[str]] = None
+                     ) -> bool:
+    """Whether half the models of ``front`` or more refused in this reply, or so lately that their next try is still ahead
+    (or are of ``mute``)."""
+    refused = {r.entry for r in cs.refusals} | (mute or set())
     states = [(c.entry, ledger.model_state(c.entry)) for c in front]
     bad = sum(e in refused or (st["state"] == "busy" and (st["probe_due"] or 0.0) > now) for e, st in states)
     return 0 < len(front) <= bad * 2
@@ -2594,11 +2635,13 @@ def _most_in_trouble(cs: CallState, front: Sequence[Candidate], ledger: Ledger, 
 def _opens_at(cs: CallState, since: float, front: Sequence[Candidate], ledger: Ledger, stats: Any, now: float) -> float:
     """When the later turn opens by time: RESERVE_S after these began (``since``). Sooner when most of ``front`` is in trouble
     and none of it is left to ask, but not before every open request had the time its model usually takes (live in his
-    Agent Zero, 2026-12-29 20:27: at 1.5 s flat the Reserve beat two good models in 7 steps of 7)."""
+    Agent Zero, 2026-12-29 20:27: at 1.5 s flat the Reserve beat two good models in 7 steps of 7). RESERVE_AGAIN_S at most
+    when they were all silent a moment ago (``_silent_lately``)."""
+    most = since + (RESERVE_AGAIN_S if _silent_lately(front, ledger, now) else RESERVE_S)
     if not cs.legs or not _most_in_trouble(cs, front, ledger, now) or _left(cs, front, ledger, stats, now, now)[0]:
-        return since + RESERVE_S
+        return most
     usual = max(leg.asked_at + (_q(stats, leg.entry, 0.5) or 0.0) for leg in cs.legs)
-    return min(since + RESERVE_S, max(since + RESERVE_TROUBLE_S, usual))
+    return min(most, max(since + RESERVE_TROUBLE_S, usual))
 
 
 def _not_asked(cs: CallState, front: Sequence[Candidate], opens: Optional[float]) -> Set[str]:
@@ -2652,6 +2695,35 @@ def _left(cs: CallState, front: Sequence[Candidate], ledger: Ledger, stats: Any,
     return [(c, free) for c, free in left if free], any(why in USABLE for _c, why in ranked)
 
 
+def _reserve_again(cs: CallState, front: Sequence[Candidate], ledger: Ledger, stats: Any, now: float, opens: Optional[float]
+                   ) -> Tuple[Optional[Action], Optional[float]]:
+    """1.9.1.9: a later turn opened over silent requests, and its own only request is silent too: one more of it, on another
+    key, RESERVE_ASK_S after it, or the time it usually takes (RESERVE_S at most). The race prices it beside every request
+    out, the silent ones before it too, and sent none for 5 to 10 s (8 steps of 32 in his storm of 2026-12-30). At once when
+    that one was refused as overloaded: ``_second_key`` is for the models that lead, and the reply waited for the silent ones."""
+    c, key, since = _asked_once(cs, front) if opens is None and sum(cs.fans.values()) < cs.fan else (None, "", None)
+    if c is None:
+        return None, None
+    at = now if since is None else since + min(RESERVE_S, max(RESERVE_ASK_S, _q(stats, c.entry, 0.5) or 0.0))
+    if max(cs.tokens, cs.weight) >= FAN_BIG_TOKENS:
+        at = max(at, max(leg.started_at for leg in cs.legs) + FAN_BIG_GAP_S)
+    free = [] if _storm(c, cs, ledger) else [k for k in _beside_keys(c, cs, ledger, now, now) if k != key]
+    if not free:
+        return None, None
+    return (None, at) if now < at else (_send(c, free, FAN, FAN, ledger), None)
+
+
+def _asked_once(cs: CallState, front: Sequence[Candidate]) -> Tuple[Optional[Candidate], str, Optional[float]]:
+    """The model of the turn that opened with one request in this silent reply, beside those of the turns before: it, that
+    request's key, and when it left (``None``: it was refused as overloaded)."""
+    mine = {c.entry: c for c in front if c.turn == cs.turn}
+    legs = [x for x in cs.legs if x.entry in mine]
+    told = [r for r in cs.refusals if r.entry in mine and r.kind == MODEL_BUSY]
+    if cs.seen or len(legs) + len(told) != 1 or len(cs.legs) == len(legs) or any(x.first_sign_at is not None for x in cs.legs):
+        return None, "", None
+    return (mine[legs[0].entry], legs[0].key, legs[0].started_at) if legs else (mine[told[0].entry], told[0].key, None)
+
+
 def _before_reserve(cs: CallState, front: Sequence[Candidate], ledger: Ledger, stats: Any, now: float, opens: Optional[float]
                     ) -> Tuple[Optional[Action], Optional[float]]:
     """1.9.1.9 (the owner's rule, 2026-12-29): before a later turn opens by time (``opens``), every model of the open turns is
@@ -2659,9 +2731,10 @@ def _before_reserve(cs: CallState, front: Sequence[Candidate], ledger: Ledger, s
     The request to send now, or when the next one is due (``None``: none is left)."""
     left, healthy = _left(cs, front, ledger, stats, now, opens)
     if not left:
-        return None, None
+        return _reserve_again(cs, front, ledger, stats, now, opens)
     before = [c for c in front if opens is not None or c.turn < cs.turn]
-    at = _reserve_at(cs, len(left), healthy, stats, opens, _most_in_trouble(cs, before, ledger, now))
+    trouble = _most_in_trouble(cs, before, ledger, now) or (opens is None and _silent_lately(before, ledger, now))
+    at = _reserve_at(cs, len(left), healthy, stats, opens, trouble)
     if now < at:
         return None, at
     c, free = left[0]
@@ -2810,6 +2883,7 @@ def note_win(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, 
         _internal(exc)
     try:
         cand = next((c for c in cands if c.entry == entry), None)
+        _note_silence(call_state, cands, ledger, entry, now)
     except Exception:  # noqa: BLE001
         cand = None
     try:
