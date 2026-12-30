@@ -226,7 +226,7 @@ const EVENT_MEANING = {
   stitch: "An answer that was cut short was continued on another key and joined back up.",
   storm: "A lot of keys refused at once, which is usually the provider rather than your keys.",
   stream_drop: "The provider stopped in the middle of an answer.",
-  handover: "Your model could not answer now — its provider said it is busy (overloaded, or timing out on several keys), it was far slower than usual, or every key was resting — so this reply fell back to the next model of your fallback list. The next reply starts on your best model again.",
+  handover: "Your model could not answer now — its provider said it is busy (overloaded, or timing out on several keys), it was far slower than usual, every key was resting, or your account was at its limit — so this reply fell back to the next model of your fallback list. The next reply starts on your best model again.",
   surfaced: "API Rotation could not fix this one, so Agent Zero got the error and decides what to do next.",
   switch: "The previous key did not answer, so API Rotation asked this one instead — or a slow reply got a backup key racing it.",
   wait: "Every key was resting, so API Rotation waited instead of spending a request it knew would be refused.",
@@ -328,6 +328,12 @@ const TASK_WORDS = {
 const STILL_WAITING_AFTER_S = 60;
 const STALE_AFTER_S = STALE_READING_S;
 const duration = durationWords;
+
+/** 1.9.1.9: what a list of events covers, from the age of its oldest: a fresh one read "in the last just now". */
+function tallyLabel(covers) {
+  if (!covers) return "recorded";
+  return `in the last ${/^(just now|a minute ago)$/.test(covers) ? "minute" : covers.replace(" ago", "")}`;
+}
 
 /** "4m ago", the form that is useful on a list that updates itself. */
 function eventAgo(secondsAgo) {
@@ -917,7 +923,7 @@ const model = {
     const oldest = rows.length ? rows[rows.length - 1].at : null;
     const covers = oldest ? eventAgo(this.serverNowS - oldest) : "";
     return {
-      all: { count: rows.length, label: covers ? `in the last ${covers.replace(" ago", "")}` : "recorded",
+      all: { count: rows.length, label: tallyLabel(covers),
              title: "Everything in the buffer, newest first." },
       did: { count: good, label: "API Rotation rotating",
              title: "Rotations, recoveries, continued answers and waits — the plugin doing its job." },

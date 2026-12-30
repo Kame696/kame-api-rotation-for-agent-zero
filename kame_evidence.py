@@ -794,6 +794,18 @@ def _from_exception(exc) -> Tuple[Optional[float], str]:
     return None, ""
 
 
+#: 1.9.1.9: an Anthropic account names all its windows (5 hours, 7 days) and, in ``-status`` and ``-reset``, the one that refused.
+_ACCOUNT_LIMIT = "anthropic-ratelimit-unified"
+
+
+def _refused_account_window(lowered, now) -> Optional[float]:
+    """When the window that refused is back, a day at most (then it is asked again). The other windows say nothing of it."""
+    if str(lowered.get(f"{_ACCOUNT_LIMIT}-status") or "").strip().lower() != "rejected":
+        return None
+    back = parse_absolute(lowered.get(f"{_ACCOUNT_LIMIT}-reset"))
+    return min(back - now, MAX_ABSOLUTE_HORIZON_SECONDS) if back is not None and back > now else None
+
+
 def _from_headers(headers, now) -> Tuple[Optional[float], str]:
     items = _header_items(headers)
     if not items:
@@ -811,6 +823,9 @@ def _from_headers(headers, now) -> Tuple[Optional[float], str]:
             seconds = _bounded(parse_duration(raw))
         if seconds is not None:
             return seconds, "header.retry-after"
+    refused = _refused_account_window(lowered, now)
+    if refused is not None:
+        return refused, f"header.{_ACCOUNT_LIMIT}-reset"
     best, best_name = None, ""
     for name, value in lowered.items():
         if name == "retry-after" or not _RESET_HEADER.search(name):

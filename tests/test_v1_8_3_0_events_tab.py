@@ -143,6 +143,13 @@ def test_the_tallies_are_also_the_filter_and_background_calls_are_kept_apart():
     assert out["labels"][0].startswith("in the last ")
 
 
+@pytest.mark.parametrize("after_s,label", [(10, "in the last minute"), (60, "in the last minute"), (240, "in the last 4m")])
+def test_the_tally_of_a_fresh_list_reads_like_a_sentence(after_s, label):
+    """1.9.1.9 (seen in the owner's Hermes, 2026-12-30): it read "in the last just now"."""
+    out = run_store("await store.refresh(); return store.tallies.all.label;", with_events([ev(0, "switch")], generated_at=1000.0 + after_s))
+    assert out == label
+
+
 def test_empty_states_say_nothing_of_that_kind_or_nothing_recorded():
     none = run_store("await store.refresh(); return store.eventsEmpty;", with_events([]))
     assert none == "Nothing recorded yet. Every rotation, refusal, cut answer and continuation appears here as it happens."

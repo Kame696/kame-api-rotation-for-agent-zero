@@ -147,7 +147,7 @@ SAME = [
     ('An answer that was cut short was continued on another key and joined back up.', [PANEL_STORE]),
     ('A lot of keys refused at once, which is usually the provider rather than your keys.', [PANEL_STORE]),
     ('The provider stopped in the middle of an answer.', [PANEL_STORE]),
-    ('Your model could not answer now — its provider said it is busy (overloaded, or timing out on several keys), it was far slower than usual, or every key was resting — so this reply fell back to the next model of your fallback list. The next reply starts on your best model again.', [PANEL_STORE]),
+    ('Your model could not answer now — its provider said it is busy (overloaded, or timing out on several keys), it was far slower than usual, every key was resting, or your account was at its limit — so this reply fell back to the next model of your fallback list. The next reply starts on your best model again.', [PANEL_STORE]),
     ('The previous key did not answer, so API Rotation asked this one instead — or a slow reply got a backup key racing it.', [PANEL_STORE]),
     ('Every key was resting, so API Rotation waited instead of spending a request it knew would be refused.', [PANEL_STORE]),
     ('the next request uses another key', [PANEL_STORE]),
