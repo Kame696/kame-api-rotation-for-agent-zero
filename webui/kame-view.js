@@ -670,7 +670,12 @@ export function nextReplyModel(models, view, nowMs) {
     const hit = models.find((model) => namesMatch(model.pool?.identity || model.entry?.identity || "", named));
     if (hit) return hit;
   }
-  return models.find((model) => (model.pool ? canStart(model, view, nowMs) : model.entry?.role === "primary"));
+  const lead = models.find((model) => (model.pool ? canStart(model, view, nowMs) : model.entry?.role === "primary"));
+  const reserved = (model) => marked(view?.lanes?.reserve, model.pool?.identity || model.entry?.identity);
+  if (!lead || lead === models[0] || !reserved(lead)) return lead;
+  // 1.9.1.9, as the core's `next_lead`: a model in reserve comes after one whose old overload is over
+  const over = (model) => model.pool && model.entry?.marked && !untilEpoch(model.entry.busy_until, nowMs);
+  return models.find((model) => over(model) && !reserved(model) && keyCounts(model.pool).r + keyCounts(model.pool).f > 0) ?? lead;
 }
 
 /** Whether a reply may start on this model: a ready key, or keys not called yet. 1.9.1.6: not while the core holds it

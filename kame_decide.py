@@ -1677,10 +1677,12 @@ def rank(cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float, cal
 def next_lead(cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float) -> Optional[str]:
     """The entry the next reply would start on: the first usable place of ``rank`` (R1-R4, R1a), ``None`` when none is
     usable or nothing is known. For the panel only (1.9.1.0 defect E: the menu named a busy model whose probe was due,
-    which the core only probes; tests/test_1_9_1_0_next_model.py). A later turn of models (1.9.1.8) comes after."""
-    for c, place in sorted(rank(cands, ledger, stats, now), key=lambda row: row[0].turn):
+    which the core only probes; tests/test_1_9_1_0_next_model.py). A later turn of models (1.9.1.8) comes after, and (1.9.1.9)
+    after a model of an earlier turn whose old overload is over too: the reply asks that one first (``_before_reserve``)."""
+    ranked = sorted(rank(cands, ledger, stats, now), key=lambda row: row[0].turn)
+    for c, place in ranked:
         if place in USABLE:
-            return c.entry
+            return next((x.entry for x, why in ranked if x.turn < c.turn and why == R_PROBE_DUE), c.entry)
     return None
 
 

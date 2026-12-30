@@ -15,13 +15,13 @@ The short page is the [README](README.md); every change in full is in the [chang
 |---|---|
 | Reserve: two tasks, 13 steps, the small model marked **R** | the first: the better models answered 7 of 7, middle wait 3.2 s, worst 5.1 s. The second: 2 of 6, and the marked one 4, asked after about 5 s with every other silent or refusing; middle wait 6.2 s, worst 6.5 s |
 | Another model picked in a chat: of the list, and of none of the lists (2026-12-30) | the menu, the Overview and the Fallback tab named it as the main with the main of the settings first behind it, each model once; "Use" of a preset, with another model in the chat, put the chat and its button back on the preset's main |
-| Reserve, simulated, 720 steps in four situations (the same decision core, run in Hermes) | never asked before every other model was asked or had just refused |
-| Nothing marked, simulated, 80 runs | every decision the same as 1.9.1.7 |
+| Reserve, beside 1.9.1.7 in the same minutes, real keys, Google overloaded (2026-12-30, 42 and 43 steps, run in Hermes: the decision core is the same file) | with the small model marked, the better models answered 13 steps of 42, against 0 of 43 with it unmarked in 1.9.1.7; a step waited 5.5 s against 3.5, with 5.5 requests against 2.3 |
+| Nothing marked, simulated, 160 runs | every decision the same as 1.9.1.7 |
 | Main model is an account at its limit, or a local server that is off (seen on 1.9.1.8, simulated providers) | **7 of 7 tasks ended**, in 6 to 9 s when the list had to answer; 1.9.1.7 lost the task after 15 to 60 s |
 | Voice on your Gemini keys: Portuguese, English, both in one sentence: 51 sentences it spoke and then listened to (2026-12-30) | 47 written as they were said, three with one letter wrong, one English sentence written in Portuguese; 1.1 to 11 s, the middle one 3.1 s, Google overloaded; spoken in 1.7 to 9 s, most in 2 to 2.5 s; the local Whisper took 18 to 23 s on the same 8 GB computer (seen on 1.9.1.8) |
-| Tests | the 96 test files that touch the change: all green. The whole suite, 209 files, was green on 1.9.1.8 |
+| Tests | the whole suite runs on GitHub for this commit, on Windows and Linux (Python 3.11 to 3.14) and inside Agent Zero's own code (2.12, 2.13, 2.15, 2.16), and on macOS when GitHub has a machine free |
 
-Not tested: a calm day; 1.9.1.9 beside 1.9.1.7 in the same minutes on real keys; a real account at its real limit; a provider other than Google with a real key. Every number is in [VALIDATION.md](VALIDATION.md).
+Not tested: a calm day; a real account at its real limit; a provider other than Google with a real key. Every number is in [VALIDATION.md](VALIDATION.md).
 
 <details>
 <summary><b>Earlier versions (click to open)</b></summary>

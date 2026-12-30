@@ -13,14 +13,15 @@ Tested on 2026-12-29 and 30 in one real Agent Zero 2.16 (its launcher's own engi
 | Real app: does the voice say the sentence and nothing else? | yes, 51 of 51. Before the correction it read its own English instruction aloud in 7 of 25 |
 | Real app, the released code (2026-12-30, Google overloaded): all nine KAME menus; the first message of a new chat; a task with the code tool | no error on the page; answered in about 10 s; right, 15.1 s |
 | A plain-text answer that stops after its first words | found in real use in Hermes on 2026-12-30 (204 s on one model with the others free). Corrected in both and proved by tests with the real walk; not seen live, a provider cannot be made to stop halfway |
-| Simulated, 200 steps each (120 in the last), 1.9.1.7 with the small model unmarked -> 1.9.1.9 with it marked | average wait: calm 4.2 -> 3.7 s; overloaded 10.8 -> 8.8 s; main model down 4.4 -> 4.3 s; hours after an overload 3.5 -> 3.7 s. Middle wait: 3.2 -> 3.2, 3.5 -> 5.1, 3.4 -> 4.4, 2.9 -> 3.2 s. Requests a step: 1.3 to 2.8 -> 3.2 to 4.1 |
-| The same runs: was the marked model asked before every other was asked or had just refused? | 0 times in 720 steps |
-| Nothing marked, 80 simulated runs | every decision the same as 1.9.1.7 |
-| The 96 test files that touch the change | all green |
+| **Beside 1.9.1.7 in the same minutes, real keys, Google overloaded** (2026-12-30, two test installs of Hermes taking turns, the same decision core in both ports), the small model unmarked in 1.9.1.7 -> marked in 1.9.1.9 | first round, 21 and 20 steps: wait a step 4.2 -> 5.9 s, middle 2.8 -> 4.6, worst 14.8 -> 16.3, requests 2.9 -> 5.2. Second round, the final rule, 22 and 22 steps: 2.8 -> 5.2 s, middle 1.7 -> 4.6, worst 5.6 -> 10.2, requests 1.7 -> 5.8. The better models answered 0 of 43 -> 13 of 42 |
+| Simulated, 400 steps each (240 in the last), the same comparison | average wait: calm 4.4 -> 3.7 s; overloaded 11.2 -> 6.4 s; main model down 4.4 -> 4.1 s; hours after an overload 3.6 -> 3.7 s. Middle wait: 3.3 -> 3.3, 3.5 -> 3.7, 3.3 -> 3.8, 2.6 -> 3.2 s. Requests a step: 1.3 to 2.8 -> 3.2 to 3.7 |
+| The same runs: was the marked model asked before every other was asked or had just refused? | in 127 of 1,440 steps, each time right after a reply in which most of the others refused or stayed silent |
+| Nothing marked, 160 simulated runs | every decision the same as 1.9.1.7 |
+| Tests | the whole suite runs on GitHub for this commit, on Windows and Linux (Python 3.11 to 3.14) and inside Agent Zero's own code (2.12, 2.13, 2.15, 2.16), and on macOS when GitHub has a machine free |
 
-What to know: with a model marked Reserve and Google overloaded, the middle wait is about 1.6 s longer than with the same small model unmarked in 1.9.1.7, because the better models get their chance first; the average is shorter, because the longest waits are. A step asks more models at once. Without a mark nothing changes.
+What to know: with a model marked Reserve and Google overloaded, a step waits about 2 s longer than with the same small model unmarked in 1.9.1.7, because the better models get their chance first, and it sends about twice the requests. For the shortest wait in an overload, leave it unmarked. Without a mark nothing changes.
 
-Not tested: a calm day with real keys; 1.9.1.9 beside 1.9.1.7 in the same minutes on real keys (only simulated); the whole suite on 1.9.1.9 on the author's computer (it runs on GitHub); an account as the main model at its real limit (simulated); any provider other than Google with a real key.
+Not tested: a calm day with real keys; 1.9.1.9 beside 1.9.1.7 inside Agent Zero itself (it was run in Hermes); an account as the main model at its real limit (simulated); any provider other than Google with a real key.
 
 # Agent Zero 1.9.1.8 validation
 

@@ -37,3 +37,14 @@ def test_a_free_model_not_called_yet_still_is():
     line1, _line2, line3 = run_js(SAY, {"v": data["view"], "n": NOW})
     assert line1.startswith("Ready — your next reply goes to third"), line1
     assert "starts on third" in line3, line3
+
+
+def test_a_model_in_reserve_does_not_lead_over_one_whose_overload_is_over():
+    """1.9.1.9 (seen in the owner's Hermes, 2026-12-30): hours after a storm the menu announced the model marked R, while the
+    core asks the main first (``next_lead``). With the overloads still on, the reserve is the next one, as in the core."""
+    data = _after_a_restart("main-model", "second")
+    data["view"]["lanes"] = {"reserve": [data["view"]["pools"][-1]["identity"]]}
+    assert run_js(SAY, {"v": data["view"], "n": NOW})[0].startswith("Ready — your next reply goes to third")
+    assert run_js(SAY, {"v": data["view"], "n": NOW + 60})[0].startswith("Ready — your next reply goes to main-model")
+    data["view"]["lanes"] = {"reserve": []}
+    assert run_js(SAY, {"v": data["view"], "n": NOW + 60})[0].startswith("Ready — your next reply goes to third")

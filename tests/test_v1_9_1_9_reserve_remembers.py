@@ -1,7 +1,7 @@
 """1.9.1.9: Agent Zero runs the core's Reserve tests against its own copy, ``kame_decide.py``.
 
 The tests are Hermes' ``tests/test_1_9_1_9_reserve_remembers.py`` (``_silent_lately``, ``_note_silence``, ``slow_over``,
-``_reserve_again``, ``_asked_once``, ``RESERVE_AGAIN_S``, ``SILENT_MARK``) and ``tests/test_1_9_1_9_reserve_needs_trouble_now.py``
+``_reserve_again``, ``_asked_once``, ``RESERVE_AGAIN_S``, ``SILENT_MARK``, ``next_lead``) and ``tests/test_1_9_1_9_reserve_needs_trouble_now.py``
 (``_before_reserve``, ``_opens_at``): this shim points them at this port's copy. Skipped when the Hermes tests are not beside this port (a public clone of Agent Zero's repository).
 """
 import os
