@@ -14,7 +14,7 @@ Released with Hermes 1.9.1.9.
 - **A preset renamed in the same instant it was saved shows its new name.**
 - **The first line of the small menu speaks of a busy model only when your reply has to pass over it.** It could say "slow, your next model answers meanwhile" about the last of your list while your main model was answering. And after you pick another model in a chat, it no longer announces the next reply of the model before it.
 - **An Anthropic account's wait is the one of the limit that refused.** With its week used up, the end of its 5-hour window could be read instead.
-- **Small texts.** The count above a fresh list of events read "in the last just now".
+- **Small texts.** The count above a fresh list of events read "in the last just now". Asked how it works, the agent said that a key refused for its day waits for the day to turn; it is asked again after an hour.
 - Everything 1.9.1.8 brought is here too.
 
 ## 1.9.1.8 - An account or a model on your computer no longer ends the task (2026-12-29, withdrawn the same day)
