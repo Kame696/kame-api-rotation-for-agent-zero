@@ -110,3 +110,22 @@ def test_a_busy_model_below_the_one_that_answers_is_not_the_headline():
     assert said("gemini-3.5-flash-lite")["line2"] == "Nothing wrong."
     main = said("gemini-helium")
     assert main["line2"].startswith("gemini-helium is slow to start") and main["line2"].endswith("your next model answers meanwhile.")
+
+
+def test_the_next_reply_of_another_model_is_not_said_of_the_one_just_picked(clean, monkeypatch):
+    """Seen in his Agent Zero, 2026-12-30 13:09: 3.6 Flash picked and free, nothing sent yet, and the state still named the next
+    reply of the model before it. The core's choice counts only for the main it was made for; else the page reads the list."""
+    import kame_decide as D
+    helium, hydrogen = "google:gemini/gemini-helium", "google:gemini/gemini-4-hydrogen"
+    ldg = D.Ledger(lambda: 1000.0, lambda: 1000.0)
+    cands = [D.Candidate(helium, domain="g", keys=("k1", "k2"), main=True), D.Candidate(hydrogen, domain="g", keys=("k1", "k2"))]
+    ldg.refused(D.Refusal(D.MODEL_BUSY, helium, "k1", 1000.0), "c", "g")
+    monkeypatch.setattr(K, "_KAME_CHAT_CANDS", [cands, None, ldg])
+    assert K._kame_next_model("google:gemini-helium") == hydrogen == K._kame_next_model()
+    assert K._kame_next_model("google:gemini/gemini-3.6-flash") is None
+    shown = {}
+    monkeypatch.setattr(K, "_kame_fallback_view", lambda *_a: {"entries": [{"identity": shown["main"], "role": "primary"}]})
+    for shown["main"], said in (("google:gemini-helium", hydrogen), ("google:gemini/gemini-3.6-flash", None)):
+        assert K.status_view("chat")["next_model"] == said
+    first = "return V.nowSentences(data.view, data.view.generated_at * 1000).line1;"
+    assert "goes to gemini-3.6-flash" in run_js(first, his())

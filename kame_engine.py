@@ -2966,13 +2966,16 @@ def lanes_view(context_id=None) -> dict:
 _KAME_CHAT_CANDS: list = []
 
 
-def _kame_next_model():
+def _kame_next_model(chat_main=""):
     """1.9.1.0 defect E (owner point 112): the entry the decision core would start the next chat reply on
-    (``next_lead`` over the last chat call's candidates); None before the first chat call or when none is usable."""
+    (``next_lead`` over the last chat call's candidates); None before the first chat call or when none is usable, and
+    (1.9.1.9) when that call was made for another main than ``chat_main``: a model just picked, or another chat."""
     try:
         if not _KAME_CHAT_CANDS:
             return None
         cands, stats, ledger = _KAME_CHAT_CANDS
+        if chat_main and not any(c.main and _kame_names_match(c.entry, chat_main) for c in cands):
+            return None
         return _KD.next_lead(cands, ledger, stats, ledger.clock())
     except Exception:
         return None
@@ -3067,13 +3070,15 @@ def status_view(context_id=None, now=None) -> dict:
     now = time.time() if now is None else float(now)
     keys = _kame_key_view(now)
     events = _KJ.EVENTS.recent(50) if _KJ is not None else []
+    fallback = _kame_fallback_view(now, context_id)
+    chat_main = next((e["identity"] for e in fallback["entries"] if e["role"] == "primary"), "")
     return {
         "pools": keys["pools"],
         "key_groups": keys["key_groups"],
         "totals": keys["totals"],
         "activity": _kame_activity(keys, context_id, now),
-        "fallback": _kame_fallback_view(now, context_id),
-        "next_model": _kame_next_model(),                    # 1.9.1.0 defect E: the core's own next reply
+        "fallback": fallback,
+        "next_model": _kame_next_model(chat_main),           # 1.9.1.0 defect E: the core's own next reply
         "lanes": _kame_safe_lanes_view(context_id),          # 1.9.0.9 (decisions/0009)
         "events": events,
         "lifetime": _kame_life_totals(),
