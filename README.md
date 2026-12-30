@@ -34,7 +34,7 @@ An API key has a limit. When you reach it, or when the model is overloaded, your
 
 Your own model is the first choice. When it is busy or slow another one takes its place, and it comes back when it answers well again. KAME only uses models you put on your list.
 
-**Want a small model only as the last resort?** Mark it with **R** (Reserve) in your list: it answers only when the others all have a problem at that moment: they refused, or stay silent past 5 seconds.
+**Want a small model only as the last resort?** Mark it with **R** (Reserve) in your list: it answers only when the others all have a problem at that moment: they refused, or stay silent past 5 seconds. While that lasts it starts each reply at once, and one of the others is tested beside it, to go back as soon as it answers.
 
 **Is your main model an account or a model on your own computer?** It answers alone and is never left for being slow. If it reaches its limit or is switched off, your list goes on with the task.
 

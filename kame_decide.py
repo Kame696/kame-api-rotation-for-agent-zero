@@ -1678,7 +1678,11 @@ def next_lead(cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float
     """The entry the next reply would start on: the first usable place of ``rank`` (R1-R4, R1a), ``None`` when none is
     usable or nothing is known. For the panel only (1.9.1.0 defect E: the menu named a busy model whose probe was due,
     which the core only probes; tests/test_1_9_1_0_next_model.py). A later turn of models (1.9.1.8) comes after, and (1.9.1.9)
-    after a model of an earlier turn whose old overload is over too: the reply asks that one first (``_before_reserve``)."""
+    after a model of an earlier turn whose old overload is over too: the reply asks that one first (``_before_reserve``);
+    while those before it are remembered as silent, it is the one the reply starts on (``_starts_behind``)."""
+    pool = _open_pool(CallState(conv="", started_at=now), cands, ledger, stats, now)[0]
+    if all(c.turn > min(x.turn for x in cands) for c in pool):
+        cands = pool
     ranked = sorted(rank(cands, ledger, stats, now), key=lambda row: row[0].turn)
     for c, place in ranked:
         if place in USABLE:
@@ -2575,10 +2579,14 @@ def _open_pool(cs: CallState, cands: Sequence[Candidate], ledger: Ledger, stats:
     while True:
         front = [c for c in cands if c.turn <= cs.turn]
         later = [t for t in turns if t > cs.turn]
+        alone = _starts_behind(cs, cands, cs.turn, ledger, stats, now)
+        if alone:
+            return alone, None
         if not later or _patient_alone(cs, cands) or any(leg.first_sign_at is not None for leg in cs.legs):
             return front, None
         at = _opens_at(cs, cs.turn_at, front, ledger, stats, now)
-        if now < at and (cs.legs or any(why in ASKABLE for _c, why in _rank(front, ledger, stats, now, call=cs))):
+        if now < at and not _starts_behind(cs, cands, later[0], ledger, stats, now) \
+                and (cs.legs or any(why in ASKABLE for _c, why in _rank(front, ledger, stats, now, call=cs))):
             return front, at
         cs.turn, cs.turn_at = later[0], now
 
@@ -2590,8 +2598,8 @@ RESERVE_REST_S = 4.2            # and the rest of them from here on, only if bot
 RESERVE_GAP_S = 0.15            # the requests on a calm day), this far apart, so all were asked before RESERVE_S
 RESERVE_STORM_S = 1.0           # when every one of them is marked overloaded: all at once from here on
 RESERVE_TROUBLE_S = 1.5         # half of them refuse now: the rest is asked at once, the later turn may open from here on (``_opens_at``)
-RESERVE_AGAIN_S = 2.0           # they all stayed silent in a reply of a moment ago (``_silent_lately``): it opens here
 SILENT_MARK = "silent:"         # their rows among the slow windows (``Ledger.slow``: 30 s, longer each time, saved with them)
+SILENT_ONCE = SILENT_MARK + "once"      # the row of one reply that may be such a silence (``_silent_again``)
 
 
 def _silent_lately(front: Sequence[Candidate], ledger: Ledger, now: float) -> bool:
@@ -2602,19 +2610,58 @@ def _silent_lately(front: Sequence[Candidate], ledger: Ledger, now: float) -> bo
     return bool(states) and all(st is not None and st[0] for st in states)
 
 
+def _starts_behind(cs: CallState, cands: Sequence[Candidate], turn: int, ledger: Ledger, stats: Any, now: float
+                   ) -> List[Candidate]:
+    """1.9.1.9 (the owner, 2026-12-30): the models of ``turn`` when the reply starts on them with nothing waited, else none:
+    those before it were silent a moment ago (``_silent_lately``), none was asked in this reply, no patient one can be, and
+    one of ``turn`` can. On his keys the Reserve answered 19 of 21 such steps, after 2 s that bought nothing. One of those
+    before is asked beside it (``_one_behind``) and heard after it lost (``note_heard``): that is how they lead again."""
+    front, tried = [c for c in cands if c.turn < turn], {r.entry for r in cs.refusals}
+    if cs.legs or not _silent_lately(front, ledger, now) or any(c.entry in tried and not c.patient for c in front):
+        return []
+    mine = [c for c in cands if c.turn == turn]
+    place = {c.entry: why for c, why in _rank(front + mine, ledger, stats, now, call=cs)}
+    can = any(place.get(c.entry) in USABLE for c in mine)
+    return mine if can and not any(c.patient and place.get(c.entry) in ASKABLE for c in front) else []
+
+
+def _one_behind(cs: CallState, front: Sequence[Candidate], asked: Set[str], ledger: Ledger, now: float) -> Set[str]:
+    """The models before the turn the reply started on (``_starts_behind``), until one of them was asked beside it."""
+    behind = [c for c in front if c.turn < cs.turn and not c.patient]
+    names = {c.entry for c in behind}
+    return names if _silent_lately(behind, ledger, now) and not asked & names and sum(cs.fans.values()) < cs.fan else set()
+
+
+def _silent_again(ledger: Ledger, mute: int, entry: str, now: float) -> bool:
+    """Of a long list most are asked too late to be silent for long when the later turn answers: ``mute`` of two is an overload
+    from the second such reply on, with no good answer in time between them (simulated: when one was enough, 12 % of a calm
+    day's replies began on the Reserve, against 7 %; with none, a wholly silent storm cost its 5 s at every reply)."""
+    once = ledger.slow_state(SILENT_ONCE, now)
+    if mute < 2 or (once is not None and now - once[2] <= SLOW_S[-1]):
+        return mute >= 2
+    ledger.slow(SILENT_ONCE, entry, now)
+    return False
+
+
+def _in_time(cands: Sequence[Candidate], ledger: Ledger, entry: str, now: float) -> None:
+    """``entry`` began a reply inside RESERVE_S: it is silent no more, and one of the turns before the last ends the doubt."""
+    ledger.slow_over(SILENT_MARK + entry, now)
+    if any(c.entry == entry and c.turn < max(x.turn for x in cands) for c in cands):
+        ledger.slow_over(SILENT_ONCE, now)
+
+
 def _note_silence(cs: CallState, cands: Sequence[Candidate], ledger: Ledger, entry: str, now: float) -> None:
     """At a reply's first word (``note_win``), when its models have turns: past RESERVE_S with a later turn open, and most of
-    the models before that turn refusing or silent for RESERVE_ASK_S (one late reply of a calm day is no storm), they all get
-    their row; one that began the reply sooner loses its own. Only a reply that gave them their RESERVE_S makes the next
+    the models before that turn refusing or silent for RESERVE_ASK_S (one late reply of a calm day is no storm), or
+    ``_silent_again``, they all get their row; one that began the reply sooner loses its own. Only a reply that gave them their RESERVE_S makes the next
     window longer, and a window long over starts again at the first: an old silence is no trouble of now."""
     if cs.turn_at is None:
         return
     if now - cs.started_at < RESERVE_S:
-        ledger.slow_over(SILENT_MARK + entry, now)
-        return
+        return _in_time(cands, ledger, entry, now)
     front = [c for c in cands if c.turn < cs.turn and not c.patient]
     mute = {x.entry for x in cs.legs if x.entry != entry and now - x.started_at >= RESERVE_ASK_S}
-    if not _most_in_trouble(cs, front, ledger, now, mute):
+    if not _most_in_trouble(cs, front, ledger, now, mute) and not _silent_again(ledger, len(mute & {c.entry for c in front}), entry, now):
         return
     for name in [SILENT_MARK + c.entry for c in front]:
         was = ledger.slow_state(name, now)
@@ -2637,26 +2684,26 @@ def _most_in_trouble(cs: CallState, front: Sequence[Candidate], ledger: Ledger, 
 def _opens_at(cs: CallState, since: float, front: Sequence[Candidate], ledger: Ledger, stats: Any, now: float) -> float:
     """When the later turn opens by time: RESERVE_S after these began (``since``). Sooner when most of ``front`` is in trouble
     and none of it is left to ask, but not before every open request had the time its model usually takes (live in his
-    Agent Zero, 2026-12-29 20:27: at 1.5 s flat the Reserve beat two good models in 7 steps of 7). RESERVE_AGAIN_S at most
-    when they were all silent a moment ago (``_silent_lately``)."""
-    most = since + (RESERVE_AGAIN_S if _silent_lately(front, ledger, now) else RESERVE_S)
+    Agent Zero, 2026-12-29 20:27: at 1.5 s flat the Reserve beat two good models in 7 steps of 7)."""
+    most = since + RESERVE_S
     if not cs.legs or not _most_in_trouble(cs, front, ledger, now) or _left(cs, front, ledger, stats, now, now)[0]:
         return most
     usual = max(leg.asked_at + (_q(stats, leg.entry, 0.5) or 0.0) for leg in cs.legs)
     return min(most, max(since + RESERVE_TROUBLE_S, usual))
 
 
-def _not_asked(cs: CallState, front: Sequence[Candidate], opens: Optional[float]) -> Set[str]:
+def _not_asked(cs: CallState, front: Sequence[Candidate], ledger: Ledger, now: float, opens: Optional[float]) -> Set[str]:
     """The models this reply has yet to ask: those of the open turns while a later turn waits (``opens``), else those of the
-    turn that just opened, until one of them was asked."""
+    turn that just opened, until one of them was asked; then ``_one_behind``."""
     if not cs.legs or not cs.fan or cs.seen or cs.turn_at is None:
         return set()
     asked = {leg.entry for leg in cs.legs} | {r.entry for r in cs.refusals} | set(cs.fans) | set(cs.skipped)
     if opens is not None:
         return {c.entry for c in front} - asked if sum(cs.fans.values()) < cs.fan else set()
     mine = {c.entry for c in front if c.turn == cs.turn}
-    done = all(c.turn == cs.turn for c in front) or asked & mine or any(x.first_sign_at is not None for x in cs.legs)
-    return set() if done else mine
+    if any(x.first_sign_at is not None for x in cs.legs) or all(c.turn == cs.turn for c in front):
+        return set()
+    return _one_behind(cs, front, asked, ledger, now) if asked & mine else mine
 
 
 def _reserve_at(cs: CallState, left: int, healthy: bool, stats: Any, opens: Optional[float], trouble: bool) -> float:
@@ -2667,8 +2714,10 @@ def _reserve_at(cs: CallState, left: int, healthy: bool, stats: Any, opens: Opti
     at = since + RESERVE_STORM_S
     if trouble:
         at = since
-    elif opens is None:             # a model still within the time it usually takes is in no trouble (RESERVE_S more at most)
-        at = min(since + RESERVE_S, lead.asked_at + (_q(stats, lead.entry, 0.5) or 0.0))
+    elif opens is None:             # a model still within the time it usually takes is in no trouble, when that time ends within
+        #                             RESERVE_S more: waiting longer buys nothing (live 2026-12-30 17:41, 10 s for a 20 s model)
+        usual = lead.asked_at + (_q(stats, lead.entry, 0.5) or 0.0)
+        at = usual if usual <= since + RESERVE_S else since
     elif healthy and not beside:
         at = since + RESERVE_ASK_S
     elif healthy:
@@ -2691,7 +2740,7 @@ def _left(cs: CallState, front: Sequence[Candidate], ledger: Ledger, stats: Any,
           ) -> Tuple[List[Tuple[Candidate, List[str]]], bool]:
     """The models of ``_not_asked`` that can be asked now, best first, each with its keys, and whether any of ``front`` is
     free of trouble."""
-    asks = _not_asked(cs, front, opens)
+    asks = _not_asked(cs, front, ledger, now, opens)
     ranked = _rank(list(front), ledger, stats, now, call=cs) if asks else []
     left = [(c, _beside_keys(c, cs, ledger, now, opens)) for c, why in ranked if why in ASKABLE + ("in_use",) and c.entry in asks]
     return [(c, free) for c, free in left if free], any(why in USABLE for _c, why in ranked)
@@ -2729,18 +2778,19 @@ def _asked_once(cs: CallState, front: Sequence[Candidate]) -> Tuple[Optional[Can
 def _before_reserve(cs: CallState, front: Sequence[Candidate], ledger: Ledger, stats: Any, now: float, opens: Optional[float]
                     ) -> Tuple[Optional[Action], Optional[float]]:
     """1.9.1.9 (the owner's rule, 2026-12-29): before a later turn opens by time (``opens``), every model of the open turns is
-    asked in this reply, beside its silent request; once one opened, a model of it is asked, however many are out.
+    asked in this reply, beside its silent request; once one opened, a model of it is asked, however many are out. Beside a
+    reply that started on it, one model of the turns before is asked at once, to be heard (``WHY_TRY``) after it lost.
     The request to send now, or when the next one is due (``None``: none is left)."""
     left, healthy = _left(cs, front, ledger, stats, now, opens)
     if not left:
         return _reserve_again(cs, front, ledger, stats, now, opens)
     before = [c for c in front if opens is not None or c.turn < cs.turn]
-    trouble = _most_in_trouble(cs, before, ledger, now) or (opens is None and _silent_lately(before, ledger, now))
-    at = _reserve_at(cs, len(left), healthy, stats, opens, trouble)
+    lately = opens is None and _silent_lately(before, ledger, now)
+    at = _reserve_at(cs, len(left), healthy, stats, opens, lately or _most_in_trouble(cs, before, ledger, now))
     if now < at:
         return None, at
     c, free = left[0]
-    new = _q(stats, c.entry, 0.5) is None or ledger.model_state(c.entry)["state"] == "busy"
+    new = (lately and c.turn < cs.turn) or _q(stats, c.entry, 0.5) is None or ledger.model_state(c.entry)["state"] == "busy"
     return _send(c, free, FAN, WHY_TRY if new else WHY_LIST, ledger), None
 
 
@@ -2758,8 +2808,8 @@ def _passed_over(cs: CallState, cands: Sequence[Candidate], act: Action, ledger:
     if not at:
         return ""
     place = {c.entry: why for c, why in _rank(list(cands), ledger, stats, now, call=cs)}
-    return "; ".join("%s: %s" % (c.entry, "reserve" if c.turn > cands[at].turn else
-                                 PASSED.get(place.get(c.entry, ""), "not asked")) for c in cands[:at][:6])
+    return "; ".join("%s: %s" % (c.entry, "reserve" if c.turn > cands[at].turn else "silent a moment ago"
+                                 if c.turn < cands[at].turn and _silent_lately([c], ledger, now) else PASSED.get(place.get(c.entry, ""), "not asked")) for c in cands[:at][:6])
 
 
 def next_action(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, stats: Any, now: float) -> Action:
@@ -2898,7 +2948,7 @@ def note_win(call_state: CallState, cands: Sequence[Candidate], ledger: Ledger, 
 
 
 def note_heard(ledger: Ledger, entry: str, key: str, verdict: Optional[str], conv: str, domain: str,
-               at: Optional[float] = None, first_at: Optional[float] = None) -> Optional[str]:
+               at: Optional[float] = None, first_at: Optional[float] = None, sent_at: Optional[float] = None) -> Optional[str]:
     """R6 (MECHANISMS M4): a port does not cut a probe that lost the race; it hears it until its first working chunk
     (HEARD_OK), its error, or ``hear_s`` of silence (HEARD_SILENT), closes it and notes the verdict here. Its first word
     comes after the reply's own, so a probe cut at the win could never show that its model serves again: one 503 kept
@@ -2909,11 +2959,16 @@ def note_heard(ledger: Ledger, entry: str, key: str, verdict: Optional[str], con
     1.9.1.3: ``first_at`` is when the probe showed its first working chunk (``at`` when not given). A main probe that
     was silent when another entry won (``note_win``) and took at least SPEED_RATIO times that winner's first word is
     slow (R1a): the winner leads the next replies while the window runs. Returns that winner, else ``None``. Never
-    raises."""
+    raises.
+
+    1.9.1.9: with that first word inside RESERVE_S of ``sent_at``, when it left, the model is silent no more
+    (``_silent_lately``): the next reply starts on it and its turn again."""
     try:
         if verdict == HEARD_OK:
             ledger.serving(entry)
             heard = first_at if first_at is not None else (at if at is not None else float(ledger.clock()))
+            if sent_at is not None and float(heard) - float(sent_at) < RESERVE_S:
+                ledger.slow_over(SILENT_MARK + entry, float(heard))
             return ledger.heard_back(entry, float(heard))
         ledger.heard_back(entry, float("inf"))         # forget the bar: a silent or failed probe is judged as before
         if verdict == HEARD_SILENT:

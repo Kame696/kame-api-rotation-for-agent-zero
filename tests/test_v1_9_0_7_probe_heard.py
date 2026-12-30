@@ -136,3 +136,30 @@ def test_a_probe_kept_at_a_thinking_legs_claim_is_heard_too(world, rows_on):
     assert ledger.model_state(HOME)["state"] == "ok", "the kept probe spoke: its model serves again"
     probe = world.asked("home")
     assert len(probe) == 1 and probe[0]["cut"] - probe[0]["t"] == pytest.approx(4.0, abs=0.3), probe
+
+
+@pytest.mark.parametrize("word_at,leads", [(3.0, True), (7.0, False)])
+def test_a_good_model_heard_beside_the_reserve_leads_the_next_reply(world, rows_on, word_at, leads):
+    """1.9.1.9: the main was silent a moment ago, so the reply starts on the Reserve at once with the main beside it. The
+    main speaks after the win: inside RESERVE_S of when it left it leads the next reply, later it does not."""
+    K.set_fallback_models(NEXT)
+    K.set_reserve_models(NEXT)
+    try:
+        ledger = K._kame_ledger_get()
+        ledger.slow(D.SILENT_MARK + HOME, NEXT, ledger.clock())
+        before = len(rows_on())
+        world.plan["home"] = lambda key, n: ("answer", word_at)
+        world.plan[NEXT] = lambda key, n: ("answer", 1.0)
+        t0 = world.vt.elapsed()
+        result, _ctx, _ = reply(world)
+        assert result[0] == f"answer from {NEXT}" and world.asked()[0]["who"] == NEXT
+        assert world.vt.elapsed() - t0 < 1.5, "nothing is waited for the main"
+        assert sorted(r["who"] for r in world.asked()) == sorted([NEXT, "home"]), "the Reserve, and the main beside it"
+        world.vt.advance(8.0)
+        assert [r["outcome"] for r in _new_rows(rows_on, before) if r["entry"] == HOME] == ["lost"], "heard: one row"
+        world.log.clear()
+        world.plan["home"] = world.plan[NEXT] = lambda key, n: ("answer", 0.5)
+        reply(world, messages=("another question",))
+        assert world.asked()[0]["who"] == ("home" if leads else NEXT), world.asked()
+    finally:
+        K.set_reserve_models("")

@@ -10220,7 +10220,7 @@ async def _kame_heard(race, w, ledger, stats, conv, pool, call_id, row) -> None:
         # 1.9.1.3: when its first working token came, so a main back but slower than the winner does not lead again
         first_at = race.first_work.get(w.leg_no) or race.word_at.get(w.leg_no) or None
         faster = D.note_heard(ledger, w.entry, w.fp, verdict if verdict == D.HEARD_OK or not tried else None, conv,
-                              w.domain, at=time.monotonic(), first_at=first_at)
+                              w.domain, at=time.monotonic(), first_at=first_at, sent_at=w.started_mono)
         if verdict is not None or tried:
             _kame_health_note(w.entry, verdict == D.HEARD_OK, call_id)
         if verdict == D.HEARD_OK:

@@ -361,8 +361,9 @@ def _about_rules(v: Dict[str, Any]) -> List[str]:
         "2. When it refuses or is late, the models whose usual first word is %.0f s or less come first, in the user's order; "
         "then the others by speed and by how often they answer. So a quick model at the end of the list may write most steps."
         % d.QUICK_S,
-        "3. A model marked Reserve is asked only when the models without the mark cannot answer, or after %.0f s with no word "
-        "(%.0f s when most of them failed a reply of a moment ago)." % (d.RESERVE_S, d.RESERVE_AGAIN_S),
+        "3. A model marked Reserve is asked only when the models without the mark cannot answer, or after %.0f s with no word. "
+        "After such a reply it starts the next ones for %.0f s (longer while it goes on), with one of the others asked beside it: "
+        "they lead again when that one answers within %.0f s." % (d.RESERVE_S, d.SLOW_S[0], d.RESERVE_S),
         "4. A model that answers under %.0f%% of its last requests goes to the end." % (d.SICK_RATE * 100),
         "5. An overloaded model (503) is asked again after %s s, beside a reply, and is back when it answers."
         % ", ".join("%.0f" % s for s in d.PROBE_S),
